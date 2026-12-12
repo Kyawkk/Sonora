@@ -110,13 +110,6 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.foundation.layout.Box(
                     modifier = androidx.compose.ui.Modifier.graphicsLayer { alpha = languageFade.value },
                 ) {
-                updatePrompt?.let { prompt ->
-                    com.kyawzinlinn.sonora.ui.components.UpdatePromptSheet(
-                        prompt = prompt,
-                        onLater = appViewModel::dismissUpdatePrompt,
-                        onSkip = appViewModel::skipUpdatePrompt,
-                    )
-                }
                 SonoraAppShell(
                     windowSizeClass = windowSizeClass,
                     isOfflineMode = prefs.offlineMode,
@@ -135,6 +128,15 @@ class MainActivity : ComponentActivity() {
                     isCurrentTrackLiked = isCurrentTrackLiked,
                     currentDownload = currentDownload,
                     onDownloadCurrentTrack = playbackViewModel::downloadCurrentTrack,
+                    overlay = {
+                        updatePrompt?.let { prompt ->
+                            com.kyawzinlinn.sonora.ui.components.UpdatePromptSheet(
+                                prompt = prompt,
+                                onLater = appViewModel::dismissUpdatePrompt,
+                                onSkip = appViewModel::skipUpdatePrompt,
+                            )
+                        }
+                    },
                     pendingPlaylistId = pendingPlaylistId,
                     onPendingPlaylistConsumed = appViewModel::consumePendingPlaylistRoute,
                     pendingArtistId = pendingArtistId,

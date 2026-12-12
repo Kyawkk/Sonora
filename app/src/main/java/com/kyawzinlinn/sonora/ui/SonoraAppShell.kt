@@ -134,6 +134,8 @@ fun SonoraAppShell(
     isCurrentTrackLiked: Boolean,
     currentDownload: DownloadItem? = null,
     onDownloadCurrentTrack: () -> Unit = {},
+    /** Drawn inside the shell so sheets can use the app-wide blur (LocalHazeState). */
+    overlay: @Composable () -> Unit = {},
     pendingPlaylistId: String? = null,
     onPendingPlaylistConsumed: () -> Unit = {},
     pendingArtistId: String? = null,
@@ -383,6 +385,7 @@ fun SonoraAppShell(
                             LocalSharedTransitionScope provides this@SharedTransitionLayout,
                             LocalArtworkHandoff provides artworkHandoff,
                         ) {
+                        overlay()
                         NavHost(
                             navController = navController,
                             startDestination = SonoraRoute.Home,
