@@ -53,7 +53,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -185,40 +184,7 @@ private fun TrackActionsSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = SheetShape,
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 0.dp,
-        scrimColor = Color.Black.copy(alpha = 0.28f),
-        dragHandle = null,
-        contentWindowInsets = { WindowInsets(0) },
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(SheetShape)
-                .sonoraFrostedGlass(hazeState = hazeState)
-                .border(
-                    width = 0.75.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                    shape = SheetShape,
-                )
-                .navigationBarsPadding()
-                .padding(bottom = SonoraSpacing.md),
-        ) {
-            // Drag handle (drawn inside the glass so it blurs too)
-            Box(
-                modifier = Modifier
-                    .padding(top = SonoraSpacing.sm, bottom = SonoraSpacing.xs)
-                    .align(Alignment.CenterHorizontally)
-                    .size(width = 36.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
-            )
-
+    SonoraGlassSheet(onDismiss = onDismiss, sheetState = sheetState) {
             SongHeader(song)
 
             AnimatedContent(
@@ -342,12 +308,11 @@ private fun TrackActionsSheet(
                     }
                 }
             }
-        }
     }
 }
 
 @Composable
-private fun SongHeader(song: SongItem) {
+internal fun SongHeader(song: SongItem) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -444,7 +409,7 @@ private fun SheetRow(
 }
 
 @Composable
-private fun PlaylistPickerPage(
+internal fun PlaylistPickerPage(
     playlists: List<LibraryPlaylist>,
     onBack: () -> Unit,
     onPlaylistSelected: (LibraryPlaylist) -> Unit,
@@ -563,7 +528,7 @@ private fun PlaylistPickerPage(
     }
 }
 
-private fun copyTrackLink(context: Context, song: SongItem) {
+internal fun copyTrackLink(context: Context, song: SongItem) {
     val url = "https://music.youtube.com/watch?v=${song.id}"
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     clipboard.setPrimaryClip(ClipData.newPlainText(song.title, url))

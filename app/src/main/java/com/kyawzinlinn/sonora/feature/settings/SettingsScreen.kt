@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package com.kyawzinlinn.sonora.feature.settings
 
 import android.app.Activity
@@ -5,6 +7,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
@@ -61,13 +65,28 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import com.kyawzinlinn.sonora.ui.components.sonoraFrostedGlass
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import com.kyawzinlinn.sonora.ui.components.SonoraGlassSheet
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -118,6 +137,8 @@ internal class SettingsActions(
     val onOfflineModeChanged: (Boolean) -> Unit = {},
     val onSponsorBlockChanged: (Boolean) -> Unit = {},
     val onCrossfadeSecondsSelected: (Int) -> Unit = {},
+    val onLyricsTextPercentSelected: (Int) -> Unit = {},
+    val onLyricsOverlayChanged: (Boolean) -> Unit = {},
     val onNormalizeVolumeChanged: (Boolean) -> Unit = {},
     val onAutoplayRadioChanged: (Boolean) -> Unit = {},
     val onResumeLastSessionChanged: (Boolean) -> Unit = {},
@@ -203,6 +224,11 @@ fun SettingsScreen(
             onOfflineModeChanged = viewModel::onOfflineModeChanged,
             onSponsorBlockChanged = viewModel::onSponsorBlockChanged,
             onCrossfadeSecondsSelected = viewModel::onCrossfadeSecondsSelected,
+            onLyricsTextPercentSelected = viewModel::onLyricsTextPercentSelected,
+            onLyricsOverlayChanged = { enabled ->
+                if (enabled && !android.provider.Settings.canDrawOverlays(context)) openOverlayPermission(context)
+                viewModel.onLyricsOverlayChanged(enabled)
+            },
             onNormalizeVolumeChanged = viewModel::onNormalizeVolumeChanged,
             onAutoplayRadioChanged = viewModel::onAutoplayRadioChanged,
             onResumeLastSessionChanged = viewModel::onResumeLastSessionChanged,
@@ -216,7 +242,13 @@ fun SettingsScreen(
             onContentLanguageSelected = { tag ->
                 // One setting for both: YouTube Music content and the app's own language.
                 viewModel.onContentLanguageSelected(tag)
-                if (AppLocale.apply(context, tag)) context.findActivity()?.recreate()
+                if (AppLocale.apply(context, tag)) {
+                    context.findActivity()?.let { activity ->
+                        activity.recreate()
+                        @Suppress("DEPRECATION")
+                        activity.overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+                    }
+                }
             },
             onPauseHistoryChanged = viewModel::onPauseHistoryChanged,
             onClearListeningHistory = viewModel::clearListeningHistory,
@@ -254,6 +286,28 @@ internal fun SettingsContent(
     var page by rememberSaveable { mutableStateOf(SettingsPage.ROOT) }
     BackHandler(enabled = page != SettingsPage.ROOT) { page = SettingsPage.ROOT }
 
+    val washColor = MaterialTheme.colorScheme.primary
+    val washStrength = when {
+        !washColor.isChromatic() -> 0f
+        MaterialTheme.colorScheme.background == Color.Black -> 0.10f
+        else -> 0.14f
+    }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .drawBehind {
+                if (washStrength == 0f) return@drawBehind
+                val height = 360.dp.toPx()
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0f to washColor.copy(alpha = washStrength),
+                        1f to Color.Transparent,
+                        endY = height,
+                    ),
+                    size = size.copy(height = height.coerceAtMost(size.height)),
+                )
+            },
+    ) {
     AnimatedContent(
         targetState = page,
         transitionSpec = {
@@ -268,7 +322,7 @@ internal fun SettingsContent(
             enter togetherWith exit
         },
         label = "settingsPage",
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
     ) { current ->
         when (current) {
             SettingsPage.ROOT -> SettingsRoot(
@@ -296,6 +350,14 @@ internal fun SettingsContent(
             }
         }
     }
+    }
+}
+
+/** True for a real hue; greys and near-black theme colours would only tint the page dirty grey. */
+private fun Color.isChromatic(): Boolean {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(toArgb(), hsv)
+    return hsv[1] > 0.25f && hsv[2] > 0.2f
 }
 
 private fun SettingsPage.titleRes(): Int = when (this) {
@@ -327,8 +389,7 @@ private fun SettingsRoot(
         Text(
             text = stringResource(R.string.settings_title),
             style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.sm),
         )
 
@@ -456,6 +517,18 @@ private fun ColumnScope.AppearancePage(state: AppPreferences, actions: SettingsA
 
 @Composable
 private fun ColumnScope.PlaybackPage(state: AppPreferences, actions: SettingsActions) {
+    val context = LocalContext.current
+    var overlayGranted by remember { mutableStateOf(android.provider.Settings.canDrawOverlays(context)) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                overlayGranted = android.provider.Settings.canDrawOverlays(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     SettingsSwitchRow(
         title = stringResource(R.string.settings_autoplay_radio),
         subtitle = stringResource(R.string.settings_autoplay_radio_desc),
@@ -476,6 +549,49 @@ private fun ColumnScope.PlaybackPage(state: AppPreferences, actions: SettingsAct
         selected = state.crossfadeSeconds,
         onSelect = actions.onCrossfadeSecondsSelected,
     )
+    ChoiceRow(
+        title = stringResource(R.string.settings_lyrics_size),
+        options = listOf(
+            85 to stringResource(R.string.settings_lyrics_size_small),
+            100 to stringResource(R.string.settings_lyrics_size_medium),
+            120 to stringResource(R.string.settings_lyrics_size_large),
+            140 to stringResource(R.string.settings_lyrics_size_xlarge),
+        ),
+        selected = state.lyricsTextPercent,
+        onSelect = actions.onLyricsTextPercentSelected,
+    )
+    SettingsSwitchRow(
+        title = stringResource(R.string.settings_lyrics_overlay),
+        subtitle = stringResource(R.string.settings_lyrics_overlay_desc),
+        checked = state.lyricsOverlayEnabled,
+        onCheckedChange = actions.onLyricsOverlayChanged,
+    )
+    if (state.lyricsOverlayEnabled && !overlayGranted) {
+        SettingsNavRow(
+            title = stringResource(R.string.settings_lyrics_overlay_grant),
+            subtitle = stringResource(R.string.settings_lyrics_overlay_grant_desc),
+            onClick = { openOverlayPermission(context) },
+        )
+    }
+    if (state.lyricsOverlayEnabled && isXiaomiFamily()) {
+        SettingsNavRow(
+            title = stringResource(R.string.settings_lyrics_overlay_popup),
+            subtitle = stringResource(R.string.settings_lyrics_overlay_popup_desc),
+            onClick = { openBackgroundPopupPermission(context) },
+        )
+    }
+    if (isXiaomiFamily()) {
+        SettingsNavRow(
+            title = stringResource(R.string.settings_keep_alive_autostart),
+            subtitle = stringResource(R.string.settings_keep_alive_autostart_desc),
+            onClick = { openXiaomiAutostart(context) },
+        )
+        SettingsNavRow(
+            title = stringResource(R.string.settings_keep_alive_battery),
+            subtitle = stringResource(R.string.settings_keep_alive_battery_desc),
+            onClick = { openXiaomiBattery(context) },
+        )
+    }
     SettingsSwitchRow(
         title = stringResource(R.string.settings_normalize_volume),
         subtitle = stringResource(R.string.settings_normalize_volume_desc),
@@ -564,6 +680,23 @@ private fun ColumnScope.StoragePage(
             storageStats.formattedDownloads(context),
         ),
         onClick = { showDownloadsSheet = true },
+    )
+    var streamCacheMb by remember { mutableStateOf(com.kyawzinlinn.sonora.playback.StreamCache.maxMb(context)) }
+    ChoiceRow(
+        title = stringResource(R.string.settings_stream_cache),
+        options = listOf(
+            0 to stringResource(R.string.settings_stream_cache_off),
+            250 to "250 MB",
+            1000 to "1 GB",
+            2000 to "2 GB",
+        ),
+        selected = streamCacheMb,
+        onSelect = { mb ->
+            streamCacheMb = mb
+            com.kyawzinlinn.sonora.playback.StreamCache.setMaxMb(context, mb)
+            if (mb == 0) com.kyawzinlinn.sonora.playback.StreamCache.clear(context)
+            actions.onShowMessage(context.getString(R.string.settings_stream_cache_restart))
+        },
     )
     SettingsNavRow(
         title = stringResource(R.string.settings_clear_cache_title),
@@ -687,7 +820,25 @@ private fun ColumnScope.AboutPage(actions: SettingsActions) {
     val context = LocalContext.current
     var showLicensesDialog by remember { mutableStateOf(false) }
     val copied = stringResource(R.string.settings_diagnostics_copied)
+    val openUrl: (String) -> Unit = { url ->
+        runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+    }
 
+    SettingsNavRow(
+        title = stringResource(R.string.settings_github_repo),
+        subtitle = stringResource(R.string.settings_github_repo_subtitle),
+        onClick = { openUrl("https://github.com/Kyawkk/Sonora") },
+    )
+    SettingsNavRow(
+        title = stringResource(R.string.settings_github_issues),
+        subtitle = stringResource(R.string.settings_github_issues_subtitle),
+        onClick = { openUrl("https://github.com/Kyawkk/Sonora/issues") },
+    )
     SettingsNavRow(
         title = stringResource(R.string.settings_licenses),
         onClick = { showLicensesDialog = true },
@@ -702,6 +853,27 @@ private fun ColumnScope.AboutPage(actions: SettingsActions) {
         },
         showChevron = false,
     )
+
+    val crashReport = remember { com.kyawzinlinn.sonora.common.CrashLog.read(context) }
+    if (crashReport != null) {
+        SettingsNavRow(
+            title = stringResource(R.string.settings_share_crash),
+            subtitle = stringResource(R.string.settings_share_crash_desc),
+            onClick = {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "Sonora crash report")
+                    putExtra(Intent.EXTRA_TEXT, crashReport)
+                }
+                runCatching {
+                    context.startActivity(
+                        Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+            },
+            showChevron = false,
+        )
+    }
 
     if (showLicensesDialog) {
         AlertDialog(
@@ -734,11 +906,16 @@ private fun ColumnScope.AboutPage(actions: SettingsActions) {
 
 /** Centred, width-limited scrolling column that clears the mini player. */
 @Composable
-private fun SettingsScrollColumn(content: @Composable ColumnScope.() -> Unit) {
+private fun SettingsScrollColumn(
+    modifier: Modifier = Modifier,
+    scrollState: ScrollState = rememberScrollState(),
+    topPadding: Dp = 0.dp,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(scrollState),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
@@ -746,7 +923,7 @@ private fun SettingsScrollColumn(content: @Composable ColumnScope.() -> Unit) {
                 .widthIn(max = SonoraSpacing.contentMaxWidth)
                 .fillMaxWidth()
                 .padding(
-                    top = SonoraSpacing.sm,
+                    top = SonoraSpacing.sm + topPadding,
                     bottom = SonoraSpacing.lg + LocalMiniPlayerBottomPadding.current,
                 ),
             content = content,
@@ -760,10 +937,40 @@ private fun SettingsSubPage(
     onBack: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    SettingsScrollColumn {
+    val haze = rememberHazeState()
+    val scroll = rememberScrollState()
+    val density = LocalDensity.current
+    val glassAfterPx = with(density) { 40.dp.toPx() }
+    var headerHeight by remember { mutableStateOf(64.dp) }
+    val hairline = MaterialTheme.colorScheme.outlineVariant
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        SettingsScrollColumn(
+            modifier = Modifier.hazeSource(haze),
+            scrollState = scroll,
+            topPadding = headerHeight,
+        ) {
+            SettingsGroupCard(content = content)
+        }
+        // Stays put; turns into frosted glass once content scrolls under it.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .sonoraFrostedGlass(hazeState = haze) {
+                    alpha = (scroll.value / glassAfterPx).coerceIn(0f, 1f)
+                }
+                .drawBehind {
+                    val p = (scroll.value / glassAfterPx).coerceIn(0f, 1f)
+                    if (p > 0f) {
+                        drawLine(
+                            color = hairline.copy(alpha = 0.7f * p),
+                            start = Offset(0f, size.height - 0.5f),
+                            end = Offset(size.width, size.height - 0.5f),
+                            strokeWidth = 1.dp.toPx(),
+                        )
+                    }
+                }
+                .onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
                 .padding(horizontal = SonoraSpacing.xs, vertical = SonoraSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -776,13 +983,13 @@ private fun SettingsSubPage(
             Spacer(modifier = Modifier.width(SonoraSpacing.xs))
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(modifier = Modifier.height(SonoraSpacing.xs))
-        content()
     }
 }
 
@@ -791,7 +998,8 @@ private fun SettingsSubPage(
 private fun SettingsGroupCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         shape = SonoraShapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
@@ -817,7 +1025,7 @@ private fun SettingsGroupRow(
         Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(SonoraShapes.medium)
+                .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
@@ -996,7 +1204,7 @@ private fun ConfirmDialog(
     )
 }
 
-/** A dialog with a scrollable list of radio options (region, language). */
+/** Region / language picker in the app's frosted sheet; tapping an option picks it. */
 @Composable
 private fun OptionPickerDialog(
     title: String,
@@ -1006,36 +1214,49 @@ private fun OptionPickerDialog(
     onSelect: (String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
-                items(options, key = { it ?: "auto" }) { option ->
-                    val isSelected = option == selected
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(SonoraShapes.medium)
-                            .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(option) })
-                            .padding(vertical = SonoraSpacing.xxs),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = isSelected, onClick = null)
-                        Spacer(modifier = Modifier.width(SonoraSpacing.sm))
-                        Text(
-                            text = label(option),
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(vertical = SonoraSpacing.xs),
+    SonoraGlassSheet(onDismiss = onDismiss) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
+        )
+        val listState = rememberLazyListState(
+            initialFirstVisibleItemIndex = options.indexOf(selected).coerceAtLeast(0).let { (it - 2).coerceAtLeast(0) },
+        )
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 480.dp),
+        ) {
+            items(options, key = { it ?: "auto" }) { option ->
+                val isSelected = option == selected
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(option) })
+                        .padding(horizontal = SonoraSpacing.lg, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = label(option),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
                         )
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
-        },
-    )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1048,7 +1269,7 @@ private fun DownloadsSheet(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    SonoraGlassSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1237,4 +1458,75 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+/** Opens the Display over other apps page for Sonora. */
+private fun openOverlayPermission(context: android.content.Context) {
+    runCatching {
+        context.startActivity(
+            android.content.Intent(
+                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                android.net.Uri.parse("package:${context.packageName}"),
+            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+}
+
+private fun isXiaomiFamily(): Boolean {
+    val maker = android.os.Build.MANUFACTURER.lowercase()
+    return maker.contains("xiaomi") || maker.contains("redmi") || maker.contains("poco")
+}
+
+/**
+ * Xiaomi / HyperOS hides floating windows of background apps unless the pop-up permission is
+ * allowed. Opens that page, falling back to the app details screen.
+ */
+private fun openBackgroundPopupPermission(context: android.content.Context) {
+    val editor = android.content.Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+        setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+        putExtra("extra_pkgname", context.packageName)
+        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    val opened = runCatching { context.startActivity(editor) }.isSuccess
+    if (!opened) {
+        runCatching {
+            context.startActivity(
+                android.content.Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:${context.packageName}"),
+                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+}
+
+private fun openAppDetails(context: android.content.Context) {
+    runCatching {
+        context.startActivity(
+            android.content.Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:${context.packageName}"),
+            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+}
+
+/** Xiaomi Autostart page, so the system keeps Sonora's music service alive in the background. */
+private fun openXiaomiAutostart(context: android.content.Context) {
+    val intent = android.content.Intent().apply {
+        setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")
+        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    if (runCatching { context.startActivity(intent) }.isFailure) openAppDetails(context)
+}
+
+/** Xiaomi battery saver page for this app (choose No restrictions). */
+private fun openXiaomiBattery(context: android.content.Context) {
+    val intent = android.content.Intent("miui.intent.action.POWER_HIDE_MODE_APP_LIST").apply {
+        setClassName("com.miui.powerkeeper", "com.miui.powerkeeper.ui.HiddenAppsConfigActivity")
+        putExtra("package_name", context.packageName)
+        putExtra("package_label", "Sonora")
+        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    if (runCatching { context.startActivity(intent) }.isFailure) openAppDetails(context)
 }

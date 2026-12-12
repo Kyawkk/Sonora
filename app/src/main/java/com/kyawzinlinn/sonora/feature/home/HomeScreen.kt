@@ -40,7 +40,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import com.kyawzinlinn.sonora.feature.player.rememberArtworkAccentColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -96,8 +98,8 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
-import androidx.constraintlayout.compose.CurveFit
 import androidx.constraintlayout.compose.Dimension
+import kotlin.math.roundToInt
 import androidx.constraintlayout.compose.ExperimentalMotionApi
 import androidx.constraintlayout.compose.MotionLayout
 import androidx.constraintlayout.compose.MotionScene
@@ -293,11 +295,14 @@ private fun HomeContent(
             if (!scrolling && listState.firstVisibleItemIndex == 0) {
                 val offset = listState.firstVisibleItemScrollOffset.toFloat()
                 if (offset > 0f && offset < maxCollapsePx) {
-                    if (offset < maxCollapsePx / 2) {
-                        listState.animateScrollToItem(0)
-                    } else {
-                        listState.animateScrollBy(maxCollapsePx - offset)
-                    }
+                    val target = if (offset < maxCollapsePx / 2) -offset else maxCollapsePx - offset
+                    listState.animateScrollBy(
+                        target,
+                        androidx.compose.animation.core.tween(
+                            durationMillis = 260,
+                            easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                        ),
+                    )
                 }
             }
         }
@@ -312,12 +317,52 @@ private fun HomeContent(
     // Height of the status-bar strip the glass header covers (0 while the offline banner shows).
     var statusBarStrip by remember { mutableStateOf(0.dp) }
 
+    // Artwork-tinted wash at the top of the feed (like YouTube Music): the colour comes from the
+    // first item on screen, so it changes softly with the selected mood.
+    val heroArtwork = remember(selectedMood?.key, moodSongs, moodPlaylists, recommendedSongs, shelves) {
+        if (selectedMood != null) {
+            moodSongs.firstOrNull()?.artworkUrl ?: moodPlaylists.firstOrNull()?.artworkUrl
+        } else {
+            recommendedSongs.firstOrNull()?.artworkUrl
+                ?: shelves.firstNotNullOfOrNull { shelf ->
+                    shelf.songs.firstOrNull()?.artworkUrl ?: shelf.playlists.firstOrNull()?.artworkUrl
+                }
+        }
+    }
+    val heroTint = rememberArtworkAccentColor(heroArtwork, MaterialTheme.colorScheme.primary)
+    val background = MaterialTheme.colorScheme.background
+    // Gentler on pure black, so it still reads as black.
+    val washStrength = if (background == Color.Black) 0.22f else 0.38f
+    val washHeightPx = with(LocalDensity.current) { HomeTopWashHeight.toPx() }
+
     Box(modifier = modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
-            .hazeSource(state = headerHaze),
+            // The wash is drawn inside the haze source, so the glass header blurs it too.
+            .hazeSource(state = headerHaze)
+            .drawBehind {
+                // Parallax: it moves up at half the feed's speed and fades as the header collapses.
+                val scrolled = if (listState.firstVisibleItemIndex > 0) {
+                    washHeightPx
+                } else {
+                    listState.firstVisibleItemScrollOffset.toFloat()
+                }
+                val shift = (scrolled * 0.5f).coerceAtMost(washHeightPx)
+                val fade = 1f - (scrolled / washHeightPx).coerceIn(0f, 1f) * 0.6f
+                val top = -shift
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0f to heroTint.copy(alpha = washStrength * fade),
+                        0.45f to heroTint.copy(alpha = washStrength * 0.45f * fade),
+                        1f to Color.Transparent,
+                        startY = top,
+                        endY = top + washHeightPx,
+                    ),
+                    size = size.copy(height = (washHeightPx - shift).coerceAtLeast(0f)),
+                )
+            },
         contentPadding = PaddingValues(
             top = statusBarStrip + HomeHeaderExpandedHeight + SonoraSpacing.xs,
             bottom = SonoraSpacing.md + LocalMiniPlayerBottomPadding.current,
@@ -1016,6 +1061,8 @@ private fun buildCategoryRows(
 }
 
 internal val HomeHeaderExpandedHeight = 124.dp
+/** How far down the artwork-tinted wash at the top of Home reaches. */
+private val HomeTopWashHeight = 360.dp
 internal val HomeHeaderCollapsedHeight = 60.dp
 
 /**
@@ -1035,7 +1082,12 @@ private fun HomeMotionHeader(
     onStatusBarStripMeasured: (Dp) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val progress = progressProvider().coerceIn(0f, 1f)
+    // Height follows the scroll 1:1 (no gap under the header). Everything *inside* the header
+    // follows an eased curve of the same value, so the title, chips and glass glide instead of
+    // moving at a mechanical constant rate. Quantised to 1/200 so Compose doesn't re-run
+    // MotionLayout for sub-pixel changes.
+    val linearProgress = (progressProvider().coerceIn(0f, 1f) * 200f).roundToInt() / 200f
+    val progress = linearProgress * linearProgress * (3f - 2f * linearProgress)
     val density = LocalDensity.current
     val motionScene = remember {
         MotionScene {
@@ -1067,16 +1119,9 @@ private fun HomeMotionHeader(
                     width = Dimension.fillToConstraints
                 }
             }
-            defaultTransition(expanded, collapsed) {
-                // Chips arc up-and-over instead of cutting diagonally through the title.
-                keyPositions(chips) {
-                    frame(50) {
-                        percentX = 0.3f
-                        percentY = 0.7f
-                        curveFit = CurveFit.Spline
-                    }
-                }
-            }
+            // No key positions: their percentages are relative to the parent's width, so on a
+            // tablet the chips would swing hundreds of dp sideways and overlap the title.
+            defaultTransition(expanded, collapsed)
         }
     }
     val hairline = MaterialTheme.colorScheme.outlineVariant
@@ -1085,10 +1130,12 @@ private fun HomeMotionHeader(
         modifier = modifier
             .fillMaxWidth()
             .sonoraFrostedGlass(hazeState = hazeState) {
-                alpha = progressProvider().coerceIn(0f, 1f)
+                val raw = progressProvider().coerceIn(0f, 1f)
+                alpha = raw * raw * (3f - 2f * raw)
             }
             .drawBehind {
-                val p = progressProvider().coerceIn(0f, 1f)
+                val raw = progressProvider().coerceIn(0f, 1f)
+                val p = raw * raw * (3f - 2f * raw)
                 if (p > 0f) {
                     drawLine(
                         color = hairline.copy(alpha = 0.7f * p),
@@ -1110,7 +1157,7 @@ private fun HomeMotionHeader(
         progress = progress,
         modifier = Modifier
             .fillMaxWidth()
-            .height(lerp(HomeHeaderExpandedHeight, HomeHeaderCollapsedHeight, progress)),
+            .height(lerp(HomeHeaderExpandedHeight, HomeHeaderCollapsedHeight, linearProgress)),
     ) {
         Text(
             text = stringResource(R.string.home_title),

@@ -194,6 +194,14 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { preferencesRepository.setPauseHistory(enabled) }
     }
 
+    fun onLyricsOverlayChanged(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setLyricsOverlayEnabled(enabled) }
+    }
+
+    fun onLyricsTextPercentSelected(percent: Int) {
+        viewModelScope.launch { preferencesRepository.setLyricsTextPercent(percent) }
+    }
+
     fun onAutoplayRadioChanged(enabled: Boolean) {
         viewModelScope.launch { preferencesRepository.setAutoplayRadio(enabled) }
     }
@@ -223,6 +231,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 ctx.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+                com.kyawzinlinn.sonora.playback.StreamCache.clear(ctx)
             }
             refreshStorageStats()
             _message.value = AppText.get(R.string.msg_cache_cleared)

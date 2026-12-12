@@ -2,15 +2,17 @@ package com.kyawzinlinn.sonora.ui
 
 import com.kyawzinlinn.sonora.common.AppText
 import androidx.compose.animation.AnimatedVisibility
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -268,28 +270,40 @@ fun SonoraAppShell(
                 0.dp
             }
             val totalBottomClearance = bottomNavHeight + miniPlayerExtra
+            val railProgress = animateFloatAsState(
+                targetValue = if (showNavRail) 1f else 0f,
+                animationSpec = tween(
+                    durationMillis = 420,
+                    easing = SonoraMotion.EmphasizedDecelerateEasing,
+                ),
+                label = "navRailProgress",
+            )
 
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
-                AnimatedVisibility(
-                    visible = showNavRail,
-                    enter = expandHorizontally(
-                        animationSpec = tween(
-                            durationMillis = SonoraMotion.MEDIUM_DURATION_MS,
-                            easing = SonoraMotion.EmphasizedDecelerateEasing,
-                        ),
-                        expandFrom = Alignment.Start,
-                    ) + fadeIn(tween(SonoraMotion.MEDIUM_DURATION_MS)),
-                    exit = shrinkHorizontally(
-                        animationSpec = tween(
-                            durationMillis = SonoraMotion.MEDIUM_DURATION_MS,
-                            easing = SonoraMotion.StandardEasing,
-                        ),
-                        shrinkTowards = Alignment.Start,
-                    ) + fadeOut(tween(SonoraMotion.FAST_DURATION_MS)),
+                // One animated 0..1 value read only in the layout phase: the rail slides in at its
+                // full width while its slot grows, so the content is pushed over in lockstep with no
+                // recomposition and no re-measuring of the rail itself.
+                Box(
+                    modifier = Modifier
+                        .layout { measurable, constraints ->
+                            val railWidthPx = 80.dp.roundToPx()
+                            val placeable = measurable.measure(
+                                constraints.copy(
+                                    minWidth = railWidthPx,
+                                    maxWidth = railWidthPx,
+                                ),
+                            )
+                            val slotWidth = (placeable.width * railProgress.value).roundToInt()
+                            layout(slotWidth, placeable.height) {
+                                placeable.placeRelative(slotWidth - placeable.width, 0)
+                            }
+                        }
+                        .clipToBounds()
+                        .graphicsLayer { alpha = railProgress.value },
                 ) {
                     NavigationRail(
                         containerColor = Color.Transparent,

@@ -41,6 +41,12 @@ class AppViewModel @Inject constructor(
 
     fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
+        // Tapped the media notification / lock-screen player: show Now Playing.
+        if (intent.getBooleanExtra(EXTRA_OPEN_NOW_PLAYING, false)) {
+            intent.removeExtra(EXTRA_OPEN_NOW_PLAYING)
+            _openNowPlayingRequest.value = true
+            return
+        }
         val parsed = when (intent.action) {
             Intent.ACTION_VIEW -> DeepLinkParser.parseUri(intent.dataString)
             Intent.ACTION_SEND -> DeepLinkParser.parseSharedText(intent.getStringExtra(Intent.EXTRA_TEXT))
@@ -107,3 +113,5 @@ class AppViewModel @Inject constructor(
         _pendingArtistRoute.value = null
     }
 }
+
+private const val EXTRA_OPEN_NOW_PLAYING = "com.kyawzinlinn.sonora.OPEN_NOW_PLAYING"

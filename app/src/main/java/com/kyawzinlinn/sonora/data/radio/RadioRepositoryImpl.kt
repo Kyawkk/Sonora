@@ -9,7 +9,10 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.kyawzinlinn.sonora.domain.model.RadioStation
 import com.kyawzinlinn.sonora.domain.repository.RadioRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -23,12 +26,15 @@ class RadioRepositoryImpl @Inject constructor(
 
     private val likedIdsKey = stringSetPreferencesKey("liked_radio_ids")
 
-    override fun observeStations(): Flow<List<RadioStation>> = context.radioDataStore.data.map { prefs ->
-        val likedIds = prefs[likedIdsKey].orEmpty()
-        curatedRadioStations
-            .map { it.copy(isLiked = it.id in likedIds) }
-            .sortedByDescending { it.isLiked }
-    }
+    override fun observeStations(): Flow<List<RadioStation>> = context.radioDataStore.data
+        .map { prefs -> prefs[likedIdsKey].orEmpty() }
+        .distinctUntilChanged()
+        .map { likedIds ->
+            curatedRadioStations
+                .map { it.copy(isLiked = it.id in likedIds) }
+                .sortedByDescending { it.isLiked }
+        }
+        .flowOn(Dispatchers.Default)
 
     override suspend fun toggleLike(stationId: String) {
         context.radioDataStore.edit { prefs ->

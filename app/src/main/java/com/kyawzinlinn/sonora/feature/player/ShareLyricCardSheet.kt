@@ -26,10 +26,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import com.kyawzinlinn.sonora.ui.components.SonoraGlassSheet
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,10 +81,7 @@ fun ShareLyricCardSheet(
         selectedIndices.sorted().mapNotNull { allLines.getOrNull(it) }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
+    SonoraGlassSheet(onDismiss = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -212,7 +209,7 @@ fun ShareLyricCardSheet(
                 contentPadding = PaddingValues(vertical = SonoraSpacing.xxs),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                itemsIndexed(allLines) { index, line ->
+                itemsIndexed(allLines, key = { index, _ -> index }) { index, line ->
                     val isSelected = index in selectedIndices
                     Row(
                         modifier = Modifier

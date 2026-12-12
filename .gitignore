@@ -17,6 +17,7 @@ captures/
 docs/
 *.md
 !README.md
+!.github/*.md
 AGENTS.md
 CLAUDE.md
 GEMINI.md

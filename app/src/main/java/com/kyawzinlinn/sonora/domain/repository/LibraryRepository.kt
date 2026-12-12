@@ -92,6 +92,12 @@ interface DownloadRepository {
     /** Like [enqueueDownload], but [unmeteredOnly] waits for Wi-Fi before downloading. */
     suspend fun enqueueDownload(song: SongItem, unmeteredOnly: Boolean) = enqueueDownload(song)
     suspend fun cancelOrDeleteDownload(trackId: String)
+
+    /** Re-queues every failed or cancelled download. */
+    suspend fun retryFailed() {}
+
+    /** Stops everything still queued or downloading and removes it from the list. */
+    suspend fun cancelPending() {}
 }
 
 interface LocalAudioRepository {

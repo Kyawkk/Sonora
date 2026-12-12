@@ -396,12 +396,16 @@ private fun ArtistHeaderActions(
 
     if (collapsed) {
         Row(horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xxs)) {
-            IconButton(onClick = onToggleFollow) {
-                Icon(
-                    imageVector = followIcon,
-                    contentDescription = followLabel,
-                    tint = if (isFollowing) accent else MaterialTheme.colorScheme.onSurface,
-                )
+            // Same circle as Play, as a translucent wash of the artwork colour, so the pair reads as
+            // one set on the header instead of a bare icon next to a filled button.
+            FilledIconButton(
+                onClick = onToggleFollow,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = accent.copy(alpha = 0.22f),
+                    contentColor = if (isFollowing) accent else MaterialTheme.colorScheme.onSurface,
+                ),
+            ) {
+                Icon(imageVector = followIcon, contentDescription = followLabel)
             }
             FilledIconButton(
                 onClick = onPlay,

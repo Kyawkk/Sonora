@@ -1,6 +1,13 @@
 package com.kyawzinlinn.sonora.feature.radio
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import com.kyawzinlinn.sonora.core.designsystem.component.SonoraAnimatedListItem
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -63,7 +70,8 @@ fun RadioScreen(
     modifier: Modifier = Modifier,
     viewModel: RadioViewModel = hiltViewModel(),
 ) {
-    val stations by viewModel.stations.collectAsStateWithLifecycle()
+    val loadedStations by viewModel.stations.collectAsStateWithLifecycle()
+    val stations = loadedStations.orEmpty()
     var selectedGenre by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Genre chips, most common first (e.g. Pop, Hip Hop, R&B, Rock…).
@@ -101,6 +109,20 @@ fun RadioScreen(
             // Same centred column as the detail pages on tablets.
             val side = SonoraSpacing.md + contentGutterFor(maxWidth)
 
+            AnimatedContent(
+                targetState = loadedStations == null,
+                transitionSpec = { fadeIn(tween(320)) togetherWith fadeOut(tween(180)) },
+                label = "radioLoadState",
+                modifier = Modifier.fillMaxSize(),
+            ) { isLoading ->
+            if (isLoading) {
+                RadioLoadingSkeleton(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = side),
+                )
+                return@AnimatedContent
+            }
             LazyVerticalGrid(
                 // Responsive: 2 columns on phones, more on tablets.
                 columns = GridCells.Adaptive(minSize = 148.dp),
@@ -183,16 +205,19 @@ fun RadioScreen(
                     )
                 }
 
-                items(visible, key = { it.id }) { station ->
-                    RadioStationTile(
-                        station = station,
-                        isPlaying = station.id == currentPlayingTrackId,
-                        onClick = { viewModel.playStation(station) },
-                        onToggleLike = { viewModel.toggleLike(station.id) },
-                        // Filtering by genre and liking a station animate the grid.
-                        modifier = Modifier.animateItem(),
-                    )
+                itemsIndexed(visible, key = { _, it -> it.id }, contentType = { _, _ -> "station" }) { index, station ->
+                    // Staggered fade-up the first time a tile appears; filtering and liking
+                    // still animate the grid through animateItem.
+                    SonoraAnimatedListItem(index = index, modifier = Modifier.animateItem()) {
+                        RadioStationTile(
+                            station = station,
+                            isPlaying = station.id == currentPlayingTrackId,
+                            onClick = { viewModel.playStation(station) },
+                            onToggleLike = { viewModel.toggleLike(station.id) },
+                        )
+                    }
                 }
+            }
             }
         }
     }

@@ -53,6 +53,7 @@ class Media3PlaybackController @Inject constructor(
     private var mediaController: MediaController? = null
     private val pendingActions = mutableListOf<(MediaController) -> Unit>()
     private var sleepTimerJob: Job? = null
+    @Volatile private var sleepFading = false
     private var crossfadeJob: Job? = null
     private var crossfadeFadeInJob: Job? = null
     private var crossfadeSeconds: Int = 0
@@ -351,9 +352,16 @@ class Media3PlaybackController @Inject constructor(
                 delay(SLEEP_TIMER_TICK_MS)
                 remaining = (remaining - SLEEP_TIMER_TICK_MS).coerceAtLeast(0L)
                 _snapshot.update { it.copy(sleepTimerRemainingMs = remaining) }
+                // Ease the volume down over the last seconds instead of cutting the music off.
+                if (remaining in 1L until SLEEP_FADE_MS) {
+                    sleepFading = true
+                    mediaController?.volume = (remaining.toFloat() / SLEEP_FADE_MS).coerceIn(0f, 1f)
+                }
             }
             if (isActive) {
                 pause()
+                sleepFading = false
+                mediaController?.volume = 1f
                 _snapshot.update { it.copy(sleepTimerRemainingMs = null) }
             }
         }
@@ -372,6 +380,10 @@ class Media3PlaybackController @Inject constructor(
     override fun cancelSleepTimer() {
         sleepTimerJob?.cancel()
         sleepTimerJob = null
+        if (sleepFading) {
+            sleepFading = false
+            mediaController?.volume = 1f
+        }
         _snapshot.update {
             it.copy(
                 sleepTimerRemainingMs = null,
@@ -402,7 +414,7 @@ class Media3PlaybackController @Inject constructor(
                         if (remaining in 1L..crossfadeMs && controller.hasNextMediaItem()) {
                             val fraction = (remaining.toFloat() / crossfadeMs.toFloat()).coerceIn(0.22f, 1f)
                             controller.volume = fraction
-                        } else if (crossfadeFadeInJob?.isActive != true && controller.volume < 0.99f) {
+                        } else if (!sleepFading && crossfadeFadeInJob?.isActive != true && controller.volume < 0.99f) {
                             controller.volume = 1f
                         }
                     }
@@ -492,6 +504,7 @@ class Media3PlaybackController @Inject constructor(
     private companion object {
         const val POSITION_POLL_INTERVAL_MS = 300L
         const val SLEEP_TIMER_TICK_MS = 1_000L
+        const val SLEEP_FADE_MS = 15_000L
         const val PREVIOUS_RESTART_THRESHOLD_MS = 3_000L
     }
 }

@@ -36,6 +36,12 @@ class SonoraApplication : Application(), Configuration.Provider, SingletonImageL
     @Inject
     lateinit var preferencesRepository: UserPreferencesRepository
 
+    @Inject
+    lateinit var widgetSyncer: com.kyawzinlinn.sonora.widget.WidgetSyncer
+
+    @Inject
+    lateinit var lyricsOverlayController: com.kyawzinlinn.sonora.feature.player.LyricsOverlayController
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     override fun attachBaseContext(base: Context) {
@@ -45,6 +51,7 @@ class SonoraApplication : Application(), Configuration.Provider, SingletonImageL
     override fun onCreate() {
         super.onCreate()
         AppText.init(this)
+        com.kyawzinlinn.sonora.common.CrashLog.install(this)
         // Keep the app language in step with Settings → Language (e.g. a value restored from a
         // backup, or chosen before the app had translations).
         appScope.launch {
@@ -55,6 +62,8 @@ class SonoraApplication : Application(), Configuration.Provider, SingletonImageL
         }
         // Watches liked songs and downloads them when "Auto-download liked songs" is on.
         likedSongsAutoDownloader.start()
+        lyricsOverlayController.start(this)
+        widgetSyncer.start()
     }
 
     override val workManagerConfiguration: Configuration

@@ -18,11 +18,12 @@ class RadioViewModel @Inject constructor(
     private val playbackController: PlaybackController,
 ) : ViewModel() {
 
-    val stations: StateFlow<List<RadioStation>> = radioRepository.observeStations()
+    /** null until the first list arrives, so the screen can show a skeleton instead of an empty page. */
+    val stations: StateFlow<List<RadioStation>?> = radioRepository.observeStations()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
-            initialValue = emptyList(),
+            initialValue = null,
         )
 
     fun playStation(station: RadioStation) {

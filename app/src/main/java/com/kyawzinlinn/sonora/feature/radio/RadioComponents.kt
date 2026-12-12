@@ -65,6 +65,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.kyawzinlinn.sonora.core.designsystem.component.ShimmerBox
+import com.kyawzinlinn.sonora.core.designsystem.component.rememberShimmerProgress
 import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.PlayingEqualizerBars
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
@@ -125,13 +130,20 @@ fun StationLogo(
                     modifier = Modifier.size(36.dp),
                 )
             } else {
+                var loaded by remember(station.imageUrl) { mutableStateOf(false) }
+                val shimmer = rememberShimmerProgress()
+                if (!loaded) {
+                    ShimmerBox(progress = shimmer, modifier = Modifier.fillMaxSize(), shape = inner)
+                }
                 AsyncImage(
                     model = station.imageUrl,
                     contentDescription = station.name,
                     contentScale = ContentScale.Fit,
+                    onState = { loaded = it is AsyncImagePainter.State.Success },
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(10.dp),
+                        .padding(10.dp)
+                        .graphicsLayer { alpha = if (loaded) 1f else 0f },
                 )
             }
         }
@@ -314,5 +326,38 @@ fun RadioStationTile(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/** Placeholder for the whole Radio page while the station list is loading. */
+@Composable
+fun RadioLoadingSkeleton(modifier: Modifier = Modifier) {
+    val shimmer = rememberShimmerProgress()
+    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+        columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(minSize = 148.dp),
+        userScrollEnabled = false,
+        horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(SonoraSpacing.lg),
+        modifier = modifier,
+    ) {
+        item(key = "sk_hero", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+            ShimmerBox(progress = shimmer, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth().height(120.dp))
+        }
+        item(key = "sk_chips", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs)) {
+                repeat(4) {
+                    ShimmerBox(progress = shimmer, shape = CircleShape, modifier = Modifier.size(width = 72.dp, height = 36.dp))
+                }
+            }
+        }
+        item(key = "sk_hdr", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+            ShimmerBox(progress = shimmer, modifier = Modifier.size(width = 140.dp, height = 24.dp))
+        }
+        items(count = 8, key = { "sk_tile_$it" }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ShimmerBox(progress = shimmer, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+                ShimmerBox(progress = shimmer, modifier = Modifier.fillMaxWidth(0.7f).height(14.dp))
+            }
+        }
     }
 }

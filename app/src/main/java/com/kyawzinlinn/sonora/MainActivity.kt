@@ -11,6 +11,8 @@ import androidx.activity.viewModels
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraTheme
 import com.kyawzinlinn.sonora.domain.model.AudioQualityConfig
@@ -54,11 +56,58 @@ class MainActivity : ComponentActivity() {
             }
             val windowSizeClass = calculateWindowSizeClass(this)
 
+            // Status / navigation bar icons follow the app theme (Settings → Appearance), not the
+            // device theme: with the app in Light on a dark device they were white on white.
+            val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val darkTheme = when (prefs.themeMode) {
+                com.kyawzinlinn.sonora.core.designsystem.theme.ThemeModeConfig.LIGHT -> false
+                com.kyawzinlinn.sonora.core.designsystem.theme.ThemeModeConfig.DARK -> true
+                else -> systemDark
+            }
+            androidx.compose.runtime.DisposableEffect(darkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = androidx.activity.SystemBarStyle.auto(
+                        android.graphics.Color.TRANSPARENT,
+                        android.graphics.Color.TRANSPARENT,
+                    ) { darkTheme },
+                    navigationBarStyle = androidx.activity.SystemBarStyle.auto(
+                        android.graphics.Color.TRANSPARENT,
+                        android.graphics.Color.TRANSPARENT,
+                    ) { darkTheme },
+                )
+                onDispose { }
+            }
+
+            // Language switches no longer recreate the Activity (Android 13+): text swaps in place
+            // and the whole UI eases back in so the change feels like one soft transition.
+            val localeTag = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].toLanguageTag()
+            val languageFade = androidx.compose.runtime.remember { androidx.compose.animation.core.Animatable(1f) }
+            var lastLocale by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(localeTag) }
+            androidx.compose.runtime.LaunchedEffect(localeTag) {
+                if (localeTag != lastLocale) {
+                    lastLocale = localeTag
+                    languageFade.snapTo(0.35f)
+                    languageFade.animateTo(
+                        1f,
+                        androidx.compose.animation.core.tween(
+                            durationMillis = 520,
+                            easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                        ),
+                    )
+                }
+            }
+
             SonoraTheme(
                 themeMode = prefs.themeMode,
                 useDynamicColor = prefs.useDynamicColor,
                 usePureBlack = prefs.usePureBlack,
             ) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.kyawzinlinn.sonora.feature.player.LocalLyricsTextScale provides (prefs.lyricsTextPercent / 100f),
+                ) {
+                androidx.compose.foundation.layout.Box(
+                    modifier = androidx.compose.ui.Modifier.graphicsLayer { alpha = languageFade.value },
+                ) {
                 SonoraAppShell(
                     windowSizeClass = windowSizeClass,
                     isOfflineMode = prefs.offlineMode,
@@ -104,6 +153,8 @@ class MainActivity : ComponentActivity() {
                     onSetPlaybackSpeed = playbackViewModel::setPlaybackSpeed,
                     onClearPlaybackError = playbackViewModel::clearError,
                 )
+                }
+                }
             }
         }
     }

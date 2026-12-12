@@ -67,6 +67,7 @@ import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
 import com.kyawzinlinn.sonora.core.designsystem.component.EmptyState
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraAnimatedListItem
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraPillTab
+import com.kyawzinlinn.sonora.core.designsystem.component.SonoraSearchBar
 import com.kyawzinlinn.sonora.ui.components.LocalMiniPlayerBottomPadding
 import com.kyawzinlinn.sonora.core.designsystem.component.TrackRow
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraIconSize
@@ -197,6 +198,24 @@ fun LibraryScreen(
                         label = stringResource(labelRes),
                     )
                 }
+            }
+
+            val searchable = state.selectedTab == LibraryTab.LIKED ||
+                state.selectedTab == LibraryTab.DOWNLOADS ||
+                state.selectedTab == LibraryTab.LOCAL ||
+                state.selectedTab == LibraryTab.HISTORY
+            androidx.compose.animation.AnimatedVisibility(visible = searchable) {
+                SonoraSearchBar(
+                    query = state.query,
+                    onQueryChange = viewModel::setQuery,
+                    onSearch = {},
+                    placeholder = stringResource(R.string.library_search_hint),
+                    clearContentDescription = stringResource(R.string.library_search_clear),
+                    modifier = Modifier.padding(
+                        horizontal = SonoraSpacing.md,
+                        vertical = SonoraSpacing.xs,
+                    ),
+                )
             }
 
             when (state.selectedTab) {
@@ -352,7 +371,9 @@ fun LibraryScreen(
                 LibraryTab.LIKED -> {
                     if (state.likedSongs.isEmpty()) {
                         EmptyState(
-                            title = stringResource(R.string.library_tab_liked),
+                            title = stringResource(
+                                if (state.query.isBlank()) R.string.library_tab_liked else R.string.library_no_results,
+                            ),
                             subtitle = stringResource(R.string.library_empty_subtitle),
                         )
                     } else {
@@ -360,7 +381,11 @@ fun LibraryScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(bottom = LocalMiniPlayerBottomPadding.current),
                         ) {
-                            itemsIndexed(state.likedSongs, key = { _, it -> it.id }) { index, song ->
+                            itemsIndexed(
+                                state.likedSongs,
+                                key = { _, it -> it.id },
+                                contentType = { _, _ -> "track_row" },
+                            ) { index, song ->
                                 SonoraAnimatedListItem(
                                     index = index,
                                     modifier = Modifier.animateItem(),
@@ -382,7 +407,9 @@ fun LibraryScreen(
                 LibraryTab.DOWNLOADS -> {
                     if (state.downloads.isEmpty()) {
                         EmptyState(
-                            title = stringResource(R.string.library_tab_downloads),
+                            title = stringResource(
+                                if (state.query.isBlank()) R.string.library_tab_downloads else R.string.library_no_results,
+                            ),
                             subtitle = stringResource(R.string.library_empty_subtitle),
                         )
                     } else {
@@ -390,6 +417,33 @@ fun LibraryScreen(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(bottom = LocalMiniPlayerBottomPadding.current),
                         ) {
+                            val failedCount = state.downloads.count {
+                                it.status == DownloadStatus.FAILED || it.status == DownloadStatus.CANCELLED
+                            }
+                            val pendingCount = state.downloads.count {
+                                it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.DOWNLOADING
+                            }
+                            if (failedCount > 0 || pendingCount > 0) {
+                                item(key = "download_actions") {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = SonoraSpacing.md),
+                                        horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
+                                    ) {
+                                        if (failedCount > 0) {
+                                            FilledTonalButton(onClick = viewModel::retryFailedDownloads) {
+                                                Text(stringResource(R.string.download_retry_failed, failedCount))
+                                            }
+                                        }
+                                        if (pendingCount > 0) {
+                                            TextButton(onClick = viewModel::cancelPendingDownloads) {
+                                                Text(stringResource(R.string.download_cancel_pending, pendingCount))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             itemsIndexed(state.downloads, key = { _, it -> it.song.id }) { index, item ->
                                 SonoraAnimatedListItem(
                                     index = index,

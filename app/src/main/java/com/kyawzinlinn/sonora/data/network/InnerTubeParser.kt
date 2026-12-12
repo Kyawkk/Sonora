@@ -278,7 +278,7 @@ internal object InnerTubeParser {
                 ?.mapNotNull { it.asObjectOrNull() }
                 ?.map { RunSegment(it["text"]?.asStringOrNull().orEmpty(), extractRunBrowseId(it)) }
                 .orEmpty()
-            val artist = byline.firstOrNull { !it.isSeparator && it.text.isNotBlank() }?.text?.trim().orEmpty()
+            val artist = artistFromRuns(byline)
             val (artistId, albumId) = runBrowseIds(byline)
             SongItem(
                 id = id,
@@ -286,7 +286,7 @@ internal object InnerTubeParser {
                 artist = artist,
                 artistId = artistId,
                 albumId = albumId,
-                artworkUrl = extractThumbnailUrl(item),
+                artworkUrl = extractThumbnailUrl(item) ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg",
                 durationMs = parseDurationTextToMs(item["lengthText"]?.extractRunsText()),
             )
         }.distinctBy { it.id }
@@ -338,12 +338,20 @@ internal object InnerTubeParser {
                 ?: card["onTap"]?.asObjectOrNull()
             val videoId = nav?.get("watchEndpoint")?.asObjectOrNull()?.get("videoId")?.asStringOrNull()
             if (!videoId.isNullOrBlank()) {
+                val subtitleRuns = card["subtitle"]?.asObjectOrNull()?.get("runs")?.asArrayOrNull()
+                    ?.mapNotNull { it.asObjectOrNull() }
+                    ?.map { RunSegment(it["text"]?.asStringOrNull().orEmpty(), extractRunBrowseId(it)) }
+                    .orEmpty()
+                val (cardArtistId, cardAlbumId) = runBrowseIds(subtitleRuns)
                 songs.add(
                     SongItem(
                         id = videoId,
                         title = title,
-                        artist = subtitle,
+                        artist = artistFromRuns(subtitleRuns).ifBlank { subtitle },
+                        artistId = cardArtistId,
+                        albumId = cardAlbumId,
                         artworkUrl = artwork,
+                        durationMs = parseDurationTextToMs(subtitleRuns.lastOrNull { it.isDuration }?.text),
                     ),
                 )
                 continue
@@ -420,8 +428,25 @@ internal object InnerTubeParser {
             val subtitle = extractFlexColumnText(item, 1).orEmpty()
             val artwork = extractThumbnailUrl(item)
 
+            // In a filtered search ("See all"), every browse result belongs to that filter. Artist
+            // results include user channels and items without a pageType; routing them by guessing
+            // dropped them into the wrong list, so a page could add nothing visible and paging
+            // looked broken.
+            val isArtist = when (filter) {
+                SearchFilter.ARTISTS -> true
+                SearchFilter.ALBUMS, SearchFilter.PLAYLISTS -> false
+                else -> pageType == "MUSIC_PAGE_TYPE_ARTIST" ||
+                    pageType == "MUSIC_PAGE_TYPE_USER_CHANNEL" ||
+                    (pageType == null && browseId.startsWith("UC"))
+            }
+            val isAlbum = when (filter) {
+                SearchFilter.ALBUMS -> true
+                SearchFilter.ARTISTS, SearchFilter.PLAYLISTS -> false
+                else -> pageType == "MUSIC_PAGE_TYPE_ALBUM" || browseId.startsWith("MPREb")
+            }
+
             when {
-                pageType == "MUSIC_PAGE_TYPE_ARTIST" || (pageType == null && browseId.startsWith("UC")) -> {
+                isArtist -> {
                     artists.add(
                         ArtistSummary(
                             id = browseId,
@@ -431,7 +456,7 @@ internal object InnerTubeParser {
                         ),
                     )
                 }
-                pageType == "MUSIC_PAGE_TYPE_ALBUM" || browseId.startsWith("MPREb") -> {
+                isAlbum -> {
                     albums.add(
                         PlaylistSummary(
                             id = browseId,
@@ -480,8 +505,12 @@ internal object InnerTubeParser {
                 ?.get("musicVideoType")?.asStringOrNull()
         if (videoType == "MUSIC_VIDEO_TYPE_OMV" || videoType == "MUSIC_VIDEO_TYPE_UGC") return true
         if (videoType == "MUSIC_VIDEO_TYPE_ATV") return false
-        val sub = song.artist.lowercase()
-        return sub == "video" || sub.contains(" views")
+        // The type label is the first subtitle run ("Video • Channel • …"); song.artist no longer
+        // carries it, so read the runs directly.
+        val runs = extractFlexColumnRuns(item, 1)
+        val label = runs.firstOrNull { !it.isSeparator }?.text?.trim()?.lowercase()
+        val text = runs.joinToString("") { it.text }.lowercase()
+        return label in VIDEO_LABELS || text.contains(" views") || song.artist.lowercase() == "video"
     }
 
     fun parsePlaylistDetail(playlistId: String, root: JsonObject): PlaylistDetail {
@@ -626,8 +655,7 @@ internal object InnerTubeParser {
 
         val title = extractFlexColumnText(renderer, 0) ?: return null
         val secondaryRuns = extractFlexColumnRuns(renderer, 1)
-        val artist = secondaryRuns.firstOrNull { !it.isSeparator && !it.isDuration }?.text
-            ?: secondaryRuns.firstOrNull()?.text.orEmpty()
+        val artist = artistFromRuns(secondaryRuns)
         val durationText = secondaryRuns.lastOrNull { it.isDuration }?.text
             ?: extractFixedColumnText(renderer)
         val linkedRuns = (1 until (renderer["flexColumns"]?.asArrayOrNull()?.size ?: 0))
@@ -651,11 +679,11 @@ internal object InnerTubeParser {
             ?.get("videoId")?.asStringOrNull()
             ?: return null
         val title = renderer["title"]?.extractRunsText() ?: return null
-        val artist = renderer["subtitle"]?.extractRunsText().orEmpty()
         val subtitleRuns = renderer["subtitle"]?.asObjectOrNull()?.get("runs")?.asArrayOrNull()
             ?.mapNotNull { it.asObjectOrNull() }
             ?.map { RunSegment(it["text"]?.asStringOrNull().orEmpty(), extractRunBrowseId(it)) }
             .orEmpty()
+        val artist = artistFromRuns(subtitleRuns).ifBlank { renderer["subtitle"]?.extractRunsText().orEmpty() }
         val (artistId, albumId) = runBrowseIds(subtitleRuns)
         return SongItem(
             id = videoId,
@@ -730,6 +758,31 @@ internal object InnerTubeParser {
             ?.get("browseId")?.asStringOrNull()
             ?.takeIf { it.isNotBlank() }
 
+    /**
+     * The artist part of a song's subtitle runs. Search results put a type label first
+     * ("Song • Artist • Album • 3:21", "Video • Channel • 2.7K views • 1:24:43"), other lists start
+     * with the artist. Prefer the runs linked to artist pages (keeping "A, B & C" together), and
+     * otherwise skip type labels, view counts and durations.
+     */
+    private fun artistFromRuns(runs: List<RunSegment>): String {
+        val linked = runs.indices.filter { runs[it].browseId?.startsWith("UC") == true }
+        if (linked.isNotEmpty()) {
+            val first = linked.first()
+            // Extend through the joining runs (", ", " & ") up to the last linked run before a "•".
+            var last = first
+            for (i in first + 1 until runs.size) {
+                if (runs[i].isSeparator) break
+                if (runs[i].browseId?.startsWith("UC") == true) last = i
+            }
+            return runs.subList(first, last + 1).joinToString("") { it.text }.trim()
+        }
+        val parts = runs.filterNot { it.isSeparator || it.isDuration }.map { it.text.trim() }.filter { it.isNotEmpty() }
+        val candidates = parts.filterIndexed { index, text ->
+            !(index == 0 && parts.size > 1 && text.lowercase() in TYPE_LABELS) && !VIEWS_REGEX.containsMatchIn(text)
+        }
+        return candidates.firstOrNull() ?: parts.firstOrNull().orEmpty()
+    }
+
     /** Browse ids linked from a list of runs — used to find a song's artist (UC…) and album (MPREb…). */
     private fun runBrowseIds(runs: List<RunSegment>): Pair<String?, String?> {
         val ids = runs.mapNotNull { it.browseId }
@@ -754,6 +807,10 @@ internal object InnerTubeParser {
                 ?.get("musicThumbnailRenderer")?.asObjectOrNull()
                 ?.get("thumbnail")?.asObjectOrNull()
                 ?.get("thumbnails")?.asArrayOrNull()
+            // Queue / radio rows (playlistPanelVideoRenderer): thumbnail = { thumbnails: [...] }.
+            ?: renderer["thumbnail"]?.asObjectOrNull()?.get("thumbnails")?.asArrayOrNull()
+            ?: collectObjectsByKey(renderer, "thumbnail")
+                .firstNotNullOfOrNull { it["thumbnails"]?.asArrayOrNull() }
 
         val lastUrl = thumbnails?.lastOrNull()?.asObjectOrNull()?.get("url")?.asStringOrNull()
         return lastUrl?.let { url ->
@@ -802,4 +859,14 @@ internal object InnerTubeParser {
     private fun JsonElement.asIntOrNull(): Int? = runCatching { jsonPrimitive.intOrNull ?: jsonPrimitive.longOrNull?.toInt() }.getOrNull()
 
     private val DURATION_REGEX = Regex("""^\d+:\d{2}(:\d{2})?$""")
+    private val VIEWS_REGEX = Regex("""^[\d.,]+\s*[KMBkmb]?\s+(views|plays|lượt xem|回視聴|回再生|次观看|次觀看|조회수)""")
+
+    private val VIDEO_LABELS = setOf("video", "동영상", "動画", "วิดีโอ", "视频", "影片", "ဗီဒီယို")
+
+    /** Result-type labels YouTube Music puts first in search subtitles, in the app's languages. */
+    private val TYPE_LABELS = setOf(
+        "song", "video", "episode", "podcast", "single", "ep", "album",
+        "bài hát", "video", "노래", "동영상", "曲", "動画", "เพลง", "วิดีโอ", "歌曲", "视频", "影片",
+        "သီချင်း", "ဗီဒီယို",
+    )
 }

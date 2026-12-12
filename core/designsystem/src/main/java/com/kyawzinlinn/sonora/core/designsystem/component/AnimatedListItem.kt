@@ -6,7 +6,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -29,11 +33,17 @@ fun SonoraAnimatedListItem(
     slideOffset: Dp = 14.dp,
     content: @Composable () -> Unit,
 ) {
-    val alpha = remember { Animatable(0f) }
+    // Lazy lists keep rememberSaveable state for rows that scroll off-screen, so each row plays
+    // its entrance once and is not re-animated when the user scrolls back over it.
+    var played by rememberSaveable { mutableStateOf(false) }
+    val alreadyPlayed = played
+    val alpha = remember { Animatable(if (alreadyPlayed) 1f else 0f) }
     val offsetPx = with(LocalDensity.current) { slideOffset.toPx() }
-    val translationY = remember { Animatable(offsetPx) }
+    val translationY = remember { Animatable(if (alreadyPlayed) 0f else offsetPx) }
 
     LaunchedEffect(Unit) {
+        played = true
+        if (alreadyPlayed) return@LaunchedEffect
         val staggerMs = index.coerceIn(0, maxStaggerIndex) * staggerStepMs
         if (staggerMs > 0L) delay(staggerMs)
         launch {

@@ -45,12 +45,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Cast
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
@@ -58,15 +55,10 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -116,7 +108,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
 import com.kyawzinlinn.sonora.core.designsystem.component.EmptyState
-import com.kyawzinlinn.sonora.core.designsystem.component.SonoraPillTab
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraSeekBar
 import com.kyawzinlinn.sonora.core.designsystem.component.TrackRow
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraMotion
@@ -205,6 +196,7 @@ fun NowPlayingScreen(
     var sidePane by rememberSaveable { mutableStateOf(NowPlayingSidePane.QUEUE) }
     var isSidePaneVisible by rememberSaveable { mutableStateOf(true) }
     var shareLyricRequest by remember { mutableStateOf<Pair<List<String>, Int>?>(null) }
+    var showPlaybackOptions by remember { mutableStateOf(false) }
     var lyricsFullScreen by rememberSaveable { mutableStateOf(false) }
     val highResArt = remember(track.artworkUrl) { highResArtworkUrl(track.artworkUrl) }
     val targetAccentColor = rememberArtworkAccentColor(
@@ -347,7 +339,7 @@ fun NowPlayingScreen(
                     onShareTrack = {
                         ShareUtils.shareTrack(context, track.id, track.title, track.artist)
                     },
-                    onSetPlaybackSpeed = onSetPlaybackSpeed,
+                    onOpenPlaybackOptions = { showPlaybackOptions = true },
                     onOpenEqualizer = onOpenEqualizer,
                     onToggleQueue = {
                         if (isExpandedWidth) {
@@ -381,9 +373,6 @@ fun NowPlayingScreen(
                             }
                         }
                     },
-                    onSetSleepTimer = onSetSleepTimer,
-                    onSetSleepTimerEndOfSong = onSetSleepTimerEndOfSong,
-                    onCancelSleepTimer = onCancelSleepTimer,
                 )
 
                 if (isExpandedWidth) {
@@ -417,6 +406,7 @@ fun NowPlayingScreen(
                             onPreviousClick = onPreviousClick,
                             onShuffleClick = onShuffleClick,
                             onRepeatClick = onRepeatClick,
+                            onOpenPlaybackOptions = { showPlaybackOptions = true },
                             isFullScreenExpanded = !isSidePaneVisible,
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = animatedVisibilityScope,
@@ -441,37 +431,6 @@ fun NowPlayingScreen(
                                 .padding(vertical = SonoraSpacing.lg),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .widthIn(max = 460.dp)
-                                    .fillMaxWidth()
-                                    .padding(bottom = SonoraSpacing.sm),
-                                horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                SonoraPillTab(
-                                    selected = sidePane == NowPlayingSidePane.QUEUE,
-                                    onClick = { sidePane = NowPlayingSidePane.QUEUE },
-                                    label = stringResource(R.string.player_queue),
-                                )
-                                SonoraPillTab(
-                                    selected = sidePane == NowPlayingSidePane.LYRICS,
-                                    onClick = { sidePane = NowPlayingSidePane.LYRICS },
-                                    label = stringResource(R.string.lyrics_title),
-                                )
-                                Spacer(modifier = Modifier.weight(1f))
-                                IconButton(
-                                    onClick = { isSidePaneVisible = false },
-                                    modifier = Modifier.size(32.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = stringResource(R.string.player_hide_panel),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
                             AnimatedContent(
                                 targetState = sidePane,
                                 transitionSpec = {
@@ -507,6 +466,7 @@ fun NowPlayingScreen(
                                             shareLyricRequest = lines to index
                                         },
                                         onExpand = { lyricsFullScreen = true },
+                                        accentColor = accentColor,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
@@ -550,6 +510,7 @@ fun NowPlayingScreen(
                                     shareLyricRequest = lines to index
                                 },
                                 onExpand = { lyricsFullScreen = true },
+                                accentColor = accentColor,
                                 modifier = Modifier.fillMaxSize(),
                             )
                             NowPlayingCompactPane.PLAYER -> PlayerMainPane(
@@ -567,6 +528,7 @@ fun NowPlayingScreen(
                                 onPreviousClick = onPreviousClick,
                                 onShuffleClick = onShuffleClick,
                                 onRepeatClick = onRepeatClick,
+                                onOpenPlaybackOptions = { showPlaybackOptions = true },
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope,
                                 modifier = Modifier
@@ -650,6 +612,7 @@ fun NowPlayingScreen(
                         onRetry = onRetryLyrics,
                         onShareLyric = { lines, index -> shareLyricRequest = lines to index },
                         fullScreen = true,
+                        accentColor = accentColor,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
@@ -658,6 +621,43 @@ fun NowPlayingScreen(
                     )
                 }
             }
+        }
+
+        if (showPlaybackOptions) {
+            val canOpenArtist = !track.isLocal && !track.isLiveStream && track.artist.isNotBlank()
+            PlaybackOptionsSheet(
+                song = remember(track) {
+                    SongItem(
+                        id = track.id,
+                        title = track.title,
+                        artist = track.artist,
+                        album = track.album,
+                        artworkUrl = track.artworkUrl,
+                        durationMs = track.durationMs,
+                        isLive = track.isLiveStream,
+                    )
+                },
+                onCast = {
+                    val castIntent = Intent(Settings.ACTION_CAST_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    runCatching { context.startActivity(castIntent) }
+                },
+                onOpenEqualizer = onOpenEqualizer,
+                onGoToArtist = if (canOpenArtist) {
+                    { onArtistClick(track.artist) }
+                } else {
+                    null
+                },
+                playbackSpeed = snapshot.playbackSpeed,
+                sleepTimerRemainingMs = snapshot.sleepTimerRemainingMs,
+                sleepTimerEndOfSong = snapshot.sleepTimerEndOfSong,
+                onSetPlaybackSpeed = onSetPlaybackSpeed,
+                onSetSleepTimer = onSetSleepTimer,
+                onSetSleepTimerEndOfSong = onSetSleepTimerEndOfSong,
+                onCancelSleepTimer = onCancelSleepTimer,
+                onDismiss = { showPlaybackOptions = false },
+            )
         }
 
         shareLyricRequest?.let { (lines, index) ->
@@ -686,17 +686,11 @@ private fun NowPlayingTopBar(
     onCollapse: () -> Unit,
     onCastClick: () -> Unit,
     onShareTrack: () -> Unit,
-    onSetPlaybackSpeed: (Float) -> Unit,
+    onOpenPlaybackOptions: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onToggleQueue: () -> Unit,
     onToggleLyrics: () -> Unit,
-    onSetSleepTimer: (Long) -> Unit,
-    onSetSleepTimerEndOfSong: () -> Unit,
-    onCancelSleepTimer: () -> Unit,
 ) {
-    var sleepMenuExpanded by remember { mutableStateOf(false) }
-    var speedMenuExpanded by remember { mutableStateOf(false) }
-    var moreMenuExpanded by remember { mutableStateOf(false) }
 
     Row(
         modifier = Modifier
@@ -738,7 +732,9 @@ private fun NowPlayingTopBar(
                 }
             }
         }
-        if (isCompactWidth) {
+        // One compact set on every width: Lyrics, Queue and a More menu (cast, share, speed &
+        // timer, equalizer). Speed and timer also show as a pill under the controls when active.
+        run {
             IconButton(onClick = onToggleLyrics) {
                 Icon(
                     imageVector = Icons.Rounded.Lyrics,
@@ -761,256 +757,14 @@ private fun NowPlayingTopBar(
                     },
                 )
             }
-            Box {
-                IconButton(onClick = { moreMenuExpanded = true }) {
-                    Icon(
-                        imageVector = Icons.Rounded.MoreVert,
-                        contentDescription = stringResource(R.string.action_more),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                DropdownMenu(
-                    expanded = moreMenuExpanded,
-                    onDismissRequest = { moreMenuExpanded = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.player_cast_output)) },
-                        leadingIcon = { Icon(Icons.Rounded.Cast, contentDescription = null) },
-                        onClick = {
-                            moreMenuExpanded = false
-                            onCastClick()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.player_share_track)) },
-                        leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
-                        onClick = {
-                            moreMenuExpanded = false
-                            onShareTrack()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.player_speed_value, playbackSpeed.toString())) },
-                        leadingIcon = { Icon(Icons.Rounded.Speed, contentDescription = null) },
-                        onClick = {
-                            moreMenuExpanded = false
-                            speedMenuExpanded = true
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.player_sleep_timer)) },
-                        leadingIcon = { Icon(Icons.Rounded.Timer, contentDescription = null) },
-                        onClick = {
-                            moreMenuExpanded = false
-                            sleepMenuExpanded = true
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.equalizer_title)) },
-                        leadingIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null) },
-                        onClick = {
-                            moreMenuExpanded = false
-                            onOpenEqualizer()
-                        },
-                    )
-                }
-                DropdownMenu(
-                    expanded = speedMenuExpanded,
-                    onDismissRequest = { speedMenuExpanded = false },
-                ) {
-                    listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { speed ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = "${speed}x",
-                                    fontWeight = if (kotlin.math.abs(playbackSpeed - speed) < 0.01f) {
-                                        FontWeight.Bold
-                                    } else {
-                                        FontWeight.Normal
-                                    },
-                                )
-                            },
-                            onClick = {
-                                speedMenuExpanded = false
-                                onSetPlaybackSpeed(speed)
-                            },
-                        )
-                    }
-                }
-                DropdownMenu(
-                    expanded = sleepMenuExpanded,
-                    onDismissRequest = { sleepMenuExpanded = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.player_sleep_timer_off)) },
-                        onClick = {
-                            sleepMenuExpanded = false
-                            onCancelSleepTimer()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.player_sleep_timer_15m)) },
-                        onClick = {
-                            sleepMenuExpanded = false
-                            onSetSleepTimer(15 * 60_000L)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.player_sleep_timer_30m)) },
-                        onClick = {
-                            sleepMenuExpanded = false
-                            onSetSleepTimer(30 * 60_000L)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.player_sleep_timer_60m)) },
-                        onClick = {
-                            sleepMenuExpanded = false
-                            onSetSleepTimer(60 * 60_000L)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.player_sleep_timer_end_of_song)) },
-                        onClick = {
-                            sleepMenuExpanded = false
-                            onSetSleepTimerEndOfSong()
-                        },
-                    )
-                }
-            }
-        } else {
-        IconButton(onClick = onCastClick) {
-            Icon(
-                imageVector = Icons.Rounded.Cast,
-                contentDescription = stringResource(R.string.player_cast_output_desc),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        IconButton(onClick = onShareTrack) {
-            Icon(
-                imageVector = Icons.Rounded.Share,
-                contentDescription = stringResource(R.string.action_share),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Box {
-            IconButton(onClick = { speedMenuExpanded = true }) {
+            // ⋮ opens the song's options sheet (cast, share, equalizer, playlist, speed, timer…).
+            IconButton(onClick = onOpenPlaybackOptions) {
                 Icon(
-                    imageVector = Icons.Rounded.Speed,
-                    contentDescription = stringResource(R.string.player_playback_speed),
-                    tint = if (kotlin.math.abs(playbackSpeed - 1.0f) > 0.01f) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    imageVector = Icons.Rounded.MoreVert,
+                    contentDescription = stringResource(R.string.action_more),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            DropdownMenu(
-                expanded = speedMenuExpanded,
-                onDismissRequest = { speedMenuExpanded = false },
-            ) {
-                listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f).forEach { speed ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "${speed}x",
-                                fontWeight = if (kotlin.math.abs(playbackSpeed - speed) < 0.01f) {
-                                    FontWeight.Bold
-                                } else {
-                                    FontWeight.Normal
-                                },
-                            )
-                        },
-                        onClick = {
-                            speedMenuExpanded = false
-                            onSetPlaybackSpeed(speed)
-                        },
-                    )
-                }
-            }
-        }
-        Box {
-            IconButton(onClick = { sleepMenuExpanded = true }) {
-                Icon(
-                    imageVector = Icons.Rounded.Timer,
-                    contentDescription = stringResource(R.string.player_sleep_timer),
-                    tint = if (hasSleepTimer) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
-            DropdownMenu(
-                expanded = sleepMenuExpanded,
-                onDismissRequest = { sleepMenuExpanded = false },
-            ) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.player_sleep_timer_off)) },
-                    onClick = {
-                        sleepMenuExpanded = false
-                        onCancelSleepTimer()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.player_sleep_timer_15m)) },
-                    onClick = {
-                        sleepMenuExpanded = false
-                        onSetSleepTimer(15 * 60_000L)
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.player_sleep_timer_30m)) },
-                    onClick = {
-                        sleepMenuExpanded = false
-                        onSetSleepTimer(30 * 60_000L)
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.player_sleep_timer_60m)) },
-                    onClick = {
-                        sleepMenuExpanded = false
-                        onSetSleepTimer(60 * 60_000L)
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.player_sleep_timer_end_of_song)) },
-                    onClick = {
-                        sleepMenuExpanded = false
-                        onSetSleepTimerEndOfSong()
-                    },
-                )
-            }
-        }
-        IconButton(onClick = onOpenEqualizer) {
-            Icon(
-                imageVector = Icons.Rounded.GraphicEq,
-                contentDescription = stringResource(R.string.equalizer_title),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        IconButton(onClick = onToggleLyrics) {
-            Icon(
-                imageVector = Icons.Rounded.Lyrics,
-                contentDescription = stringResource(R.string.lyrics_title),
-                tint = if (isLyricsActive) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-        }
-        IconButton(onClick = onToggleQueue) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                contentDescription = stringResource(R.string.player_queue),
-                tint = if (isQueueActive) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-        }
         }
     }
 }
@@ -1033,6 +787,7 @@ private fun PlayerMainPane(
     onShuffleClick: () -> Unit,
     onRepeatClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPlaybackOptions: () -> Unit = {},
     isFullScreenExpanded: Boolean = false,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
@@ -1250,6 +1005,14 @@ private fun PlayerMainPane(
                 onPreviousClick = onPreviousClick,
                 onShuffleClick = onShuffleClick,
                 onRepeatClick = onRepeatClick,
+            )
+
+            PlaybackOptionsPill(
+                playbackSpeed = snapshot.playbackSpeed,
+                sleepTimerRemainingMs = snapshot.sleepTimerRemainingMs,
+                sleepTimerEndOfSong = snapshot.sleepTimerEndOfSong,
+                onClick = onOpenPlaybackOptions,
+                modifier = Modifier.padding(top = SonoraSpacing.sm),
             )
         }
         }

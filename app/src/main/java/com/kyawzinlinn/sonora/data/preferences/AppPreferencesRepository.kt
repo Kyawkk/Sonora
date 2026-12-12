@@ -50,6 +50,10 @@ data class AppPreferences(
     val autoplayRadio: Boolean = true,
     /** Restore the last queue and position when the app opens. */
     val resumeLastSession: Boolean = true,
+    /** Lyrics text size in percent (85–150). */
+    val lyricsTextPercent: Int = 100,
+    /** Floating lyrics bar over other apps (needs the overlay permission). */
+    val lyricsOverlayEnabled: Boolean = false,
 )
 
 interface UserPreferencesRepository {
@@ -72,6 +76,8 @@ interface UserPreferencesRepository {
     suspend fun setPauseHistory(enabled: Boolean) {}
     suspend fun setAutoplayRadio(enabled: Boolean) {}
     suspend fun setResumeLastSession(enabled: Boolean) {}
+    suspend fun setLyricsTextPercent(percent: Int) {}
+    suspend fun setLyricsOverlayEnabled(enabled: Boolean) {}
 }
 
 @Singleton
@@ -96,7 +102,9 @@ class AppPreferencesRepository @Inject constructor(
         val CONTENT_LANGUAGE = stringPreferencesKey("content_language")
         val PAUSE_HISTORY = booleanPreferencesKey("pause_history")
         val AUTOPLAY_RADIO = booleanPreferencesKey("autoplay_radio")
+        val LYRICS_TEXT_PERCENT = intPreferencesKey("lyrics_text_percent")
         val RESUME_LAST_SESSION = booleanPreferencesKey("resume_last_session")
+        val LYRICS_OVERLAY = booleanPreferencesKey("lyrics_overlay")
     }
 
     override val preferences: Flow<AppPreferences> = context.settingsDataStore.data.map { prefs ->
@@ -127,6 +135,8 @@ class AppPreferencesRepository @Inject constructor(
             pauseHistory = prefs[Keys.PAUSE_HISTORY] ?: false,
             autoplayRadio = prefs[Keys.AUTOPLAY_RADIO] ?: true,
             resumeLastSession = prefs[Keys.RESUME_LAST_SESSION] ?: true,
+            lyricsTextPercent = (prefs[Keys.LYRICS_TEXT_PERCENT] ?: 100).coerceIn(85, 150),
+            lyricsOverlayEnabled = prefs[Keys.LYRICS_OVERLAY] ?: false,
         )
     }
 
@@ -196,6 +206,14 @@ class AppPreferencesRepository @Inject constructor(
 
     override suspend fun setAutoplayRadio(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.AUTOPLAY_RADIO] = enabled }
+    }
+
+    override suspend fun setLyricsTextPercent(percent: Int) {
+        context.settingsDataStore.edit { it[Keys.LYRICS_TEXT_PERCENT] = percent.coerceIn(85, 150) }
+    }
+
+    override suspend fun setLyricsOverlayEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.LYRICS_OVERLAY] = enabled }
     }
 
     override suspend fun setResumeLastSession(enabled: Boolean) {

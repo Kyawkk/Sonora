@@ -225,8 +225,15 @@ fun PlaylistDetailScreen(
                                     val collapsed = progress > 0.65f
 
                                     @Composable
-                                    fun SaveButton() {
-                                        IconButton(onClick = viewModel::toggleSavePlaylist) {
+                                    fun SaveButton(asCircle: Boolean = false) {
+                                        FilledIconButton(
+                                            onClick = viewModel::toggleSavePlaylist,
+                                            colors = IconButtonDefaults.filledIconButtonColors(
+                                                // In the collapsed bar it matches the Play circle.
+                                                containerColor = if (asCircle) accent.copy(alpha = 0.22f) else Color.Transparent,
+                                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                            ),
+                                        ) {
                                             Icon(
                                                 imageVector = if (isPlaylistSaved) {
                                                     Icons.Rounded.Bookmark
@@ -287,7 +294,7 @@ fun PlaylistDetailScreen(
                                             horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xxs),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            if (canSave) SaveButton()
+                                            if (canSave) SaveButton(asCircle = true)
                                             PlayButton(40.dp)
                                         }
                                     } else {

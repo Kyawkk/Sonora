@@ -19,6 +19,8 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import androidx.core.content.FileProvider
+import androidx.core.content.res.ResourcesCompat
+import com.kyawzinlinn.sonora.common.ArtworkBitmaps
 import androidx.core.graphics.ColorUtils
 import coil3.imageLoader
 import coil3.request.ImageRequest
@@ -94,14 +96,19 @@ object ShareUtils {
         if (artworkUrl.isNullOrBlank()) return null
         return runCatching {
             val request = ImageRequest.Builder(context)
-                .data(artworkUrl)
-                .size(256)
+                .data(highResArtworkUrl(artworkUrl))
+                .size(1080)
                 .allowHardware(false)
                 .build()
             val result = context.imageLoader.execute(request)
             (result as? SuccessResult)?.image?.toBitmap()
         }.getOrNull()
     }
+
+    /** Card layout is drawn in a 1080 x 1350 space and rendered at 4/3 scale (1440 x 1800). */
+    private const val DESIGN_W = 1080f
+    private const val DESIGN_H = 1350f
+    private const val RENDER_SCALE = 4f / 3f
 
     private fun renderLyricCardPng(
         context: Context,
@@ -112,152 +119,199 @@ object ShareUtils {
         accentColorInt: Int,
         theme: LyricCardTheme,
     ): File {
-        val width = 1080
-        val height = 1350
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val outW = (DESIGN_W * RENDER_SCALE).toInt()
+        val outH = (DESIGN_H * RENDER_SCALE).toInt()
+        val bitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
+        canvas.scale(RENDER_SCALE, RENDER_SCALE)
+        val width = DESIGN_W.toInt()
+        val height = DESIGN_H.toInt()
 
-        val (gradTop, gradBottom, primaryTextColor, secondaryTextColor, cardSurfaceColor) = when (theme) {
-            LyricCardTheme.ACCENT -> listOf(
-                ColorUtils.blendARGB(accentColorInt, Color.BLACK, 0.35f),
-                ColorUtils.blendARGB(accentColorInt, Color.BLACK, 0.86f),
-                Color.WHITE,
-                ColorUtils.setAlphaComponent(Color.WHITE, 195),
-                ColorUtils.setAlphaComponent(Color.WHITE, 26),
-            )
-            LyricCardTheme.DARK -> listOf(
-                0xFF16161E.toInt(),
-                0xFF09090D.toInt(),
-                Color.WHITE,
-                ColorUtils.setAlphaComponent(Color.WHITE, 175),
-                ColorUtils.setAlphaComponent(accentColorInt, 38),
-            )
-            LyricCardTheme.LIGHT -> listOf(
-                ColorUtils.blendARGB(accentColorInt, Color.WHITE, 0.86f),
-                0xFFF5F6FA.toInt(),
-                0xFF101118.toInt(),
-                0xFF555A6E.toInt(),
-                ColorUtils.setAlphaComponent(Color.WHITE, 210),
-            )
-        }
+        val boldFace = ResourcesCompat.getFont(context, com.kyawzinlinn.sonora.core.designsystem.R.font.plus_jakarta_sans_bold)
+            ?: Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        val mediumFace = ResourcesCompat.getFont(context, com.kyawzinlinn.sonora.core.designsystem.R.font.plus_jakarta_sans_medium)
+            ?: Typeface.DEFAULT
 
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                0f,
-                0f,
-                width.toFloat(),
-                height.toFloat(),
-                intArrayOf(gradTop, gradBottom),
-                null,
-                Shader.TileMode.CLAMP,
-            )
-        }
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+        val dark = theme != LyricCardTheme.LIGHT
+        val primary = if (dark) Color.WHITE else 0xFF101118.toInt()
+        val secondary = if (dark) ColorUtils.setAlphaComponent(Color.WHITE, 190) else 0xFF4A4F63.toInt()
 
-        // Inner glass container
-        val cardMargin = 64f
-        val cardRect = RectF(cardMargin, cardMargin, width - cardMargin, height - cardMargin)
-        val cardPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = cardSurfaceColor
-        }
-        canvas.drawRoundRect(cardRect, 48f, 48f, cardPaint)
-
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2f
-            color = ColorUtils.setAlphaComponent(primaryTextColor, 36)
-        }
-        canvas.drawRoundRect(cardRect, 48f, 48f, borderPaint)
-
-        // Top Header: Album Art + Track Title & Artist
-        val innerPad = 112f
-        val artSize = 136f
-        val artTop = 120f
-        val artRect = RectF(innerPad, artTop, innerPad + artSize, artTop + artSize)
-        if (artworkBitmap != null) {
-            val scaledShader = BitmapShader(artworkBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-            val matrix = Matrix().apply {
-                val scale = maxOf(artSize / artworkBitmap.width, artSize / artworkBitmap.height)
-                setScale(scale, scale)
-                postTranslate(artRect.left, artRect.top)
-            }
-            scaledShader.setLocalMatrix(matrix)
-            val artPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = scaledShader }
-            canvas.drawRoundRect(artRect, 24f, 24f, artPaint)
+        // ---- Background: blurred artwork (or an accent gradient) with a theme wash.
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val blurred = artworkBitmap?.let { ArtworkBitmaps.blurredFill(it, width, height) }
+        if (blurred != null) {
+            canvas.drawBitmap(blurred, 0f, 0f, fill)
+            blurred.recycle()
         } else {
-            val placeholderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = ColorUtils.setAlphaComponent(accentColorInt, 140)
-            }
-            canvas.drawRoundRect(artRect, 24f, 24f, placeholderPaint)
+            fill.shader = LinearGradient(
+                0f, 0f, DESIGN_W, DESIGN_H,
+                intArrayOf(ColorUtils.blendARGB(accentColorInt, Color.BLACK, 0.4f), ColorUtils.blendARGB(accentColorInt, Color.BLACK, 0.85f)),
+                null, Shader.TileMode.CLAMP,
+            )
+            canvas.drawRect(0f, 0f, DESIGN_W, DESIGN_H, fill)
+            fill.shader = null
+        }
+        val wash = when (theme) {
+            LyricCardTheme.ACCENT -> ColorUtils.setAlphaComponent(ColorUtils.blendARGB(accentColorInt, Color.BLACK, 0.55f), 150)
+            LyricCardTheme.DARK -> ColorUtils.setAlphaComponent(0xFF07070B.toInt(), 214)
+            LyricCardTheme.LIGHT -> ColorUtils.setAlphaComponent(Color.WHITE, 222)
+        }
+        canvas.drawColor(wash)
+        // Depth: darker toward the bottom (lighter for the minimal theme).
+        val vignette = Paint().apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, DESIGN_H,
+                intArrayOf(
+                    Color.TRANSPARENT,
+                    ColorUtils.setAlphaComponent(if (dark) Color.BLACK else Color.WHITE, if (dark) 130 else 90),
+                ),
+                null, Shader.TileMode.CLAMP,
+            )
+        }
+        canvas.drawRect(0f, 0f, DESIGN_W, DESIGN_H, vignette)
+
+        // ---- Glass panel
+        val margin = 56f
+        val panel = RectF(margin, margin, DESIGN_W - margin, DESIGN_H - margin)
+        val panelRadius = 56f
+        canvas.drawRoundRect(
+            panel, panelRadius, panelRadius,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (dark) ColorUtils.setAlphaComponent(Color.WHITE, 22) else ColorUtils.setAlphaComponent(Color.WHITE, 150)
+            },
+        )
+        canvas.drawRoundRect(
+            panel, panelRadius, panelRadius,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 2f
+                color = ColorUtils.setAlphaComponent(primary, 46)
+            },
+        )
+
+        // ---- Header: cover with soft shadow, title, artist
+        val pad = 104f
+        val artSize = 168f
+        val artTop = 104f
+        val artRect = RectF(pad, artTop, pad + artSize, artTop + artSize)
+        val artRadius = 32f
+        canvas.drawRoundRect(
+            artRect, artRadius, artRadius,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                setShadowLayer(36f, 0f, 14f, ColorUtils.setAlphaComponent(Color.BLACK, 110))
+            },
+        )
+        if (artworkBitmap != null) {
+            val shader = BitmapShader(artworkBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            val side = minOf(artworkBitmap.width, artworkBitmap.height)
+            val scale = artSize / side
+            shader.setLocalMatrix(
+                Matrix().apply {
+                    setScale(scale, scale)
+                    postTranslate(
+                        artRect.left - (artworkBitmap.width - side) / 2f * scale,
+                        artRect.top - (artworkBitmap.height - side) / 2f * scale,
+                    )
+                },
+            )
+            canvas.drawRoundRect(
+                artRect, artRadius, artRadius,
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { this.shader = shader },
+            )
+        } else {
+            canvas.drawRoundRect(
+                artRect, artRadius, artRadius,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ColorUtils.setAlphaComponent(accentColorInt, 160) },
+            )
         }
 
-        val textLeft = artRect.right + 28f
-        val maxMetaWidth = (width - innerPad - textLeft).toInt().coerceAtLeast(200)
+        val textLeft = artRect.right + 32f
+        val metaWidth = (DESIGN_W - pad - textLeft).coerceAtLeast(200f)
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = primaryTextColor
-            textSize = 36f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            color = primary
+            textSize = 42f
+            typeface = boldFace
         }
-        val ellipsizedTitle = TextUtils.ellipsize(title, titlePaint, maxMetaWidth.toFloat(), TextUtils.TruncateAt.END)
-        canvas.drawText(ellipsizedTitle.toString(), textLeft, artTop + 56f, titlePaint)
-
+        canvas.drawText(
+            TextUtils.ellipsize(title, titlePaint, metaWidth, TextUtils.TruncateAt.END).toString(),
+            textLeft, artTop + 78f, titlePaint,
+        )
         val artistPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = secondaryTextColor
-            textSize = 28f
+            color = secondary
+            textSize = 31f
+            typeface = mediumFace
         }
-        val ellipsizedArtist = TextUtils.ellipsize(artist, artistPaint, maxMetaWidth.toFloat(), TextUtils.TruncateAt.END)
-        canvas.drawText(ellipsizedArtist.toString(), textLeft, artTop + 102f, artistPaint)
+        canvas.drawText(
+            TextUtils.ellipsize(artist, artistPaint, metaWidth, TextUtils.TruncateAt.END).toString(),
+            textLeft, artTop + 126f, artistPaint,
+        )
 
-        // Center Lyric Quote
-        val lyricBody = lyricLines.joinToString("\n").ifBlank { title }
-        val fontSize = when {
-            lyricBody.length > 160 -> 44f
-            lyricBody.length > 90 -> 52f
-            else -> 60f
+        // ---- Quote mark + lyrics, auto-sized to fit
+        val quoteAccent = if (theme == LyricCardTheme.LIGHT) accentColorInt else ColorUtils.blendARGB(accentColorInt, Color.WHITE, 0.35f)
+        val markPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ColorUtils.setAlphaComponent(quoteAccent, 200)
+            textSize = 190f
+            typeface = boldFace
         }
+        val markTop = artRect.bottom + 70f
+        canvas.drawText("\u201C", pad - 6f, markTop + 120f, markPaint)
+
+        val body = lyricLines.joinToString("\n").ifBlank { title }
+        val contentWidth = (DESIGN_W - pad * 2).toInt()
+        val bodyTop = markTop + 150f
+        val footerTop = DESIGN_H - 196f
+        val maxBodyHeight = (footerTop - 40f - bodyTop).toInt()
         val quotePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = primaryTextColor
-            textSize = fontSize
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            color = primary
+            typeface = boldFace
         }
-        val contentWidth = (width - innerPad * 2).toInt()
-        val quoteLayout = StaticLayout.Builder
-            .obtain(lyricBody, 0, lyricBody.length, quotePaint, contentWidth)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setLineSpacing(16f, 1.12f)
-            .build()
-
-        val quoteTop = ((height - quoteLayout.height) / 2f + 24f)
-            .coerceIn(artRect.bottom + 64f, height - 220f - quoteLayout.height)
+        var size = 76f
+        lateinit var layout: StaticLayout
+        while (true) {
+            quotePaint.textSize = size
+            layout = StaticLayout.Builder
+                .obtain(body, 0, body.length, quotePaint, contentWidth)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setLineSpacing(size * 0.16f, 1.0f)
+                .setBreakStrategy(Layout.BREAK_STRATEGY_BALANCED)
+                .build()
+            if (layout.height <= maxBodyHeight || size <= 34f) break
+            size -= 2f
+        }
         canvas.save()
-        canvas.translate(innerPad, quoteTop)
-        quoteLayout.draw(canvas)
+        canvas.translate(pad, bodyTop + ((maxBodyHeight - layout.height) / 2f).coerceAtLeast(0f) * 0.35f)
+        layout.draw(canvas)
         canvas.restore()
 
-        // Footer: Waveform Accent + SONORA Brand
-        val footerY = height - 122f
-        val barHeights = listOf(18f, 34f, 24f, 40f, 20f)
+        // ---- Footer: divider, waveform, brand
+        canvas.drawLine(
+            pad, footerTop, DESIGN_W - pad, footerTop,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                strokeWidth = 2f
+                color = ColorUtils.setAlphaComponent(primary, 40)
+            },
+        )
+        val footerMid = footerTop + 68f
         val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (theme == LyricCardTheme.LIGHT) accentColorInt else primaryTextColor
+            color = if (theme == LyricCardTheme.LIGHT) accentColorInt else primary
         }
-        barHeights.forEachIndexed { idx, h ->
-            val bx = innerPad + idx * 12f
-            val by = footerY - h / 2f - 8f
-            canvas.drawRoundRect(RectF(bx, by, bx + 6f, by + h), 3f, 3f, barPaint)
+        listOf(20f, 38f, 26f, 46f, 22f).forEachIndexed { idx, h ->
+            val bx = pad + idx * 14f
+            canvas.drawRoundRect(RectF(bx, footerMid - h / 2f, bx + 7f, footerMid + h / 2f), 3.5f, 3.5f, barPaint)
         }
-
-        val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = secondaryTextColor
-            textSize = 28f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            letterSpacing = 0.14f
+        val brandPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = secondary
+            textSize = 30f
+            typeface = boldFace
+            letterSpacing = 0.18f
         }
-        canvas.drawText("SONORA", innerPad + 76f, footerY, brandPaint)
+        canvas.drawText("SONORA", pad + 94f, footerMid + 11f, brandPaint)
 
         val dir = File(context.cacheDir, "shared").apply { mkdirs() }
         val file = File(dir, "lyric_card.png")
         FileOutputStream(file).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 96, out)
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
         }
         bitmap.recycle()
         return file

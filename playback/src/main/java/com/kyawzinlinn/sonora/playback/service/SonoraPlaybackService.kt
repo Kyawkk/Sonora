@@ -99,9 +99,34 @@ class SonoraPlaybackService : MediaLibraryService() {
         // content:// (device music) are read locally; http(s) goes through the YouTube streaming
         // stack above (headers + chunked ranges). Using the HTTP factory directly made every
         // downloaded and local song fail to play.
-        val playbackDataSourceFactory = DefaultDataSource.Factory(this, resolvingDataSourceFactory)
+        // Optional streaming cache (Settings → Storage). Off by default; only http(s) goes through it.
+        val streamCache = com.kyawzinlinn.sonora.playback.StreamCache.get(this)
+        val networkDataSourceFactory: androidx.media3.datasource.DataSource.Factory = if (streamCache != null) {
+            androidx.media3.datasource.cache.CacheDataSource.Factory()
+                .setCache(streamCache)
+                .setUpstreamDataSourceFactory(resolvingDataSourceFactory)
+                .setCacheKeyFactory { spec -> com.kyawzinlinn.sonora.playback.StreamCache.cacheKey(spec) }
+                .setFlags(androidx.media3.datasource.cache.CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        } else {
+            resolvingDataSourceFactory
+        }
+        val playbackDataSourceFactory = DefaultDataSource.Factory(this, networkDataSourceFactory)
 
-        val mediaSourceFactory = DefaultMediaSourceFactory(this)
+        // Only the container formats the app plays (YouTube audio is MP4/WebM; local files add
+        // MP3, FLAC, Ogg/Opus, WAV and AAC). The default factory pulls in every extractor media3 has.
+        val extractorsFactory = androidx.media3.extractor.ExtractorsFactory {
+            arrayOf(
+                androidx.media3.extractor.mp4.Mp4Extractor(),
+                androidx.media3.extractor.mp4.FragmentedMp4Extractor(),
+                androidx.media3.extractor.mkv.MatroskaExtractor(),
+                androidx.media3.extractor.mp3.Mp3Extractor(),
+                androidx.media3.extractor.ogg.OggExtractor(),
+                androidx.media3.extractor.flac.FlacExtractor(),
+                androidx.media3.extractor.wav.WavExtractor(),
+                androidx.media3.extractor.ts.AdtsExtractor(),
+            )
+        }
+        val mediaSourceFactory = DefaultMediaSourceFactory(this, extractorsFactory)
             .setDataSourceFactory(playbackDataSourceFactory)
             .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6))
 
@@ -272,7 +297,20 @@ class SonoraPlaybackService : MediaLibraryService() {
             },
         )
 
+        // Tapping the media notification / lock-screen player opens Now Playing in the app.
+        val openPlayer = packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
+            launch.putExtra(EXTRA_OPEN_NOW_PLAYING, true)
+            launch.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            android.app.PendingIntent.getActivity(
+                this,
+                0,
+                launch,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
+
         val session = MediaLibrarySession.Builder(this, player, callback)
+            .apply { openPlayer?.let { setSessionActivity(it) } }
             .setMediaButtonPreferences(mediaButtons(isLiked = false, shuffle = player.shuffleModeEnabled))
             .build()
         mediaLibrarySession = session
@@ -318,6 +356,8 @@ class SonoraPlaybackService : MediaLibraryService() {
     private companion object {
         const val ACTION_TOGGLE_LIKE = "com.kyawzinlinn.sonora.TOGGLE_LIKE"
         const val ACTION_TOGGLE_SHUFFLE = "com.kyawzinlinn.sonora.TOGGLE_SHUFFLE"
+        /** Same string the app reads in AppViewModel.handleIncomingIntent. */
+        const val EXTRA_OPEN_NOW_PLAYING = "com.kyawzinlinn.sonora.OPEN_NOW_PLAYING"
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? {

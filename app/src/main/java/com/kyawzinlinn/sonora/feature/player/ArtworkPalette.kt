@@ -40,10 +40,14 @@ fun highResArtworkUrl(url: String?): String? {
             "$url=w1080-h1080-l90-rj"
         }
     }
-    if (url.contains("i.ytimg.com/vi/")) {
+    if (url.contains("ytimg.com/vi")) {
+        // Signed thumbnails (?sqp=...&rs=...) only work for the exact path they were issued for,
+        // and sddefault does not exist for many videos, so never rewrite them. Plain URLs are
+        // upgraded to hqdefault, which every video has.
+        if (url.contains("?")) return url
         return url
-            .replace("/mqdefault.jpg", "/sddefault.jpg")
-            .replace("/hqdefault.jpg", "/sddefault.jpg")
+            .replace("/default.jpg", "/hqdefault.jpg")
+            .replace("/mqdefault.jpg", "/hqdefault.jpg")
     }
     return url
 }

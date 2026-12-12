@@ -12,6 +12,7 @@ import com.kyawzinlinn.sonora.domain.repository.DownloadItem
 import com.kyawzinlinn.sonora.domain.repository.DownloadRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -97,6 +98,20 @@ class DownloadRepositoryImpl @Inject constructor(
             existing?.localFilePath?.let { File(it).delete() }
         }
         dao.deleteDownload(trackId)
+    }
+
+    override suspend fun retryFailed() {
+        val failed = dao.observeDownloads().first().filter {
+            it.status == DownloadStatus.FAILED.name || it.status == DownloadStatus.CANCELLED.name
+        }
+        failed.forEach { entity -> enqueueDownload(entity.toDomain().song) }
+    }
+
+    override suspend fun cancelPending() {
+        val pending = dao.observeDownloads().first().filter {
+            it.status == DownloadStatus.QUEUED.name || it.status == DownloadStatus.DOWNLOADING.name
+        }
+        pending.forEach { cancelOrDeleteDownload(it.trackId) }
     }
 
     private fun uniqueWorkName(trackId: String) = "download_track_$trackId"

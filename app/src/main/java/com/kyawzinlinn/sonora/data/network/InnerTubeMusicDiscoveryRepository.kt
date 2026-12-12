@@ -271,7 +271,15 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
                     put("params", filter.params)
                 }
             }
-            val root = postInnerTube("search", body)
+            // Next pages: the web client also sends the token as ctoken/continuation query
+            // parameters; the search endpoint ignores a page request without them.
+            val extraQuery = if (!continuation.isNullOrBlank()) {
+                val token = java.net.URLEncoder.encode(continuation, "UTF-8")
+                "&ctoken=$token&continuation=$token&type=next"
+            } else {
+                ""
+            }
+            val root = postInnerTube("search", body, extraQuery = extraQuery)
             InnerTubeParser.parseSearchResultsPage(root, limitResults = false, filter = filter)
         }
     }
@@ -508,8 +516,9 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         endpoint: String,
         payload: JsonObject,
         userAgentOverride: String? = null,
+        extraQuery: String = "",
     ): JsonObject = postJsonUrl(
-        url = "https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false",
+        url = "https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false$extraQuery",
         payload = payload,
         origin = "https://music.youtube.com",
         userAgent = userAgentOverride,

@@ -283,7 +283,12 @@ class TrackPlaybackLauncher @Inject constructor(
     suspend fun playFromVideoId(videoId: String): AppError? {
         val radio = (discoveryRepository.getRadio(videoId) as? AppResult.Success)?.data.orEmpty()
         val seed = radio.firstOrNull { it.id == videoId }
-            ?: SongItem(id = videoId, title = "YouTube Music", artist = "")
+            ?: SongItem(
+                id = videoId,
+                title = "YouTube Music",
+                artist = "",
+                artworkUrl = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg",
+            )
         return if (radio.isEmpty()) {
             playSong(seed)
         } else {

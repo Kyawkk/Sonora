@@ -40,7 +40,15 @@ data class LibraryUiState(
     val downloads: List<DownloadItem> = emptyList(),
     val localTracks: List<LocalTrack> = emptyList(),
     val history: List<SongItem> = emptyList(),
+    val query: String = "",
 )
+
+/** Case-insensitive match on title / artist, used by the library search box. */
+internal fun SongItem.matchesQuery(query: String): Boolean {
+    val q = query.trim()
+    if (q.isEmpty()) return true
+    return title.contains(q, ignoreCase = true) || artist.contains(q, ignoreCase = true)
+}
 
 @HiltViewModel
 class LibraryViewModel @Inject constructor(
@@ -51,6 +59,7 @@ class LibraryViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val selectedTab = MutableStateFlow(LibraryTab.PLAYLISTS)
+    private val query = MutableStateFlow("")
 
     val uiState: StateFlow<LibraryUiState> = combine(
         selectedTab,
@@ -60,16 +69,20 @@ class LibraryViewModel @Inject constructor(
         downloadRepository.observeDownloads(),
         localAudioRepository.observeLocalTracks(),
         libraryRepository.observeListeningHistory(),
+        query,
     ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val q = values[7] as String
         @Suppress("UNCHECKED_CAST")
         LibraryUiState(
             selectedTab = values[0] as LibraryTab,
             playlists = values[1] as List<LibraryPlaylist>,
             favoriteArtists = values[2] as List<FavoriteArtist>,
-            likedSongs = values[3] as List<SongItem>,
-            downloads = values[4] as List<DownloadItem>,
-            localTracks = values[5] as List<LocalTrack>,
-            history = values[6] as List<SongItem>,
+            likedSongs = (values[3] as List<SongItem>).filter { it.matchesQuery(q) },
+            downloads = (values[4] as List<DownloadItem>).filter { it.song.matchesQuery(q) },
+            localTracks = (values[5] as List<LocalTrack>).filter { it.toSongItem().matchesQuery(q) },
+            history = (values[6] as List<SongItem>).filter { it.matchesQuery(q) },
+            query = q,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -82,6 +95,19 @@ class LibraryViewModel @Inject constructor(
 
     fun selectTab(tab: LibraryTab) {
         selectedTab.value = tab
+        query.value = ""
+    }
+
+    fun setQuery(value: String) {
+        query.value = value
+    }
+
+    fun retryFailedDownloads() {
+        viewModelScope.launch { downloadRepository.retryFailed() }
+    }
+
+    fun cancelPendingDownloads() {
+        viewModelScope.launch { downloadRepository.cancelPending() }
     }
 
     fun createPlaylist(title: String) {

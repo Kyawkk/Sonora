@@ -168,7 +168,18 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    private var emptyCategoryPages = 0
+
+    private fun SearchResults.countFor(filter: SearchFilter): Int = when (filter) {
+        SearchFilter.SONGS -> songs.size
+        SearchFilter.VIDEOS -> videos.size
+        SearchFilter.ARTISTS -> artists.size
+        SearchFilter.ALBUMS -> albums.size
+        SearchFilter.PLAYLISTS -> playlists.size
+    }
+
     fun openCategory(filter: SearchFilter?) {
+        emptyCategoryPages = 0
         if (filter == null) {
             _state.update {
                 it.copy(
@@ -227,9 +238,13 @@ class SearchViewModel @Inject constructor(
                 is AppResult.Success -> {
                     _state.update { current ->
                         if (current.activeCategory != filter) return@update current
+                        val merged = mergeCategoryResults(current.results, res.data.results, filter, append = true)
+                        // A page that adds nothing new still moves on to the next one, but give up
+                        // after a few in a row instead of requesting forever.
+                        emptyCategoryPages = if (merged.countFor(filter) > current.results.countFor(filter)) 0 else emptyCategoryPages + 1
                         current.copy(
-                            results = mergeCategoryResults(current.results, res.data.results, filter, append = true),
-                            categoryContinuation = res.data.continuation,
+                            results = merged,
+                            categoryContinuation = res.data.continuation.takeIf { emptyCategoryPages < MAX_EMPTY_PAGES },
                             isLoadingMoreCategory = false,
                         )
                     }
@@ -245,33 +260,23 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Folds a page of "See all" results into what the overview already showed. The first page keeps
+     * the overview items (they were visible a moment ago, e.g. a Top result artist) and adds the
+     * new ones after them, so "See all" never shows fewer items than the overview did. Later pages
+     * simply append.
+     */
     private fun mergeCategoryResults(
         existing: SearchResults,
         incoming: SearchResults,
         filter: SearchFilter,
-        append: Boolean,
+        @Suppress("UNUSED_PARAMETER") append: Boolean,
     ): SearchResults = when (filter) {
-        SearchFilter.SONGS -> {
-            val base = if (append) existing.songs else existing.songs
-            val merged = (base + incoming.songs).distinctBy { it.id }
-            existing.copy(songs = if (append) merged else incoming.songs.ifEmpty { existing.songs })
-        }
-        SearchFilter.VIDEOS -> {
-            val merged = (existing.videos + incoming.videos).distinctBy { it.id }
-            existing.copy(videos = if (append) merged else incoming.videos.ifEmpty { existing.videos })
-        }
-        SearchFilter.ARTISTS -> {
-            val merged = (existing.artists + incoming.artists).distinctBy { it.id }
-            existing.copy(artists = if (append) merged else incoming.artists.ifEmpty { existing.artists })
-        }
-        SearchFilter.ALBUMS -> {
-            val merged = (existing.albums + incoming.albums).distinctBy { it.id }
-            existing.copy(albums = if (append) merged else incoming.albums.ifEmpty { existing.albums })
-        }
-        SearchFilter.PLAYLISTS -> {
-            val merged = (existing.playlists + incoming.playlists).distinctBy { it.id }
-            existing.copy(playlists = if (append) merged else incoming.playlists.ifEmpty { existing.playlists })
-        }
+        SearchFilter.SONGS -> existing.copy(songs = (existing.songs + incoming.songs).distinctBy { it.id })
+        SearchFilter.VIDEOS -> existing.copy(videos = (existing.videos + incoming.videos).distinctBy { it.id })
+        SearchFilter.ARTISTS -> existing.copy(artists = (existing.artists + incoming.artists).distinctBy { it.id })
+        SearchFilter.ALBUMS -> existing.copy(albums = (existing.albums + incoming.albums).distinctBy { it.id })
+        SearchFilter.PLAYLISTS -> existing.copy(playlists = (existing.playlists + incoming.playlists).distinctBy { it.id })
     }
 
     fun removeHistoryItem(query: String) {
@@ -326,5 +331,6 @@ class SearchViewModel @Inject constructor(
 
     private companion object {
         const val SUGGESTIONS_DEBOUNCE_MS = 300L
+        const val MAX_EMPTY_PAGES = 3
     }
 }

@@ -16,12 +16,17 @@ android {
         applicationId = "com.kyawzinlinn.sonora"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        // CI passes -PversionName=1.2.3 from the release tag; local builds default to 1.0.0.
+        // versionCode = major*10000 + minor*100 + patch, so it always grows with the version.
+        val appVersionName = (project.findProperty("versionName") as String?) ?: "1.0.0"
+        val semver = appVersionName.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 }
+        versionName = appVersionName
+        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull()
+            ?: (semver.getOrElse(0) { 0 } * 10000 + semver.getOrElse(1) { 0 } * 100 + semver.getOrElse(2) { 0 })
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         androidResources {
-            localeFilters += listOf("en")
+            localeFilters += listOf("en", "my", "vi", "ko", "ja", "th", "b+zh+CN", "b+zh+TW")
         }
     }
 
@@ -51,6 +56,10 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            // Phones are arm; x86 only matters for emulators, which use debug builds.
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -79,6 +88,11 @@ android {
                 "META-INF/*.kotlin_module",
                 "DebugProbesKt.bin",
                 "kotlin-tooling-metadata.json",
+                // Licence texts and build metadata the app never reads.
+                "META-INF/androidx/**",
+                "META-INF/NOTICE*",
+                "META-INF/LICENSE*",
+                "META-INF/version-control-info.textproto",
             )
         }
     }
@@ -113,8 +127,6 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.palette.ktx)
-    implementation(libs.androidx.glance.appwidget)
-    implementation(libs.androidx.glance.material3)
     implementation(libs.androidx.constraintlayout.compose)
     implementation(libs.haze)
     implementation(libs.haze.materials)
