@@ -1,0 +1,102 @@
+name: Release
+
+# Publishes a signed release APK to GitHub Releases.
+#   git tag v1.0.0 && git push origin v1.0.0
+# or run it by hand from the Actions tab and enter a version (the tag is created for you).
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, e.g. 1.0.0 (no leading v)"
+        required: true
+        default: "1.0.0"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="${INPUT_VERSION#v}"
+          fi
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'; then
+            echo "::error::'$VERSION' is not a valid version (expected 1.2.3 or 1.2.3-beta.1)"
+            exit 1
+          fi
+          IFS=. read -r MAJOR MINOR PATCH <<< "${VERSION%%-*}"
+          echo "name=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$((MAJOR * 10000 + MINOR * 100 + PATCH))" >> "$GITHUB_OUTPUT"
+          case "$VERSION" in *-*) echo "prerelease=true" >> "$GITHUB_OUTPUT" ;; *) echo "prerelease=false" >> "$GITHUB_OUTPUT" ;; esac
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SONORA_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Secret SONORA_KEYSTORE_BASE64 is not set. See .github/RELEASING.md."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          echo "SONORA_STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Build the release APK
+        env:
+          SONORA_STORE_PASSWORD: ${{ secrets.SONORA_STORE_PASSWORD }}
+          SONORA_KEY_ALIAS: ${{ secrets.SONORA_KEY_ALIAS }}
+          SONORA_KEY_PASSWORD: ${{ secrets.SONORA_KEY_PASSWORD }}
+        run: >
+          ./gradlew :app:assembleRelease --no-daemon
+          -PversionName=${{ steps.version.outputs.name }}
+          -PversionCode=${{ steps.version.outputs.code }}
+
+      - name: Collect the files
+        id: files
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          mkdir -p dist
+          cp "$APK" "dist/Sonora-${{ steps.version.outputs.name }}.apk"
+          (cd dist && sha256sum "Sonora-${{ steps.version.outputs.name }}.apk" > "Sonora-${{ steps.version.outputs.name }}.apk.sha256")
+          # R8 mapping, so crash stack traces from this exact build can be decoded later.
+          if [ -f app/build/outputs/mapping/release/mapping.txt ]; then
+            (cd app/build/outputs/mapping/release && zip -q "$GITHUB_WORKSPACE/dist/Sonora-${{ steps.version.outputs.name }}-mapping.zip" mapping.txt)
+          fi
+          ls -la dist
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${{ steps.version.outputs.name }}"
+          FLAGS="--generate-notes"
+          if [ "${{ steps.version.outputs.prerelease }}" = "true" ]; then FLAGS="$FLAGS --prerelease"; fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --title "Sonora $TAG" --target "${GITHUB_SHA}" $FLAGS
+          fi

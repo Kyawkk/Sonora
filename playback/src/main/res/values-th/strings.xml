@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_like">ถูกใจ</string>
+    <string name="playback_unlike">เลิกถูกใจ</string>
+    <string name="playback_shuffle_on">สุ่มเพลงเปิดอยู่</string>
+    <string name="playback_shuffle_off">สุ่มเพลงปิดอยู่</string>
+</resources>

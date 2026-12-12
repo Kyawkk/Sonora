@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_like">喜欢</string>
+    <string name="playback_unlike">取消喜欢</string>
+    <string name="playback_shuffle_on">随机播放已开启</string>
+    <string name="playback_shuffle_off">随机播放已关闭</string>
+</resources>

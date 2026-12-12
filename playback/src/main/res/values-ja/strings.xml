@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_like">高く評価</string>
+    <string name="playback_unlike">高評価を取り消す</string>
+    <string name="playback_shuffle_on">シャッフル オン</string>
+    <string name="playback_shuffle_off">シャッフル オフ</string>
+</resources>

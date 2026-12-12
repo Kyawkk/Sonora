@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_like">နှစ်သက်ရန်</string>
+    <string name="playback_unlike">နှစ်သက်မှုမှ ဖယ်ရန်</string>
+    <string name="playback_shuffle_on">ရောမွှေ ဖွင့်ထားသည်</string>
+    <string name="playback_shuffle_off">ရောမွှေ ပိတ်ထားသည်</string>
+</resources>

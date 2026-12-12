@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playback_like">Thích</string>
+    <string name="playback_unlike">Bỏ thích</string>
+    <string name="playback_shuffle_on">Đang phát ngẫu nhiên</string>
+    <string name="playback_shuffle_off">Đã tắt phát ngẫu nhiên</string>
+</resources>
