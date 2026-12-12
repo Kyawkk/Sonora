@@ -1,0 +1,19 @@
+# Baseline Profile for Sonora startup, home scrolling, and playback hot paths
+HSPLcom/kyawzinlinn/sonora/SonoraApplication;->**(**)**
+HSPLcom/kyawzinlinn/sonora/MainActivity;->**(**)**
+HSPLcom/kyawzinlinn/sonora/ui/SonoraAppShellKt;->**(**)**
+HSPLcom/kyawzinlinn/sonora/ui/AppViewModel;->**(**)**
+HSPLcom/kyawzinlinn/sonora/feature/home/HomeScreenKt;->**(**)**
+HSPLcom/kyawzinlinn/sonora/feature/home/HomeViewModel;->**(**)**
+HSPLcom/kyawzinlinn/sonora/feature/player/MiniPlayerKt;->**(**)**
+HSPLcom/kyawzinlinn/sonora/feature/player/NowPlayingScreenKt;->**(**)**
+HSPLcom/kyawzinlinn/sonora/feature/player/PlaybackViewModel;->**(**)**
+HSPLcom/kyawzinlinn/sonora/feature/detail/DetailMotionHeaderKt;->**(**)**
+HSPLcom/kyawzinlinn/sonora/core/designsystem/component/ArtworkThumbnailKt;->**(**)**
+HSPLcom/kyawzinlinn/sonora/core/designsystem/component/TrackRowKt;->**(**)**
+HSPLcom/kyawzinlinn/sonora/playback/Media3PlaybackController;->**(**)**
+HSPLcom/kyawzinlinn/sonora/playback/service/SonoraPlaybackService;->**(**)**
+Landroidx/compose/foundation/lazy/**;
+Landroidx/compose/foundation/lazy/grid/**;
+Landroidx/media3/exoplayer/**;
+Landroidx/media3/session/**;

@@ -1,0 +1,9 @@
+com.kyawzinlinn.sonora.core.designsystem-pngs-0 /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/core/designsystem/build/generated/res/pngs/release
+com.kyawzinlinn.sonora.core.designsystem-updated_navigation_xml-1 /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/core/designsystem/build/generated/updated_navigation_xml/release
+com.kyawzinlinn.sonora.core.designsystem-mergeReleaseResources-2 /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/core/designsystem/build/intermediates/incremental/release/mergeReleaseResources/merged.dir
+com.kyawzinlinn.sonora.core.designsystem-mergeReleaseResources-3 /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/core/designsystem/build/intermediates/incremental/release/mergeReleaseResources/stripped.dir
+com.kyawzinlinn.sonora.core.designsystem-release-4 /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/core/designsystem/build/intermediates/merged_res/release/mergeReleaseResources
+com.kyawzinlinn.sonora.core.designsystem-release-5 /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/core/designsystem/build/intermediates/packaged_res/release/packageReleaseResources
+com.kyawzinlinn.sonora.core.designsystem-main-6 /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/core/designsystem/src/main/res
+com.kyawzinlinn.sonora.core.designsystem-release-7 /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/core/designsystem/src/release/res
+gradleHome-0 /Volumes/KingstonSSD1TB/.gradle

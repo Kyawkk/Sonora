@@ -1,0 +1,577 @@
+package com.kyawzinlinn.sonora.data.network
+
+import com.kyawzinlinn.sonora.R
+import com.kyawzinlinn.sonora.common.AppText
+import com.kyawzinlinn.sonora.domain.model.AppError
+import com.kyawzinlinn.sonora.domain.model.AppResult
+import com.kyawzinlinn.sonora.domain.model.ArtistDetail
+import com.kyawzinlinn.sonora.domain.model.AudioQualityConfig
+import com.kyawzinlinn.sonora.domain.model.PlaylistDetail
+import com.kyawzinlinn.sonora.domain.model.SearchResults
+import com.kyawzinlinn.sonora.domain.model.SongItem
+import com.kyawzinlinn.sonora.domain.repository.BrowseCategorySection
+import com.kyawzinlinn.sonora.domain.repository.CategoryPage
+import com.kyawzinlinn.sonora.domain.repository.HomeFeed
+import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
+import com.kyawzinlinn.sonora.domain.repository.PaginatedSearchResults
+import com.kyawzinlinn.sonora.domain.repository.SearchFilter
+import com.kyawzinlinn.sonora.playback.StreamHeadersHolder
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class InnerTubeMusicDiscoveryRepository @Inject constructor(
+    private val okHttpClient: OkHttpClient,
+    private val json: Json,
+    private val streamHeadersHolder: StreamHeadersHolder? = null,
+    private val clientLocale: InnerTubeClientLocale? = null,
+) : MusicDiscoveryRepository {
+
+    /** Listener's language / region, so YouTube Music returns local charts, moods and picks. */
+    private val clientHl: String get() = clientLocale?.hl ?: InnerTubeClientLocale.defaultHl()
+    private val clientGl: String get() = clientLocale?.gl ?: InnerTubeClientLocale.defaultGl()
+
+    /** Date-based WEB_REMIX version, so the client never goes stale. */
+    private val webRemixVersion: String by lazy { InnerTubeClientLocale.webRemixClientVersion() }
+
+
+    override suspend fun getHomeFeed(): AppResult<HomeFeed> = safeCall {
+        coroutineScope {
+            val homeDeferred = async {
+                runCatching {
+                    val root = postInnerTube("browse", webRemixContext(browseId = "FEmusic_home"))
+                    InnerTubeParser.parseHomeFeed(root)
+                }
+            }
+            val exploreDeferred = async {
+                runCatching {
+                    val root = postInnerTube("browse", webRemixContext(browseId = "FEmusic_explore"))
+                    InnerTubeParser.parseHomeFeed(root)
+                }
+            }
+            val chartsDeferred = async {
+                runCatching {
+                    val root = postInnerTube("browse", webRemixContext(browseId = "FEmusic_charts"))
+                    InnerTubeParser.parseHomeFeed(root)
+                }
+            }
+            val newReleasesDeferred = async {
+                runCatching {
+                    val root = postInnerTube("browse", webRemixContext(browseId = "FEmusic_new_releases"))
+                    InnerTubeParser.parseHomeFeed(root)
+                }
+            }
+
+            val homeResult = homeDeferred.await()
+            val exploreResult = exploreDeferred.await()
+            val chartsResult = chartsDeferred.await()
+            val newReleasesResult = newReleasesDeferred.await()
+
+            val homeFeed = homeResult.getOrNull()
+            val exploreFeed = exploreResult.getOrNull()
+            val chartsFeed = chartsResult.getOrNull()
+            val newReleasesFeed = newReleasesResult.getOrNull()
+
+            if (homeFeed == null && exploreFeed == null && chartsFeed == null && newReleasesFeed == null) {
+                throw (homeResult.exceptionOrNull()
+                    ?: exploreResult.exceptionOrNull()
+                    ?: chartsResult.exceptionOrNull()
+                    ?: IOException("Failed to load home feed"))
+            }
+
+            val combinedShelves = buildList {
+                val seenTitles = mutableSetOf<String>()
+                val allShelves = homeFeed?.shelves.orEmpty() +
+                    newReleasesFeed?.shelves.orEmpty() +
+                    exploreFeed?.shelves.orEmpty() +
+                    chartsFeed?.shelves.orEmpty()
+                for (shelf in allShelves) {
+                    if (seenTitles.add(shelf.title.lowercase())) {
+                        add(shelf)
+                    }
+                }
+            }
+
+            HomeFeed(
+                shelves = combinedShelves,
+                suggestedPlaylists = (homeFeed?.suggestedPlaylists.orEmpty() +
+                    newReleasesFeed?.suggestedPlaylists.orEmpty() +
+                    exploreFeed?.suggestedPlaylists.orEmpty() +
+                    chartsFeed?.suggestedPlaylists.orEmpty())
+                    .distinctBy { it.id }
+                    .take(40),
+                recommendedSongs = (homeFeed?.recommendedSongs.orEmpty() +
+                    newReleasesFeed?.recommendedSongs.orEmpty() +
+                    exploreFeed?.recommendedSongs.orEmpty() +
+                    chartsFeed?.recommendedSongs.orEmpty())
+                    .distinctBy { it.id }
+                    .take(40),
+                moodChips = homeFeed?.moodChips.orEmpty(),
+            )
+        }
+    }
+
+    override suspend fun getRadio(videoId: String): AppResult<List<SongItem>> = safeCall {
+        val body = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", "WEB_REMIX")
+                    put("clientVersion", webRemixVersion)
+                    put("hl", clientHl)
+                    put("gl", clientGl)
+                }
+            }
+            put("videoId", videoId)
+            put("playlistId", "RDAMVM$videoId")
+            put("isAudioOnly", true)
+            put("enablePersistentPlaylistPanel", true)
+            put("tunerSettingValue", "AUTOMIX_SETTING_NORMAL")
+        }
+        InnerTubeParser.parseRadio(postInnerTube("next", body))
+    }
+
+    override suspend fun getMoodsAndGenres(): AppResult<List<BrowseCategorySection>> = safeCall {
+        val root = postInnerTube("browse", webRemixContext(browseId = "FEmusic_moods_and_genres"))
+        InnerTubeParser.parseMoodsAndGenres(root)
+    }
+
+    override suspend fun getCategoryPage(
+        browseId: String?,
+        params: String?,
+        title: String,
+        continuation: String?,
+    ): AppResult<CategoryPage> {
+        return safeCall {
+            when {
+                !continuation.isNullOrBlank() -> {
+                    val body = buildJsonObject {
+                        putJsonObject("context") {
+                            putJsonObject("client") {
+                                put("clientName", "WEB_REMIX")
+                                put("clientVersion", webRemixVersion)
+                                put("hl", clientHl)
+                                put("gl", clientGl)
+                            }
+                        }
+                        put("continuation", continuation)
+                    }
+                    val root = postInnerTube("browse", body)
+                    InnerTubeParser.parseCategoryPage(root, title)
+                }
+                !browseId.isNullOrBlank() -> {
+                    val body = buildJsonObject {
+                        putJsonObject("context") {
+                            putJsonObject("client") {
+                                put("clientName", "WEB_REMIX")
+                                put("clientVersion", webRemixVersion)
+                                put("hl", clientHl)
+                                put("gl", clientGl)
+                            }
+                        }
+                        put("browseId", browseId)
+                        if (!params.isNullOrBlank()) {
+                            put("params", params)
+                        }
+                    }
+                    val root = postInnerTube("browse", body)
+                    val parsed = InnerTubeParser.parseCategoryPage(root, title)
+                    if (parsed.songs.isNotEmpty() || parsed.playlists.isNotEmpty()) {
+                        parsed
+                    } else {
+                        val fallback = search("$title music")
+                        when (fallback) {
+                            is AppResult.Success -> CategoryPage(
+                                title = title,
+                                songs = fallback.data.songs,
+                                playlists = fallback.data.playlists + fallback.data.albums,
+                                continuation = null,
+                            )
+                            is AppResult.Failure -> parsed
+                        }
+                    }
+                }
+                else -> {
+                    when (val fallback = search(title)) {
+                        is AppResult.Success -> CategoryPage(
+                            title = title,
+                            songs = fallback.data.songs,
+                            playlists = fallback.data.playlists + fallback.data.albums,
+                            continuation = null,
+                        )
+                        is AppResult.Failure -> throw IOException(fallback.error.userMessage)
+                    }
+                }
+            }
+        }
+    }
+
+    override suspend fun search(query: String): AppResult<SearchResults> {
+        val normalized = query.trim()
+        if (normalized.isEmpty()) {
+            return AppResult.Failure(AppError.InvalidInput(AppText.get(R.string.error_empty_query)))
+        }
+        return safeCall {
+            val body = buildJsonObject {
+                putJsonObject("context") {
+                    putJsonObject("client") {
+                        put("clientName", "WEB_REMIX")
+                        put("clientVersion", webRemixVersion)
+                        put("hl", clientHl)
+                        put("gl", clientGl)
+                    }
+                }
+                put("query", normalized)
+            }
+            val root = postInnerTube("search", body)
+            InnerTubeParser.parseSearchResults(root)
+        }
+    }
+
+    override suspend fun searchCategory(
+        query: String,
+        filter: SearchFilter,
+        continuation: String?,
+    ): AppResult<PaginatedSearchResults> {
+        val normalized = query.trim()
+        if (normalized.isEmpty() && continuation.isNullOrBlank()) {
+            return AppResult.Failure(AppError.InvalidInput(AppText.get(R.string.error_empty_query)))
+        }
+        return safeCall {
+            val body = buildJsonObject {
+                putJsonObject("context") {
+                    putJsonObject("client") {
+                        put("clientName", "WEB_REMIX")
+                        put("clientVersion", webRemixVersion)
+                        put("hl", clientHl)
+                        put("gl", clientGl)
+                    }
+                }
+                if (!continuation.isNullOrBlank()) {
+                    put("continuation", continuation)
+                } else {
+                    put("query", normalized)
+                    put("params", filter.params)
+                }
+            }
+            val root = postInnerTube("search", body)
+            InnerTubeParser.parseSearchResultsPage(root, limitResults = false, filter = filter)
+        }
+    }
+
+    override suspend fun getSearchSuggestions(query: String): AppResult<List<String>> {
+        val normalized = query.trim()
+        if (normalized.isEmpty()) return AppResult.Success(emptyList())
+        return safeCall {
+            val url = "https://suggestqueries.google.com/complete/search".toHttpUrl().newBuilder()
+                .addQueryParameter("client", "firefox")
+                .addQueryParameter("ds", "yt")
+                .addQueryParameter("q", normalized)
+                .build()
+            val request = Request.Builder()
+                .url(url)
+                .get()
+                .build()
+            val responseBody = executeRequest(request)
+            val rootArray = json.parseToJsonElement(responseBody).jsonArray
+            val suggestionsArray = rootArray.getOrNull(1)?.jsonArray ?: return@safeCall emptyList()
+            suggestionsArray.mapNotNull { element ->
+                runCatching { element.jsonPrimitive.content }.getOrNull()?.takeIf { it.isNotBlank() }
+            }
+        }
+    }
+
+    override suspend fun getPlaylistDetail(playlistId: String): AppResult<PlaylistDetail> {
+        val normalized = playlistId.trim()
+        if (normalized.isEmpty()) {
+            return AppResult.Failure(AppError.InvalidInput(AppText.get(R.string.error_invalid_playlist)))
+        }
+        val browseId = if (normalized.startsWith("VL") ||
+            normalized.startsWith("MPREb") ||
+            normalized.startsWith("OLAK")
+        ) {
+            normalized
+        } else {
+            "VL$normalized"
+        }
+        return safeCall {
+            val root = postInnerTube("browse", webRemixContext(browseId = browseId))
+            InnerTubeParser.parsePlaylistDetail(normalized, root)
+        }
+    }
+
+    override suspend fun getArtistDetail(artistId: String): AppResult<ArtistDetail> {
+        val normalized = artistId.trim()
+        if (normalized.isEmpty()) {
+            return AppResult.Failure(AppError.InvalidInput(AppText.get(R.string.error_invalid_artist)))
+        }
+        return safeCall {
+            val root = postInnerTube("browse", webRemixContext(browseId = normalized))
+            InnerTubeParser.parseArtistDetail(normalized, root)
+        }
+    }
+
+    @Volatile
+    private var cachedVisitorData: String? = null
+
+    override suspend fun resolveStreamUrl(
+        videoId: String,
+        quality: AudioQualityConfig,
+    ): AppResult<String> {
+        val normalized = videoId.trim()
+        if (normalized.isEmpty()) {
+            return AppResult.Failure(AppError.InvalidInput(AppText.get(R.string.error_invalid_track)))
+        }
+        return safeCall {
+            val visitorData = cachedVisitorData ?: runCatching {
+                fetchVisitorData()
+            }.getOrNull()?.also { cachedVisitorData = it }
+
+            for (client in playerClients()) {
+                val clientWithVisitor = if (visitorData != null) {
+                    buildJsonObject {
+                        client.clientJson.forEach { (k, v) -> put(k, v) }
+                        put("visitorData", visitorData)
+                    }
+                } else {
+                    client.clientJson
+                }
+                val payload = buildJsonObject {
+                    putJsonObject("context") {
+                        put("client", clientWithVisitor)
+                    }
+                    put("videoId", normalized)
+                    put("contentCheckOk", true)
+                    put("racyCheckOk", true)
+                }
+                val root = runCatching {
+                    postJsonUrl(
+                        url = client.endpointUrl,
+                        payload = payload,
+                        origin = "https://www.youtube.com",
+                        userAgent = client.userAgent,
+                        visitorData = visitorData,
+                    )
+                }.getOrNull() ?: continue
+
+                val url = InnerTubeParser.extractBestAudioStreamUrl(root, quality)
+                if (!url.isNullOrBlank()) {
+                    streamHeadersHolder?.putHeaders(
+                        url,
+                        mapOf("User-Agent" to client.userAgent),
+                    )
+                    return@safeCall url
+                }
+            }
+            throw SourceUnavailableException()
+        }
+    }
+
+    private fun fetchVisitorData(): String? {
+        val request = Request.Builder()
+            .url("https://www.youtube.com/sw.js_data")
+            .header(
+                "User-Agent",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+            )
+            .header("Content-Type", "application/json")
+            .get()
+            .build()
+        val raw = executeRequest(request)
+        val cleaned = if (raw.startsWith(")]}'")) raw.substring(4) else raw
+        val root = json.parseToJsonElement(cleaned)
+        return (root as? kotlinx.serialization.json.JsonArray)
+            ?.getOrNull(0)?.let { it as? kotlinx.serialization.json.JsonArray }
+            ?.getOrNull(2)?.let { it as? kotlinx.serialization.json.JsonArray }
+            ?.getOrNull(0)?.let { it as? kotlinx.serialization.json.JsonArray }
+            ?.getOrNull(0)?.let { it as? kotlinx.serialization.json.JsonArray }
+            ?.getOrNull(13)?.let { it as? kotlinx.serialization.json.JsonPrimitive }
+            ?.takeIf { it.isString }
+            ?.content
+    }
+
+    private data class PlayerClientSpec(
+        val endpointUrl: String,
+        val userAgent: String,
+        val clientJson: JsonObject,
+    )
+
+    private fun playerClients(): List<PlayerClientSpec> = listOf(
+        PlayerClientSpec(
+            endpointUrl = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+            userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+            clientJson = buildJsonObject {
+                put("clientName", "VISIONOS")
+                put("clientVersion", "1.02")
+                put("deviceMake", "Apple")
+                put("deviceModel", "RealityDevice17,1")
+                put(
+                    "userAgent",
+                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+                )
+                put("osName", "visionOS")
+                put("osVersion", "26.5.23O471")
+                put("hl", "en")
+                put("timeZone", "UTC")
+                put("utcOffsetMinutes", 0)
+            },
+        ),
+        PlayerClientSpec(
+            endpointUrl = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+            userAgent = "com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip",
+            clientJson = buildJsonObject {
+                put("clientName", "ANDROID")
+                put("clientVersion", "21.26.364")
+                put("androidSdkVersion", 30)
+                put(
+                    "userAgent",
+                    "com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip",
+                )
+                put("hl", "en")
+                put("timeZone", "UTC")
+                put("utcOffsetMinutes", 0)
+                put("osName", "Android")
+                put("osVersion", "11")
+            },
+        ),
+        PlayerClientSpec(
+            endpointUrl = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+            userAgent = "com.google.android.apps.youtube.vr.oculus/1.62.27 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+            clientJson = buildJsonObject {
+                put("clientName", "ANDROID_VR")
+                put("clientVersion", "1.62.27")
+                put("deviceMake", "Oculus")
+                put("deviceModel", "Quest 3")
+                put("androidSdkVersion", 32)
+                put(
+                    "userAgent",
+                    "com.google.android.apps.youtube.vr.oculus/1.62.27 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+                )
+                put("osName", "Android")
+                put("osVersion", "12L")
+                put("hl", "en")
+                put("timeZone", "UTC")
+                put("utcOffsetMinutes", 0)
+            },
+        ),
+        PlayerClientSpec(
+            endpointUrl = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+            userAgent = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+            clientJson = buildJsonObject {
+                put("clientName", "IOS")
+                put("clientVersion", "20.10.4")
+                put("deviceMake", "Apple")
+                put("deviceModel", "iPhone16,2")
+                put(
+                    "userAgent",
+                    "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+                )
+                put("osName", "iPhone")
+                put("osVersion", "18.3.2.22D82")
+                put("hl", "en")
+                put("timeZone", "UTC")
+                put("utcOffsetMinutes", 0)
+            },
+        ),
+    )
+
+    private fun webRemixContext(browseId: String): JsonObject = buildJsonObject {
+        putJsonObject("context") {
+            putJsonObject("client") {
+                put("clientName", "WEB_REMIX")
+                put("clientVersion", webRemixVersion)
+                put("hl", clientHl)
+                put("gl", clientGl)
+            }
+        }
+        put("browseId", browseId)
+    }
+
+    private fun postInnerTube(
+        endpoint: String,
+        payload: JsonObject,
+        userAgentOverride: String? = null,
+    ): JsonObject = postJsonUrl(
+        url = "https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false",
+        payload = payload,
+        origin = "https://music.youtube.com",
+        userAgent = userAgentOverride,
+    )
+
+    private fun postJsonUrl(
+        url: String,
+        payload: JsonObject,
+        origin: String,
+        userAgent: String? = null,
+        visitorData: String? = null,
+    ): JsonObject {
+        val requestBuilder = Request.Builder()
+            .url(url)
+            .header("Content-Type", "application/json")
+            .header("Origin", origin)
+            .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+
+        if (userAgent != null) {
+            requestBuilder.header("User-Agent", userAgent)
+        }
+        if (!visitorData.isNullOrBlank()) {
+            requestBuilder.header("X-Goog-Visitor-Id", visitorData)
+        }
+
+        val responseText = executeRequest(requestBuilder.build())
+        return json.parseToJsonElement(responseText) as? JsonObject
+            ?: throw IOException("Unexpected response format")
+    }
+
+    private fun executeRequest(request: Request): String {
+        okHttpClient.newCall(request).execute().use { response ->
+            if (response.code == 429) throw RateLimitedException()
+            if (!response.isSuccessful) throw HttpStatusException(response.code)
+            return response.body?.string().orEmpty()
+        }
+    }
+
+    private suspend inline fun <T> safeCall(crossinline block: suspend () -> T): AppResult<T> =
+        withContext(Dispatchers.IO) {
+            try {
+                AppResult.Success(block())
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: SourceUnavailableException) {
+                AppResult.Failure(AppError.UnavailableSource())
+            } catch (_: RateLimitedException) {
+                AppResult.Failure(AppError.RateLimited())
+            } catch (_: HttpStatusException) {
+                AppResult.Failure(AppError.NetworkFailure())
+            } catch (_: IOException) {
+                AppResult.Failure(AppError.NetworkFailure())
+            } catch (_: Exception) {
+                AppResult.Failure(AppError.Unknown())
+            }
+        }
+
+    private class SourceUnavailableException : Exception()
+    private class RateLimitedException : Exception()
+    private class HttpStatusException(val code: Int) : Exception()
+
+    private companion object {
+        val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+    }
+}

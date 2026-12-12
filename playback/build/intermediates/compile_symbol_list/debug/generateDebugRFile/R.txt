@@ -1,0 +1,5 @@
+int drawable ic_stat_sonora 0x0
+int string playback_like 0x0
+int string playback_shuffle_off 0x0
+int string playback_shuffle_on 0x0
+int string playback_unlike 0x0

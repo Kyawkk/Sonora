@@ -1,0 +1,14 @@
+-- Merging decision tree log ---
+manifest
+ADDED from /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/core/designsystem/src/main/AndroidManifest.xml:2:1-13
+INJECTED from /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/core/designsystem/src/main/AndroidManifest.xml:2:1-13
+	package
+		INJECTED from /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/core/designsystem/src/main/AndroidManifest.xml
+uses-sdk
+INJECTED from /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/core/designsystem/src/main/AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/core/designsystem/src/main/AndroidManifest.xml
+INJECTED from /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/core/designsystem/src/main/AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/core/designsystem/src/main/AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/core/designsystem/src/main/AndroidManifest.xml

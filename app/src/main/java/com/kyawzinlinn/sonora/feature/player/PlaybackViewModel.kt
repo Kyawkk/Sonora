@@ -1,0 +1,221 @@
+package com.kyawzinlinn.sonora.feature.player
+
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.kyawzinlinn.sonora.data.lyrics.LyricsRepository
+import com.kyawzinlinn.sonora.data.preferences.PlaybackStateStore
+import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
+import com.kyawzinlinn.sonora.domain.model.AppResult
+import com.kyawzinlinn.sonora.domain.model.SongItem
+import com.kyawzinlinn.sonora.domain.playback.TrackPlaybackLauncher
+import com.kyawzinlinn.sonora.domain.repository.LibraryRepository
+import com.kyawzinlinn.sonora.playback.PlaybackController
+import com.kyawzinlinn.sonora.playback.equalizer.SonoraEqualizerManager
+import com.kyawzinlinn.sonora.playback.model.PlaybackPosition
+import com.kyawzinlinn.sonora.playback.model.PlaybackSnapshot
+import com.kyawzinlinn.sonora.widget.SonoraWidgetStateStore
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.sample
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import javax.inject.Inject
+
+@OptIn(FlowPreview::class)
+@HiltViewModel
+class PlaybackViewModel @Inject constructor(
+    private val playbackController: PlaybackController,
+    private val lyricsRepository: LyricsRepository? = null,
+    private val libraryRepository: LibraryRepository? = null,
+    private val equalizerManager: SonoraEqualizerManager? = null,
+    @ApplicationContext private val appContext: Context? = null,
+    private val trackPlaybackLauncher: TrackPlaybackLauncher? = null,
+    private val userPreferencesRepository: UserPreferencesRepository? = null,
+) : ViewModel() {
+
+    /** Playlist songs waiting to be loaded into the player; shown after the loaded Up next songs. */
+    val upcoming: StateFlow<List<SongItem>> =
+        trackPlaybackLauncher?.upcoming ?: MutableStateFlow(emptyList<SongItem>()).asStateFlow()
+
+    fun playUpcoming(position: Int) {
+        viewModelScope.launch { trackPlaybackLauncher?.playUpcoming(position) }
+    }
+
+    fun removeUpcoming(position: Int) {
+        viewModelScope.launch { trackPlaybackLauncher?.removeUpcoming(position) }
+    }
+
+    fun moveUpcoming(fromPosition: Int, toPosition: Int) {
+        viewModelScope.launch { trackPlaybackLauncher?.moveUpcoming(fromPosition, toPosition) }
+    }
+
+    /** "Clear" in Up next: the waiting playlist songs and the songs already loaded after the current one. */
+    fun clearUpNext() {
+        viewModelScope.launch {
+            // Clear the waiting list first so the loader doesn't refill as loaded songs are removed.
+            trackPlaybackLauncher?.clearUpcoming()
+            val snap = playbackController.snapshot.value
+            for (i in snap.queue.lastIndex downTo snap.currentIndex + 1) {
+                playbackController.removeFromQueue(i)
+            }
+        }
+    }
+
+    private var lastObservedPositionMs: Long = 0L
+
+    val snapshot: StateFlow<PlaybackSnapshot> = playbackController.snapshot
+    val positionFlow: Flow<PlaybackPosition> = playbackController.positionFlow
+
+    val isCurrentTrackLiked: StateFlow<Boolean> = combine(
+        snapshot,
+        libraryRepository?.observeLikedSongIds() ?: flowOf(emptySet()),
+    ) { snap, likedIds ->
+        snap.currentTrack?.id?.let { it in likedIds } == true
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    private val _lyricsState = MutableStateFlow<LyricsUiState>(LyricsUiState.Empty)
+    val lyricsState: StateFlow<LyricsUiState> = _lyricsState.asStateFlow()
+
+    init {
+        snapshot
+            .distinctUntilChangedBy { it.currentTrack?.id }
+            .onEach { snap ->
+                val track = snap.currentTrack
+                if (track == null) {
+                    _lyricsState.value = LyricsUiState.Empty
+                } else {
+                    loadLyricsFor(track.title, track.artist, track.durationMs)
+                }
+            }
+            .launchIn(viewModelScope)
+
+        if (appContext != null) {
+            combine(snapshot, isCurrentTrackLiked) { snap, liked -> snap to liked }
+                .distinctUntilChanged { a, b ->
+                    a.first.currentTrack?.id == b.first.currentTrack?.id &&
+                        a.first.isPlaying == b.first.isPlaying &&
+                        a.second == b.second
+                }
+                .onEach { (snap, liked) ->
+                    SonoraWidgetStateStore.sync(appContext, snap, liked)
+                }
+                .launchIn(viewModelScope)
+
+            viewModelScope.launch {
+                val resume = runCatching {
+                    userPreferencesRepository?.preferences?.first()?.resumeLastSession
+                }.getOrNull() ?: true
+                if (resume && snapshot.value.queue.isEmpty()) {
+                    val saved = PlaybackStateStore.load(appContext)
+                    if (saved != null && snapshot.value.queue.isEmpty()) {
+                        playbackController.restoreQueue(
+                            tracks = saved.queue.map { it.toPlaybackTrack() },
+                            startIndex = saved.currentIndex,
+                            positionMs = saved.positionMs,
+                        )
+                    }
+                }
+            }
+
+            positionFlow
+                .onEach { pos -> lastObservedPositionMs = pos.positionMs }
+                .sample(5_000L)
+                .onEach { pos ->
+                    val snap = snapshot.value
+                    if (snap.queue.isNotEmpty() && snap.isPlaying) {
+                        PlaybackStateStore.save(appContext, snap.queue, snap.currentIndex, pos.positionMs)
+                    }
+                }
+                .launchIn(viewModelScope)
+
+            snapshot
+                .distinctUntilChanged { a, b ->
+                    a.currentIndex == b.currentIndex &&
+                        a.currentTrack?.id == b.currentTrack?.id &&
+                        a.queue.size == b.queue.size
+                }
+                .debounce(800L)
+                .onEach { snap ->
+                    if (snap.queue.isNotEmpty()) {
+                        PlaybackStateStore.save(appContext, snap.queue, snap.currentIndex, lastObservedPositionMs)
+                    }
+                }
+                .launchIn(viewModelScope)
+        }
+    }
+
+    fun retryLyrics() {
+        val track = snapshot.value.currentTrack ?: return
+        viewModelScope.launch {
+            loadLyricsFor(track.title, track.artist, track.durationMs)
+        }
+    }
+
+    private suspend fun loadLyricsFor(title: String, artist: String, durationMs: Long) {
+        val repo = lyricsRepository ?: return
+        _lyricsState.value = LyricsUiState.Loading
+        when (val res = repo.fetchLyrics(title, artist, durationMs)) {
+            is AppResult.Success -> {
+                val lyrics = res.data
+                _lyricsState.value = if (lyrics == null) {
+                    LyricsUiState.Empty
+                } else {
+                    LyricsUiState.Content(lyrics)
+                }
+            }
+            is AppResult.Failure -> {
+                _lyricsState.value = LyricsUiState.Error(res.error.userMessage)
+            }
+        }
+    }
+
+    fun togglePlayPause() = playbackController.togglePlayPause()
+    fun seekTo(positionMs: Long) = playbackController.seekTo(positionMs)
+    fun skipToNext() = playbackController.skipToNext()
+    fun skipToPrevious() = playbackController.skipToPrevious()
+    fun toggleShuffle() = playbackController.toggleShuffle()
+    fun cycleRepeatMode() = playbackController.cycleRepeatMode()
+    fun skipToQueueItem(index: Int) = playbackController.skipToQueueItem(index)
+    fun removeFromQueue(index: Int) = playbackController.removeFromQueue(index)
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) = playbackController.moveQueueItem(fromIndex, toIndex)
+    fun setSleepTimer(durationMs: Long) = playbackController.setSleepTimer(durationMs)
+    fun setSleepTimerEndOfSong() = playbackController.setSleepTimerEndOfSong()
+    fun cancelSleepTimer() = playbackController.cancelSleepTimer()
+    fun setCrossfadeSeconds(seconds: Int) = playbackController.setCrossfadeSeconds(seconds)
+    fun setPlaybackSpeed(speed: Float) = playbackController.setPlaybackSpeed(speed)
+    fun setNormalizeVolume(enabled: Boolean) {
+        equalizerManager?.setNormalizeVolume(enabled)
+    }
+    fun clearError() = playbackController.clearError()
+
+    fun toggleLikeCurrentTrack() {
+        val track = snapshot.value.currentTrack ?: return
+        viewModelScope.launch {
+            libraryRepository?.toggleLikeSong(
+                SongItem(
+                    id = track.id,
+                    title = track.title,
+                    artist = track.artist,
+                    album = track.album,
+                    artworkUrl = track.artworkUrl,
+                    durationMs = track.durationMs,
+                ),
+            )
+        }
+    }
+}

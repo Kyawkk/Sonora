@@ -1,0 +1,20 @@
+<lint-module
+    format="1"
+    dir="/Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/core/designsystem"
+    name=":core:designsystem"
+    type="LIBRARY"
+    maven="Sonora.core:designsystem:unspecified"
+    agpVersion="9.5.3"
+    buildFolder="build"
+    bootClassPath="/Users/kyawzinlinn/Library/Android/sdk/platforms/android-37.0/android.jar:/Users/kyawzinlinn/Library/Android/sdk/build-tools/36.0.0/core-lambda-stubs.jar"
+    javaSourceLevel="11"
+    compileTarget="android-37.0"
+    neverShrinking="true"
+    highlightGradualR8Api="false">
+  <lintOptions
+      abortOnError="true"
+      absolutePaths="true"
+      checkReleaseBuilds="true"
+      explainIssues="true"/>
+  <variant name="release"/>
+</lint-module>

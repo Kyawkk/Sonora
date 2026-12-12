@@ -1,0 +1,365 @@
+package com.kyawzinlinn.sonora.domain.playback
+
+import com.kyawzinlinn.sonora.R
+import com.kyawzinlinn.sonora.common.AppText
+import android.content.Context
+import android.net.ConnectivityManager
+import dagger.hilt.android.qualifiers.ApplicationContext
+import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
+import com.kyawzinlinn.sonora.domain.model.AppError
+import com.kyawzinlinn.sonora.domain.model.AppResult
+import com.kyawzinlinn.sonora.domain.model.AudioQualityConfig
+import com.kyawzinlinn.sonora.domain.model.SongItem
+import com.kyawzinlinn.sonora.domain.model.toPlaybackTrack
+import com.kyawzinlinn.sonora.domain.repository.DownloadRepository
+import com.kyawzinlinn.sonora.domain.repository.LibraryRepository
+import com.kyawzinlinn.sonora.domain.repository.LocalAudioRepository
+import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
+import com.kyawzinlinn.sonora.playback.PlaybackController
+import com.kyawzinlinn.sonora.playback.model.PlaybackSnapshot
+import com.kyawzinlinn.sonora.playback.model.PlaybackTrack
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class TrackPlaybackLauncher @Inject constructor(
+    private val discoveryRepository: MusicDiscoveryRepository,
+    private val playbackController: PlaybackController,
+    private val downloadRepository: DownloadRepository? = null,
+    private val localAudioRepository: LocalAudioRepository? = null,
+    private val libraryRepository: LibraryRepository? = null,
+    private val userPreferencesRepository: UserPreferencesRepository? = null,
+    @ApplicationContext private val appContext: Context? = null,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val queueMutex = Mutex()
+    private var pendingSourceQueue: List<SongItem> = emptyList()
+    private var nextPendingIndex: Int = 0
+    private var activeQuality: AudioQualityConfig = AudioQualityConfig.HIGH
+    private var preferredQuality: AudioQualityConfig = AudioQualityConfig.HIGH
+    private var mobileQuality: AudioQualityConfig = AudioQualityConfig.MEDIUM
+    @Volatile private var autoplayRadio: Boolean = true
+    @Volatile private var pauseHistory: Boolean = false
+    private var lastAutoRadioSeedId: String? = null
+
+    private val _upcoming = MutableStateFlow<List<SongItem>>(emptyList())
+
+    /**
+     * Songs from the current playlist/album that are waiting their turn and not loaded into the
+     * player yet (only ~3 are loaded ahead, because each needs a stream URL). The queue screen
+     * shows these after the loaded songs so "Up next" reflects the whole playlist.
+     */
+    val upcoming: StateFlow<List<SongItem>> = _upcoming.asStateFlow()
+
+    /** Call with [queueMutex] held, after any change to the pending list. */
+    private fun publishUpcoming() {
+        _upcoming.value = if (nextPendingIndex < pendingSourceQueue.size) {
+            pendingSourceQueue.subList(nextPendingIndex, pendingSourceQueue.size).toList()
+        } else {
+            emptyList()
+        }
+    }
+
+    init {
+        userPreferencesRepository?.let { prefsRepo ->
+            scope.launch {
+                prefsRepo.preferences.collect { prefs ->
+                    preferredQuality = prefs.audioQuality
+                    mobileQuality = prefs.mobileAudioQuality
+                    autoplayRadio = prefs.autoplayRadio
+                    pauseHistory = prefs.pauseHistory
+                }
+            }
+        }
+        scope.launch {
+            playbackController.snapshot
+                .distinctUntilChangedBy { it.currentTrack?.id to it.queue.size }
+                .collect { snapshot ->
+                    val currentTrack = snapshot.currentTrack ?: return@collect
+                    if (currentTrack.isLiveStream) return@collect
+                    val remainingAhead = (snapshot.queue.size - 1 - snapshot.currentIndex).coerceAtLeast(0)
+                    if (remainingAhead < 2) {
+                        ensureLookaheadQueue(snapshot)
+                    }
+                }
+        }
+    }
+
+    suspend fun playSong(
+        song: SongItem,
+        quality: AudioQualityConfig? = null,
+    ): AppError? {
+        val effectiveQuality = resolveEffectiveQuality(quality)
+        val resolved = resolveTrackOfflineFirst(song, effectiveQuality)
+        return when (resolved) {
+            is AppResult.Success -> {
+                queueMutex.withLock {
+                    pendingSourceQueue = listOf(song)
+                    nextPendingIndex = 1
+                    activeQuality = effectiveQuality
+                    lastAutoRadioSeedId = null
+                    publishUpcoming()
+                }
+                playbackController.playTrack(resolved.data)
+                recordPlay(song)
+                scope.launch { ensureLookaheadQueue(playbackController.snapshot.value) }
+                null
+            }
+            is AppResult.Failure -> resolved.error
+        }
+    }
+
+    suspend fun playSongInList(
+        song: SongItem,
+        songs: List<SongItem>,
+        quality: AudioQualityConfig? = null,
+    ): AppError? {
+        if (songs.isEmpty()) return playSong(song, quality)
+        val idx = songs.indexOfFirst { it.id == song.id }
+        return if (idx >= 0) {
+            playPlaylistSongs(songs, idx, quality)
+        } else {
+            playSong(song, quality)
+        }
+    }
+
+    suspend fun playPlaylistSongs(
+        songs: List<SongItem>,
+        startIndex: Int = 0,
+        quality: AudioQualityConfig? = null,
+    ): AppError? {
+        if (songs.isEmpty()) return AppError.InvalidInput(AppText.get(R.string.error_playlist_empty))
+        val effectiveQuality = resolveEffectiveQuality(quality)
+        val safeIndex = startIndex.coerceIn(0, songs.lastIndex)
+        val firstSong = songs[safeIndex]
+        val firstResult = resolveTrackOfflineFirst(firstSong, effectiveQuality)
+        if (firstResult is AppResult.Failure) return firstResult.error
+
+        queueMutex.withLock {
+            pendingSourceQueue = songs
+            nextPendingIndex = safeIndex + 1
+            activeQuality = effectiveQuality
+            lastAutoRadioSeedId = null
+            publishUpcoming()
+        }
+
+        playbackController.playTrack((firstResult as AppResult.Success).data)
+        recordPlay(firstSong)
+
+        scope.launch { ensureLookaheadQueue(playbackController.snapshot.value) }
+        return null
+    }
+
+    private suspend fun ensureLookaheadQueue(snapshot: PlaybackSnapshot) {
+        val currentTrack = snapshot.currentTrack ?: return
+        if (currentTrack.isLiveStream) return
+        queueMutex.withLock {
+            val latestSnapshot = playbackController.snapshot.value
+            val latestTrack = latestSnapshot.currentTrack ?: return
+            var remainingAhead = (latestSnapshot.queue.size - 1 - latestSnapshot.currentIndex).coerceAtLeast(0)
+            val queuedIds = latestSnapshot.queue.map { it.id }.toMutableSet()
+
+            while (remainingAhead < 3 && nextPendingIndex < pendingSourceQueue.size) {
+                val candidate = pendingSourceQueue[nextPendingIndex++]
+                publishUpcoming()
+                if (candidate.id in queuedIds) continue
+                val nextRes = resolveTrackOfflineFirst(candidate, activeQuality)
+                if (nextRes is AppResult.Success) {
+                    playbackController.addToQueue(nextRes.data)
+                    queuedIds.add(candidate.id)
+                    remainingAhead++
+                }
+            }
+
+            if (autoplayRadio &&
+                remainingAhead == 0 &&
+                nextPendingIndex >= pendingSourceQueue.size &&
+                lastAutoRadioSeedId != latestTrack.id
+            ) {
+                lastAutoRadioSeedId = latestTrack.id
+                val query = "${latestTrack.title} ${latestTrack.artist}".trim()
+                val related = (discoveryRepository.search(query) as? AppResult.Success)?.data?.songs.orEmpty()
+                for (candidate in related) {
+                    if (remainingAhead >= 3) break
+                    if (candidate.id in queuedIds) continue
+                    val nextRes = resolveTrackOfflineFirst(candidate, activeQuality)
+                    if (nextRes is AppResult.Success) {
+                        playbackController.addToQueue(nextRes.data)
+                        queuedIds.add(candidate.id)
+                        remainingAhead++
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun addToQueue(
+        song: SongItem,
+        quality: AudioQualityConfig? = null,
+    ): AppError? {
+        val effectiveQuality = resolveEffectiveQuality(quality)
+        return when (val res = resolveTrackOfflineFirst(song, effectiveQuality)) {
+            is AppResult.Success -> {
+                playbackController.addToQueue(res.data)
+                null
+            }
+            is AppResult.Failure -> res.error
+        }
+    }
+
+    /**
+     * Jumps to a waiting song ([position] in [upcoming]). Songs before it in the waiting list are
+     * skipped, like tapping further down a playlist; the rest stay queued after it.
+     */
+    suspend fun playUpcoming(position: Int): AppError? {
+        val (songs, start) = queueMutex.withLock {
+            val absolute = nextPendingIndex + position
+            if (absolute !in pendingSourceQueue.indices) return null
+            pendingSourceQueue to absolute
+        }
+        return playPlaylistSongs(songs, start)
+    }
+
+    /** Removes a waiting song from Up next. */
+    suspend fun removeUpcoming(position: Int) {
+        queueMutex.withLock {
+            val absolute = nextPendingIndex + position
+            if (absolute !in pendingSourceQueue.indices) return
+            pendingSourceQueue = pendingSourceQueue.toMutableList().apply { removeAt(absolute) }
+            publishUpcoming()
+        }
+    }
+
+    /** Reorders waiting songs within Up next. */
+    suspend fun moveUpcoming(fromPosition: Int, toPosition: Int) {
+        queueMutex.withLock {
+            val from = nextPendingIndex + fromPosition
+            val to = nextPendingIndex + toPosition
+            if (from !in pendingSourceQueue.indices || to !in pendingSourceQueue.indices || from == to) return
+            pendingSourceQueue = pendingSourceQueue.toMutableList().apply { add(to, removeAt(from)) }
+            publishUpcoming()
+        }
+    }
+
+    /** Drops every waiting song (used by "Clear" in Up next). Auto-radio may refill later. */
+    suspend fun clearUpcoming() {
+        queueMutex.withLock {
+            pendingSourceQueue = pendingSourceQueue.take(nextPendingIndex)
+            // The listener asked for an empty Up next: don't top it up with auto-radio for this song.
+            lastAutoRadioSeedId = playbackController.snapshot.value.currentTrack?.id
+            publishUpcoming()
+        }
+    }
+
+    /**
+     * Starts YouTube Music's endless radio for [seed]: plays the seed now, with the radio queued
+     * after it (the existing look-ahead keeps loading it as it plays).
+     */
+    suspend fun startRadio(seed: SongItem): AppError? {
+        val radio = when (val res = discoveryRepository.getRadio(seed.id)) {
+            is AppResult.Success -> res.data
+            is AppResult.Failure -> return res.error
+        }
+        val songs = listOf(seed) + radio.filterNot { it.id == seed.id }
+        return playPlaylistSongs(songs, 0)
+    }
+
+    /**
+     * Plays a song known only by its video id (a shared link): looks up its real title, artist and
+     * cover through its radio, and queues the radio after it.
+     */
+    suspend fun playFromVideoId(videoId: String): AppError? {
+        val radio = (discoveryRepository.getRadio(videoId) as? AppResult.Success)?.data.orEmpty()
+        val seed = radio.firstOrNull { it.id == videoId }
+            ?: SongItem(id = videoId, title = "YouTube Music", artist = "")
+        return if (radio.isEmpty()) {
+            playSong(seed)
+        } else {
+            playPlaylistSongs(listOf(seed) + radio.filterNot { it.id == videoId }, 0)
+        }
+    }
+
+    /** Plays a live radio stream on its own (no queue, no auto-radio top-up). */
+    suspend fun playRadio(track: PlaybackTrack) {
+        queueMutex.withLock {
+            pendingSourceQueue = emptyList()
+            nextPendingIndex = 0
+            lastAutoRadioSeedId = null
+            publishUpcoming()
+        }
+        playbackController.playTrack(track)
+    }
+
+    suspend fun playNext(
+        song: SongItem,
+        quality: AudioQualityConfig? = null,
+    ): AppError? {
+        val effectiveQuality = resolveEffectiveQuality(quality)
+        return when (val res = resolveTrackOfflineFirst(song, effectiveQuality)) {
+            is AppResult.Success -> {
+                playbackController.playNext(res.data)
+                null
+            }
+            is AppResult.Failure -> res.error
+        }
+    }
+
+    /** Wi-Fi (unmetered) uses the main quality, mobile data the mobile-data quality. */
+    private suspend fun resolveEffectiveQuality(override: AudioQualityConfig?): AudioQualityConfig {
+        if (override != null) return override
+        val prefs = runCatching { userPreferencesRepository?.preferences?.first() }.getOrNull()
+        val wifi = prefs?.audioQuality ?: preferredQuality
+        val mobile = prefs?.mobileAudioQuality ?: mobileQuality
+        return if (isOnMeteredNetwork()) mobile else wifi
+    }
+
+    private fun isOnMeteredNetwork(): Boolean {
+        val cm = appContext?.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return false
+        return runCatching { cm.isActiveNetworkMetered }.getOrDefault(false)
+    }
+
+    private suspend fun recordPlay(song: SongItem) {
+        if (pauseHistory) return
+        libraryRepository?.recordPlay(song)
+    }
+
+    private suspend fun resolveTrackOfflineFirst(
+        song: SongItem,
+        quality: AudioQualityConfig,
+    ): AppResult<PlaybackTrack> {
+        if (song.id.startsWith("local:")) {
+            val localUri = localAudioRepository?.getLocalContentUri(song.id)
+            if (!localUri.isNullOrBlank()) {
+                return AppResult.Success(
+                    song.toPlaybackTrack(localUri).copy(isLocal = true),
+                )
+            }
+        }
+
+        val downloadedPath = downloadRepository?.getCompletedLocalPath(song.id)
+        if (!downloadedPath.isNullOrBlank()) {
+            val fileUri = File(downloadedPath).toURI().toString()
+            return AppResult.Success(
+                song.toPlaybackTrack(fileUri).copy(isLocal = true),
+            )
+        }
+
+        return when (val remote = discoveryRepository.resolveStreamUrl(song.id, quality)) {
+            is AppResult.Success -> AppResult.Success(song.toPlaybackTrack(remote.data))
+            is AppResult.Failure -> remote
+        }
+    }
+}

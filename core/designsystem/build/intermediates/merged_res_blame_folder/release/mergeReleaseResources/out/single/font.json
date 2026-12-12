@@ -1,0 +1,18 @@
+[
+    {
+        "merged": "com.kyawzinlinn.sonora.core.designsystem-release-38:/font/plus_jakarta_sans_semibold.ttf",
+        "source": "com.kyawzinlinn.sonora.core.designsystem-main-39:/font/plus_jakarta_sans_semibold.ttf"
+    },
+    {
+        "merged": "com.kyawzinlinn.sonora.core.designsystem-release-38:/font/plus_jakarta_sans_bold.ttf",
+        "source": "com.kyawzinlinn.sonora.core.designsystem-main-39:/font/plus_jakarta_sans_bold.ttf"
+    },
+    {
+        "merged": "com.kyawzinlinn.sonora.core.designsystem-release-38:/font/plus_jakarta_sans_regular.ttf",
+        "source": "com.kyawzinlinn.sonora.core.designsystem-main-39:/font/plus_jakarta_sans_regular.ttf"
+    },
+    {
+        "merged": "com.kyawzinlinn.sonora.core.designsystem-release-38:/font/plus_jakarta_sans_medium.ttf",
+        "source": "com.kyawzinlinn.sonora.core.designsystem-main-39:/font/plus_jakarta_sans_medium.ttf"
+    }
+]

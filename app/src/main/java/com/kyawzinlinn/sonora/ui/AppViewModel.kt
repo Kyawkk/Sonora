@@ -1,0 +1,109 @@
+package com.kyawzinlinn.sonora.ui
+
+import android.content.Intent
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.kyawzinlinn.sonora.data.preferences.AppPreferences
+import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
+import com.kyawzinlinn.sonora.domain.model.AppResult
+import com.kyawzinlinn.sonora.domain.playback.TrackPlaybackLauncher
+import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
+import com.kyawzinlinn.sonora.navigation.DeepLinkParser
+import com.kyawzinlinn.sonora.navigation.ParsedExternalIntent
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class AppViewModel @Inject constructor(
+    preferencesRepository: UserPreferencesRepository,
+    private val trackPlaybackLauncher: TrackPlaybackLauncher? = null,
+    private val discoveryRepository: MusicDiscoveryRepository? = null,
+) : ViewModel() {
+
+    val appPreferences: StateFlow<AppPreferences> = preferencesRepository.preferences
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = AppPreferences(),
+        )
+
+    private val _pendingPlaylistRoute = MutableStateFlow<String?>(null)
+    val pendingPlaylistRoute: StateFlow<String?> = _pendingPlaylistRoute.asStateFlow()
+
+    private val _pendingArtistRoute = MutableStateFlow<String?>(null)
+    val pendingArtistRoute: StateFlow<String?> = _pendingArtistRoute.asStateFlow()
+
+    fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        val parsed = when (intent.action) {
+            Intent.ACTION_VIEW -> DeepLinkParser.parseUri(intent.dataString)
+            Intent.ACTION_SEND -> DeepLinkParser.parseSharedText(intent.getStringExtra(Intent.EXTRA_TEXT))
+            else -> null
+        } ?: return
+
+        when (parsed) {
+            is ParsedExternalIntent.OpenPlaylist -> {
+                _pendingPlaylistRoute.value = parsed.playlistId
+            }
+            is ParsedExternalIntent.OpenArtist -> {
+                _pendingArtistRoute.value = parsed.artistId
+            }
+            is ParsedExternalIntent.PlayVideo -> {
+                val launcher = trackPlaybackLauncher ?: return
+                viewModelScope.launch {
+                    // Real title/artist/cover + radio queued after it, then show the player.
+                    if (launcher.playFromVideoId(parsed.videoId) == null) {
+                        _openNowPlayingRequest.value = true
+                    }
+                }
+            }
+        }
+    }
+
+    private val _openNowPlayingRequest = MutableStateFlow(false)
+
+    /** Set when a shared song link starts playing, so the app opens Now Playing. */
+    val openNowPlayingRequest: StateFlow<Boolean> = _openNowPlayingRequest.asStateFlow()
+
+    fun consumeOpenNowPlayingRequest() {
+        _openNowPlayingRequest.value = false
+    }
+
+    fun consumePendingPlaylistRoute() {
+        _pendingPlaylistRoute.value = null
+    }
+
+    fun openArtistByName(artistName: String, onUnavailable: () -> Unit = {}) {
+        val repo = discoveryRepository ?: return onUnavailable()
+        val trimmed = artistName.trim()
+        if (trimmed.isEmpty()) {
+            onUnavailable()
+            return
+        }
+        viewModelScope.launch {
+            when (val res = repo.search(trimmed)) {
+                is AppResult.Success -> {
+                    val match = res.data.artists.firstOrNull {
+                        it.name.equals(trimmed, ignoreCase = true)
+                    } ?: res.data.artists.firstOrNull()
+                    if (match != null) {
+                        _pendingArtistRoute.value = match.id
+                    } else {
+                        onUnavailable()
+                    }
+                }
+                is AppResult.Failure -> onUnavailable()
+            }
+        }
+    }
+
+    fun consumePendingArtistRoute() {
+        _pendingArtistRoute.value = null
+    }
+}
