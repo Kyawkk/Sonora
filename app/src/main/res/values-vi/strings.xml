@@ -407,4 +407,6 @@
     <string name="settings_updates_install">Cài đặt bản cập nhật</string>
     <string name="settings_updates_verifying">Đang xác minh…</string>
     <string name="settings_updates_download_failed">Tải xuống thất bại. Kiểm tra kết nối và thử lại.</string>
+    <string name="settings_about_developer">Nhà phát triển</string>
+    <string name="settings_github_website">Mã nguồn trang web</string>
 </resources>

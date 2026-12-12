@@ -406,4 +406,9 @@
     <string name="settings_updates_install">Install update</string>
     <string name="settings_updates_verifying">Verifying…</string>
     <string name="settings_updates_download_failed">Download failed. Check your connection and try again.</string>
+    <string name="settings_about_developer">Developer</string>
+    <string name="settings_github_website">Website source</string>
+    <string name="settings_developer_name" translatable="false">Kyaw Zin Linn</string>
+    <string name="settings_developer_subtitle" translatable="false">github.com/Kyawkk</string>
+    <string name="settings_github_website_subtitle" translatable="false">github.com/Kyawkk/sonora-landing</string>
 </resources>

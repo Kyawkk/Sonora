@@ -407,4 +407,6 @@
     <string name="settings_updates_install">アップデートをインストール</string>
     <string name="settings_updates_verifying">検証中…</string>
     <string name="settings_updates_download_failed">ダウンロードに失敗しました。接続を確認してもう一度お試しください。</string>
+    <string name="settings_about_developer">開発者</string>
+    <string name="settings_github_website">ウェブサイトのソース</string>
 </resources>

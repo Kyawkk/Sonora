@@ -1148,6 +1148,12 @@ private fun ColumnScope.AboutPage(actions: SettingsActions, versionName: String)
     }
 
     SettingsNavRow(
+        title = stringResource(R.string.settings_about_developer),
+        subtitle = stringResource(R.string.settings_developer_name) + " · " +
+            stringResource(R.string.settings_developer_subtitle),
+        onClick = { openUrl("https://github.com/Kyawkk") },
+    )
+    SettingsNavRow(
         title = stringResource(R.string.settings_github_repo),
         subtitle = stringResource(R.string.settings_github_repo_subtitle),
         onClick = { openUrl("https://github.com/Kyawkk/Sonora") },
@@ -1156,6 +1162,11 @@ private fun ColumnScope.AboutPage(actions: SettingsActions, versionName: String)
         title = stringResource(R.string.settings_github_issues),
         subtitle = stringResource(R.string.settings_github_issues_subtitle),
         onClick = { openUrl("https://github.com/Kyawkk/Sonora/issues") },
+    )
+    SettingsNavRow(
+        title = stringResource(R.string.settings_github_website),
+        subtitle = stringResource(R.string.settings_github_website_subtitle),
+        onClick = { openUrl("https://github.com/Kyawkk/sonora-landing") },
     )
     SettingsNavRow(
         title = stringResource(R.string.settings_licenses),

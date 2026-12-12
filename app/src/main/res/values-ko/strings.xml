@@ -407,4 +407,6 @@
     <string name="settings_updates_install">업데이트 설치</string>
     <string name="settings_updates_verifying">확인 중…</string>
     <string name="settings_updates_download_failed">다운로드에 실패했습니다. 연결을 확인하고 다시 시도하세요.</string>
+    <string name="settings_about_developer">개발자</string>
+    <string name="settings_github_website">웹사이트 소스</string>
 </resources>

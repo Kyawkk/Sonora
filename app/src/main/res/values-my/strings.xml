@@ -407,4 +407,6 @@
     <string name="settings_updates_install">အပ်ဒိတ်ထည့်သွင်းရန်</string>
     <string name="settings_updates_verifying">စစ်ဆေးနေသည်…</string>
     <string name="settings_updates_download_failed">ဒေါင်းလုဒ် မအောင်မြင်ပါ။ အင်တာနက်စစ်ပြီး ထပ်ကြိုးစားပါ။</string>
+    <string name="settings_about_developer">ဖန်တီးသူ</string>
+    <string name="settings_github_website">ဝက်ဘ်ဆိုက် ကုဒ်</string>
 </resources>

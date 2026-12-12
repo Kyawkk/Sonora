@@ -407,4 +407,6 @@
     <string name="settings_updates_install">安裝更新</string>
     <string name="settings_updates_verifying">正在驗證…</string>
     <string name="settings_updates_download_failed">下載失敗，請檢查網路後重試。</string>
+    <string name="settings_about_developer">開發者</string>
+    <string name="settings_github_website">網站原始碼</string>
 </resources>

@@ -407,4 +407,6 @@
     <string name="settings_updates_install">ติดตั้งอัปเดต</string>
     <string name="settings_updates_verifying">กำลังตรวจสอบ…</string>
     <string name="settings_updates_download_failed">ดาวน์โหลดไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</string>
+    <string name="settings_about_developer">นักพัฒนา</string>
+    <string name="settings_github_website">ซอร์สโค้ดเว็บไซต์</string>
 </resources>
