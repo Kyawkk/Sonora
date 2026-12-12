@@ -669,6 +669,8 @@ fun NowPlayingScreen(
                 onSetSleepTimerEndOfSong = onSetSleepTimerEndOfSong,
                 onCancelSleepTimer = onCancelSleepTimer,
                 onDismiss = { showPlaybackOptions = false },
+                downloadItem = downloadItem,
+                onDownload = onDownload,
             )
         }
 
@@ -1033,7 +1035,7 @@ private fun PlayerMainPane(
                             onDownload()
                         },
                     )
-                    Spacer(modifier = Modifier.width(SonoraSpacing.xs))
+                    Spacer(modifier = Modifier.width(SonoraSpacing.sm))
                 }
                 val hazeState = LocalHazeState.current
                 IconButton(
