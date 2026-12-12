@@ -1,5 +1,8 @@
 package com.kyawzinlinn.sonora.feature.home
 
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -101,11 +104,7 @@ import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
-import androidx.constraintlayout.compose.Dimension
 import kotlin.math.roundToInt
-import androidx.constraintlayout.compose.ExperimentalMotionApi
-import androidx.constraintlayout.compose.MotionLayout
-import androidx.constraintlayout.compose.MotionScene
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.runtime.snapshotFlow
 import dev.chrisbanes.haze.HazeState
@@ -1102,11 +1101,14 @@ private val HomeTopWashHeight = 360.dp
 internal val HomeHeaderCollapsedHeight = 60.dp
 
 /**
- * Home header built with MotionLayout. Expanded: large title, chips on the row below.
- * Collapsed: small title with the chips beside it on one row, on frosted glass. Progress follows
- * the scroll exactly (no timed animation), so it always tracks the finger.
+ * Home header. Expanded: large title, chips on the row below. Collapsed: small title with the
+ * chips beside it on one row, on frosted glass. Progress follows the scroll exactly.
+ *
+ * Everything animates in the layout and draw phases only: the scroll progress is read inside the
+ * measure block and graphicsLayer lambdas, never during composition, so scrolling does not
+ * recompose the header (which was the source of dropped frames in release builds). The title is
+ * scaled with a graphics layer instead of changing its font size, so no text is re-laid-out.
  */
-@OptIn(ExperimentalMotionApi::class)
 @Composable
 private fun HomeMotionHeader(
     progressProvider: () -> Float,
@@ -1118,48 +1120,7 @@ private fun HomeMotionHeader(
     onStatusBarStripMeasured: (Dp) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Height follows the scroll 1:1 (no gap under the header). Everything *inside* the header
-    // follows an eased curve of the same value, so the title, chips and glass glide instead of
-    // moving at a mechanical constant rate. Quantised to 1/200 so Compose doesn't re-run
-    // MotionLayout for sub-pixel changes.
-    val linearProgress = (progressProvider().coerceIn(0f, 1f) * 200f).roundToInt() / 200f
-    val progress = linearProgress * linearProgress * (3f - 2f * linearProgress)
     val density = LocalDensity.current
-    val motionScene = remember {
-        MotionScene {
-            val title = createRefFor("home_title")
-            val chips = createRefFor("home_chips")
-            val expanded = constraintSet {
-                constrain(title) {
-                    top.linkTo(parent.top, margin = 10.dp)
-                    start.linkTo(parent.start, margin = 16.dp)
-                }
-                constrain(chips) {
-                    top.linkTo(title.bottom, margin = 10.dp)
-                    start.linkTo(parent.start)
-                    end.linkTo(parent.end)
-                    width = Dimension.fillToConstraints
-                }
-            }
-            val collapsed = constraintSet {
-                constrain(title) {
-                    top.linkTo(parent.top)
-                    bottom.linkTo(parent.bottom)
-                    start.linkTo(parent.start, margin = 16.dp)
-                }
-                constrain(chips) {
-                    top.linkTo(parent.top)
-                    bottom.linkTo(parent.bottom)
-                    start.linkTo(title.end, margin = 4.dp)
-                    end.linkTo(parent.end)
-                    width = Dimension.fillToConstraints
-                }
-            }
-            // No key positions: their percentages are relative to the parent's width, so on a
-            // tablet the chips would swing hundreds of dp sideways and overlap the title.
-            defaultTransition(expanded, collapsed)
-        }
-    }
     val hairline = MaterialTheme.colorScheme.outlineVariant
     // The glass covers the status bar too, so the clock and icons sit on the same frosted surface.
     Column(
@@ -1182,41 +1143,86 @@ private fun HomeMotionHeader(
                 }
             },
     ) {
-    Spacer(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .onSizeChanged { onStatusBarStripMeasured(with(density) { it.height.toDp() }) },
-    )
-    MotionLayout(
-        motionScene = motionScene,
-        progress = progress,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(lerp(HomeHeaderExpandedHeight, HomeHeaderCollapsedHeight, linearProgress)),
-    ) {
-        Text(
-            text = stringResource(R.string.home_title),
-            style = MaterialTheme.typography.displaySmall.copy(
-                fontWeight = FontWeight.Bold,
-                fontSize = lerp(36.sp, 22.sp, progress),
-            ),
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
+        Spacer(
             modifier = Modifier
-                .layoutId("home_title")
-                .clip(SonoraShapes.small)
-                // Tap to scroll back to the top (and expand the header).
-                .clickable(onClick = onTitleClick),
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .onSizeChanged { onStatusBarStripMeasured(with(density) { it.height.toDp() }) },
         )
-        Box(modifier = Modifier.layoutId("home_chips")) {
-            MoodChipsRow(
-                selectedMood = selectedMood,
-                moodChips = moodChips,
-                onMoodSelected = onMoodSelected,
+        HomeHeaderLayout(progressProvider = progressProvider) {
+            Text(
+                text = stringResource(R.string.home_title),
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = HomeTitleExpandedSize,
+                ),
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                modifier = Modifier
+                    .layoutId("home_title")
+                    .clip(SonoraShapes.small)
+                    // Tap to scroll back to the top (and expand the header).
+                    .clickable(onClick = onTitleClick),
             )
+            Box(modifier = Modifier.layoutId("home_chips")) {
+                MoodChipsRow(
+                    selectedMood = selectedMood,
+                    moodChips = moodChips,
+                    onMoodSelected = onMoodSelected,
+                )
+            }
         }
     }
+}
+
+private val HomeTitleExpandedSize = 36.sp
+private const val HomeTitleCollapsedScale = 22f / 36f
+
+/** Lays out the title and the chips for the current scroll progress, entirely in the layout phase. */
+@Composable
+private fun HomeHeaderLayout(
+    progressProvider: () -> Float,
+    content: @Composable () -> Unit,
+) {
+    Layout(content = content, modifier = Modifier.fillMaxWidth()) { measurables, constraints ->
+        val linear = progressProvider().coerceIn(0f, 1f)
+        val eased = linear * linear * (3f - 2f * linear)
+        val width = constraints.maxWidth
+        val marginStart = 16.dp.roundToPx()
+        val gap = 10.dp.roundToPx()
+        val chipGap = 4.dp.roundToPx()
+        val height = androidx.compose.ui.util.lerp(
+            HomeHeaderExpandedHeight.roundToPx(),
+            HomeHeaderCollapsedHeight.roundToPx(),
+            linear,
+        )
+
+        val titleMeasurable = measurables.first { it.layoutId == "home_title" }
+        val chipsMeasurable = measurables.first { it.layoutId == "home_chips" }
+        val title = titleMeasurable.measure(Constraints())
+        val scale = androidx.compose.ui.util.lerp(1f, HomeTitleCollapsedScale, eased)
+        val scaledTitleWidth = title.width * scale
+
+        // Chips start under the title and slide up beside it as the header collapses.
+        val chipsX = androidx.compose.ui.util.lerp(0f, marginStart + scaledTitleWidth + chipGap, eased).roundToInt()
+        val chipsWidth = (width - chipsX).coerceAtLeast(0)
+        val chips = chipsMeasurable.measure(Constraints(minWidth = chipsWidth, maxWidth = chipsWidth))
+
+        val titleCenter = androidx.compose.ui.util.lerp(gap + title.height / 2f, height / 2f, eased)
+        val chipsY = androidx.compose.ui.util.lerp(
+            (gap + title.height + gap).toFloat(),
+            (height - chips.height) / 2f,
+            eased,
+        )
+
+        layout(width, height) {
+            title.placeWithLayer(marginStart, (titleCenter - title.height / 2f).roundToInt()) {
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin(0f, 0.5f)
+            }
+            chips.place(chipsX, chipsY.roundToInt())
+        }
     }
 }
 
