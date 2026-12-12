@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -25,12 +24,18 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +60,19 @@ fun UpdatePromptSheet(
     val context = LocalContext.current
     val release = prompt.release
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    // Slide the sheet away first, then report the choice, so closing is as smooth as opening.
+    val closeThen: (() -> Unit) -> Unit = { action ->
+        scope.launch { sheetState.hide() }.invokeOnCompletion { action() }
+    }
+
+    // Let the app finish drawing its first screen, then bring the sheet in.
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(700)
+        visible = true
+    }
+    if (!visible) return
     val notes = remember(release.notes, release.tag) {
         if (ReleaseNotesFormatter.hasRealNotes(release.notes, release.tag)) {
             ReleaseNotesFormatter.toPlainText(release.notes)
@@ -65,17 +83,15 @@ fun UpdatePromptSheet(
     // Notes get at most ~35% of the screen so the buttons never scroll off on short phones.
     val notesMaxHeight = (LocalConfiguration.current.screenHeightDp * 0.35f).dp
 
-    ModalBottomSheet(
-        onDismissRequest = onLater,
+    SonoraGlassSheet(
+        onDismiss = onLater,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
                 .align(Alignment.CenterHorizontally)
-                .navigationBarsPadding()
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -115,7 +131,7 @@ fun UpdatePromptSheet(
                     .fillMaxWidth()
                     .heightIn(max = notesMaxHeight)
                     .clip(MaterialTheme.shapes.large)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f))
+                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
             ) {
@@ -140,7 +156,7 @@ fun UpdatePromptSheet(
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                         )
                     }
-                    onLater()
+                    closeThen(onLater)
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -150,8 +166,8 @@ fun UpdatePromptSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                TextButton(onClick = onLater) { Text(stringResource(R.string.update_prompt_later)) }
-                TextButton(onClick = onSkip) { Text(stringResource(R.string.update_prompt_skip)) }
+                TextButton(onClick = { closeThen(onLater) }) { Text(stringResource(R.string.update_prompt_later)) }
+                TextButton(onClick = { closeThen(onSkip) }) { Text(stringResource(R.string.update_prompt_skip)) }
             }
         }
     }
