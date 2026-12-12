@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kyawzinlinn.sonora.data.preferences.AppPreferences
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
+import com.kyawzinlinn.sonora.data.update.UpdateRepository
 import com.kyawzinlinn.sonora.domain.model.AppResult
 import com.kyawzinlinn.sonora.domain.playback.TrackPlaybackLauncher
 import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
@@ -24,7 +25,13 @@ class AppViewModel @Inject constructor(
     preferencesRepository: UserPreferencesRepository,
     private val trackPlaybackLauncher: TrackPlaybackLauncher? = null,
     private val discoveryRepository: MusicDiscoveryRepository? = null,
+    private val updateRepository: UpdateRepository? = null,
 ) : ViewModel() {
+
+    init {
+        // At most one GitHub request per day, and only when the user left auto-check on.
+        updateRepository?.let { repo -> viewModelScope.launch { repo.maybeAutoCheck() } }
+    }
 
     val appPreferences: StateFlow<AppPreferences> = preferencesRepository.preferences
         .stateIn(

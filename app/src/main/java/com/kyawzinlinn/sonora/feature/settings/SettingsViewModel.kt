@@ -13,6 +13,8 @@ import com.kyawzinlinn.sonora.core.designsystem.theme.ThemeModeConfig
 import com.kyawzinlinn.sonora.data.importexport.LibraryBackupManager
 import com.kyawzinlinn.sonora.data.preferences.AppPreferences
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
+import com.kyawzinlinn.sonora.data.update.UpdateRepository
+import com.kyawzinlinn.sonora.data.update.UpdateState
 import com.kyawzinlinn.sonora.domain.model.AppResult
 import com.kyawzinlinn.sonora.domain.model.AudioQualityConfig
 import com.kyawzinlinn.sonora.domain.repository.DownloadItem
@@ -50,7 +52,25 @@ class SettingsViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository? = null,
     private val searchHistoryRepository: SearchHistoryRepository? = null,
     private val clientLocale: InnerTubeClientLocale? = null,
+    private val updateRepository: UpdateRepository? = null,
 ) : ViewModel() {
+
+    /** Installed version, available releases and the result of the last check. */
+    val updateState: StateFlow<UpdateState> = (updateRepository?.state ?: flowOf(UpdateState()))
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = updateRepository?.state?.value ?: UpdateState(),
+        )
+
+    fun onCheckForUpdates() {
+        val repo = updateRepository ?: return
+        viewModelScope.launch { repo.check() }
+    }
+
+    fun onAutoCheckUpdatesChanged(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setAutoCheckUpdates(enabled) }
+    }
 
     /** Region YouTube Music gets when the setting is "Automatic", e.g. "VN". */
     val automaticRegion: String = clientLocale?.automaticRegion ?: InnerTubeClientLocale.defaultGl()
@@ -76,6 +96,7 @@ class SettingsViewModel @Inject constructor(
         )
 
     init {
+        updateRepository?.let { repo -> viewModelScope.launch { repo.maybeAutoCheck() } }
         refreshStorageStats()
         downloadRepository?.let { repo ->
             viewModelScope.launch {

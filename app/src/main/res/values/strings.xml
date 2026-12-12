@@ -384,4 +384,20 @@
     <string name="settings_keep_alive_autostart_desc">Allow Sonora to start and keep running in the background so music isn\'t killed.</string>
     <string name="settings_keep_alive_battery">Battery saver (Xiaomi)</string>
     <string name="settings_keep_alive_battery_desc">Choose No restrictions for Sonora so music keeps playing when you leave the app.</string>
+    <string name="settings_group_updates">Updates</string>
+    <string name="settings_summary_updates_current">Up to date · v%1$s</string>
+    <string name="settings_summary_updates_available">Version %1$s available</string>
+    <string name="settings_updates_current">Installed version</string>
+    <string name="settings_updates_check">Check for updates</string>
+    <string name="settings_updates_checking">Checking…</string>
+    <string name="settings_updates_up_to_date">You\'re on the latest version</string>
+    <string name="settings_updates_available">Version %1$s is available</string>
+    <string name="settings_updates_failed">Couldn\'t check for updates. Try again later.</string>
+    <string name="settings_updates_download">Download update</string>
+    <string name="settings_updates_auto">Check automatically</string>
+    <string name="settings_updates_auto_desc">Looks at GitHub once a day. Nothing about you or your device is sent.</string>
+    <string name="settings_updates_notes_title">Release notes</string>
+    <string name="settings_updates_no_notes">No release notes for this version.</string>
+    <string name="settings_updates_latest_badge">Latest</string>
+    <string name="settings_updates_installed_badge">Installed</string>
 </resources>

@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.kyawzinlinn.sonora.core.designsystem.theme.ThemeModeConfig
@@ -54,6 +55,10 @@ data class AppPreferences(
     val lyricsTextPercent: Int = 100,
     /** Floating lyrics bar over other apps (needs the overlay permission). */
     val lyricsOverlayEnabled: Boolean = false,
+    /** Look for a newer Sonora release on GitHub once a day. */
+    val autoCheckUpdates: Boolean = true,
+    /** Epoch millis of the last successful update check (0 = never). */
+    val lastUpdateCheckMs: Long = 0L,
 )
 
 interface UserPreferencesRepository {
@@ -78,6 +83,8 @@ interface UserPreferencesRepository {
     suspend fun setResumeLastSession(enabled: Boolean) {}
     suspend fun setLyricsTextPercent(percent: Int) {}
     suspend fun setLyricsOverlayEnabled(enabled: Boolean) {}
+    suspend fun setAutoCheckUpdates(enabled: Boolean) {}
+    suspend fun setLastUpdateCheckMs(timeMs: Long) {}
 }
 
 @Singleton
@@ -105,6 +112,8 @@ class AppPreferencesRepository @Inject constructor(
         val LYRICS_TEXT_PERCENT = intPreferencesKey("lyrics_text_percent")
         val RESUME_LAST_SESSION = booleanPreferencesKey("resume_last_session")
         val LYRICS_OVERLAY = booleanPreferencesKey("lyrics_overlay")
+        val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
+        val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check_ms")
     }
 
     override val preferences: Flow<AppPreferences> = context.settingsDataStore.data.map { prefs ->
@@ -137,6 +146,8 @@ class AppPreferencesRepository @Inject constructor(
             resumeLastSession = prefs[Keys.RESUME_LAST_SESSION] ?: true,
             lyricsTextPercent = (prefs[Keys.LYRICS_TEXT_PERCENT] ?: 100).coerceIn(85, 150),
             lyricsOverlayEnabled = prefs[Keys.LYRICS_OVERLAY] ?: false,
+            autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
+            lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK] ?: 0L,
         )
     }
 
@@ -214,6 +225,14 @@ class AppPreferencesRepository @Inject constructor(
 
     override suspend fun setLyricsOverlayEnabled(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.LYRICS_OVERLAY] = enabled }
+    }
+
+    override suspend fun setAutoCheckUpdates(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.AUTO_CHECK_UPDATES] = enabled }
+    }
+
+    override suspend fun setLastUpdateCheckMs(timeMs: Long) {
+        context.settingsDataStore.edit { it[Keys.LAST_UPDATE_CHECK] = timeMs }
     }
 
     override suspend fun setResumeLastSession(enabled: Boolean) {

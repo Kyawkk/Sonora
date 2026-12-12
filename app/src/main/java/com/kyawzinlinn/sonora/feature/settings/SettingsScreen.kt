@@ -23,7 +23,10 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +62,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -119,6 +123,10 @@ import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraTheme
 import com.kyawzinlinn.sonora.core.designsystem.theme.ThemeModeConfig
 import com.kyawzinlinn.sonora.data.local.entity.DownloadStatus
 import com.kyawzinlinn.sonora.data.preferences.AppPreferences
+import com.kyawzinlinn.sonora.data.update.ReleaseInfo
+import com.kyawzinlinn.sonora.data.update.ReleaseNotesFormatter
+import com.kyawzinlinn.sonora.data.update.Semver
+import com.kyawzinlinn.sonora.data.update.UpdateState
 import com.kyawzinlinn.sonora.domain.model.AudioQualityConfig
 import com.kyawzinlinn.sonora.domain.repository.DownloadItem
 import com.kyawzinlinn.sonora.ui.components.LocalMiniPlayerBottomPadding
@@ -127,7 +135,7 @@ import java.io.File
 import java.util.Locale
 
 /** The Settings home and the pages it opens. */
-internal enum class SettingsPage { ROOT, APPEARANCE, PLAYBACK, QUALITY, STORAGE, REGION, PRIVACY, DATA, ABOUT }
+internal enum class SettingsPage { ROOT, APPEARANCE, PLAYBACK, QUALITY, STORAGE, REGION, PRIVACY, DATA, UPDATES, ABOUT }
 
 /** Everything the settings pages can do, so the pages stay plain composables. */
 internal class SettingsActions(
@@ -161,6 +169,8 @@ internal class SettingsActions(
     val onBackupClick: () -> Unit = {},
     val onRestoreClick: () -> Unit = {},
     val onLocalSyncClick: () -> Unit = {},
+    val onCheckForUpdates: () -> Unit = {},
+    val onAutoCheckUpdatesChanged: (Boolean) -> Unit = {},
 )
 
 @Composable
@@ -175,6 +185,7 @@ fun SettingsScreen(
     val storageStats by viewModel.storageStats.collectAsStateWithLifecycle()
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -261,6 +272,8 @@ fun SettingsScreen(
             onBackupClick = { backupLauncher.launch("sonora_backup.json") },
             onRestoreClick = { restoreLauncher.launch(arrayOf("application/json")) },
             onLocalSyncClick = onLocalSyncClick,
+            onCheckForUpdates = viewModel::onCheckForUpdates,
+            onAutoCheckUpdatesChanged = viewModel::onAutoCheckUpdatesChanged,
         )
     }
 
@@ -270,6 +283,7 @@ fun SettingsScreen(
         storageStats = storageStats,
         downloads = downloads,
         automaticRegion = viewModel.automaticRegion,
+        updateState = updateState,
         modifier = modifier,
     )
 }
@@ -282,6 +296,7 @@ internal fun SettingsContent(
     storageStats: StorageStats = StorageStats(),
     downloads: List<DownloadItem> = emptyList(),
     automaticRegion: String = "US",
+    updateState: UpdateState = UpdateState(),
 ) {
     var page by rememberSaveable { mutableStateOf(SettingsPage.ROOT) }
     BackHandler(enabled = page != SettingsPage.ROOT) { page = SettingsPage.ROOT }
@@ -330,6 +345,7 @@ internal fun SettingsContent(
                 storageStats = storageStats,
                 downloadCount = downloads.size,
                 automaticRegion = automaticRegion,
+                updateState = updateState,
                 onOpen = { page = it },
             )
             else -> SettingsSubPage(
@@ -344,7 +360,8 @@ internal fun SettingsContent(
                     SettingsPage.REGION -> RegionPage(state, actions, automaticRegion)
                     SettingsPage.PRIVACY -> PrivacyPage(state, actions)
                     SettingsPage.DATA -> DataPage(actions)
-                    SettingsPage.ABOUT -> AboutPage(actions)
+                    SettingsPage.UPDATES -> UpdatesPage(state, actions, updateState)
+                    SettingsPage.ABOUT -> AboutPage(actions, updateState.currentVersion)
                     SettingsPage.ROOT -> Unit
                 }
             }
@@ -369,6 +386,7 @@ private fun SettingsPage.titleRes(): Int = when (this) {
     SettingsPage.REGION -> R.string.settings_group_region
     SettingsPage.PRIVACY -> R.string.settings_group_privacy
     SettingsPage.DATA -> R.string.settings_data_sync_section
+    SettingsPage.UPDATES -> R.string.settings_group_updates
     SettingsPage.ABOUT -> R.string.artist_about
 }
 
@@ -382,6 +400,7 @@ private fun SettingsRoot(
     storageStats: StorageStats,
     downloadCount: Int,
     automaticRegion: String,
+    updateState: UpdateState,
     onOpen: (SettingsPage) -> Unit,
 ) {
     val context = LocalContext.current
@@ -472,6 +491,16 @@ private fun SettingsRoot(
                 title = stringResource(R.string.settings_data_sync_section),
                 summary = stringResource(R.string.settings_summary_data),
                 onClick = { onOpen(SettingsPage.DATA) },
+            )
+            SettingsGroupRow(
+                icon = Icons.Rounded.SystemUpdate,
+                title = stringResource(R.string.settings_group_updates),
+                summary = if (updateState.updateAvailable) {
+                    stringResource(R.string.settings_summary_updates_available, updateState.latest?.version.orEmpty())
+                } else {
+                    stringResource(R.string.settings_summary_updates_current, updateState.currentVersion)
+                },
+                onClick = { onOpen(SettingsPage.UPDATES) },
             )
             SettingsGroupRow(
                 icon = Icons.Rounded.Info,
@@ -816,7 +845,142 @@ private fun ColumnScope.DataPage(actions: SettingsActions) {
 }
 
 @Composable
-private fun ColumnScope.AboutPage(actions: SettingsActions) {
+private fun ColumnScope.UpdatesPage(
+    state: AppPreferences,
+    actions: SettingsActions,
+    update: UpdateState,
+) {
+    val context = LocalContext.current
+    val openUrl: (String) -> Unit = { url ->
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+    val latest = update.latest
+
+    SettingsNavRow(
+        title = stringResource(R.string.settings_updates_current),
+        subtitle = "v${update.currentVersion}",
+        onClick = {},
+        showChevron = false,
+    )
+    SettingsNavRow(
+        title = stringResource(R.string.settings_updates_check),
+        subtitle = when {
+            update.checking -> stringResource(R.string.settings_updates_checking)
+            update.failed -> stringResource(R.string.settings_updates_failed)
+            update.updateAvailable -> stringResource(R.string.settings_updates_available, latest?.version.orEmpty())
+            update.checkedAtMs > 0L || update.releases.isNotEmpty() -> stringResource(R.string.settings_updates_up_to_date)
+            else -> null
+        },
+        onClick = { if (!update.checking) actions.onCheckForUpdates() },
+        showChevron = false,
+    )
+    if (update.checking) {
+        LinearProgressIndicator(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = SonoraSpacing.md),
+        )
+    }
+    if (update.updateAvailable && latest != null) {
+        SettingsNavRow(
+            title = stringResource(R.string.settings_updates_download),
+            subtitle = latest.apkUrl?.let { "v${latest.version}" },
+            onClick = { openUrl(latest.apkUrl ?: latest.pageUrl) },
+        )
+    }
+    SettingsSwitchRow(
+        title = stringResource(R.string.settings_updates_auto),
+        subtitle = stringResource(R.string.settings_updates_auto_desc),
+        checked = state.autoCheckUpdates,
+        onCheckedChange = actions.onAutoCheckUpdatesChanged,
+    )
+
+    if (update.releases.isNotEmpty()) {
+        Text(
+            text = stringResource(R.string.settings_updates_notes_title),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(
+                start = SonoraSpacing.md,
+                end = SonoraSpacing.md,
+                top = SonoraSpacing.md,
+                bottom = SonoraSpacing.xs,
+            ),
+        )
+        update.releases.forEach { release ->
+            ReleaseNotesRow(
+                release = release,
+                installed = Semver.compare(release.version, update.currentVersion) == 0,
+                isLatest = release == latest,
+                initiallyExpanded = release == latest || Semver.compare(release.version, update.currentVersion) == 0,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReleaseNotesRow(
+    release: ReleaseInfo,
+    installed: Boolean,
+    isLatest: Boolean,
+    initiallyExpanded: Boolean,
+) {
+    var expanded by rememberSaveable(release.tag) { mutableStateOf(initiallyExpanded) }
+    val notes = remember(release.notes, release.tag) {
+        if (ReleaseNotesFormatter.hasRealNotes(release.notes, release.tag)) {
+            ReleaseNotesFormatter.toPlainText(release.notes)
+        } else {
+            null
+        }
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { expanded = !expanded }
+            .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.sm)
+            .animateContentSize(),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "v${release.version}",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                val badges = listOfNotNull(
+                    stringResource(R.string.settings_updates_latest_badge).takeIf { isLatest },
+                    stringResource(R.string.settings_updates_installed_badge).takeIf { installed },
+                    release.publishedAt.take(10).takeIf { it.isNotBlank() },
+                ).joinToString(" · ")
+                if (badges.isNotBlank()) {
+                    Text(
+                        text = badges,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Icon(
+                imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (expanded) {
+            Text(
+                text = notes ?: stringResource(R.string.settings_updates_no_notes),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = SonoraSpacing.xs),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.AboutPage(actions: SettingsActions, versionName: String) {
     val context = LocalContext.current
     var showLicensesDialog by remember { mutableStateOf(false) }
     val copied = stringResource(R.string.settings_diagnostics_copied)
@@ -846,7 +1010,7 @@ private fun ColumnScope.AboutPage(actions: SettingsActions) {
     SettingsNavRow(
         title = stringResource(R.string.settings_copy_diagnostics),
         onClick = {
-            val info = "Sonora v1.0 | Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) | ${Build.MANUFACTURER} ${Build.MODEL}"
+            val info = "Sonora v$versionName | Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}) | ${Build.MANUFACTURER} ${Build.MODEL}"
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             clipboard?.setPrimaryClip(ClipData.newPlainText("Sonora Diagnostics", info))
             actions.onShowMessage(copied)
