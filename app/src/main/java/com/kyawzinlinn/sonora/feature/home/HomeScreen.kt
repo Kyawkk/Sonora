@@ -1,5 +1,10 @@
 package com.kyawzinlinn.sonora.feature.home
 
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.animation.core.animate
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.graphics.TransformOrigin
@@ -284,32 +289,53 @@ private fun HomeContent(
     val maxCollapsePx = with(LocalDensity.current) {
         (HomeHeaderExpandedHeight - HomeHeaderCollapsedHeight).toPx()
     }.coerceAtLeast(1f)
-    val collapseProgress: () -> Float = {
-        if (listState.firstVisibleItemIndex > 0) {
-            1f
-        } else {
-            (listState.firstVisibleItemScrollOffset / maxCollapsePx).coerceIn(0f, 1f)
+    // How far the feed has scrolled from the very top, in px. It is accumulated from the scroll
+    // deltas instead of read from the first list item: that item can be empty (no mood chosen),
+    // so its scroll offset stays 0 and the first-visible index flips straight to 1, which made
+    // the header jump to "collapsed" instead of morphing with the finger.
+    var scrolledPx by remember { mutableFloatStateOf(0f) }
+    val scrollTracker = remember(listState) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                scrolledPx = if (listState.canScrollBackward) (scrolledPx - consumed.y).coerceAtLeast(0f) else 0f
+                return Offset.Zero
+            }
         }
     }
-    // Never leave the header half-collapsed: settle open or closed when scrolling stops.
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.canScrollBackward }.collect { if (!it) scrolledPx = 0f }
+    }
+    val collapseProgress: () -> Float = { (scrolledPx / maxCollapsePx).coerceIn(0f, 1f) }
+    // Never leave the header half-collapsed: glide open or closed when scrolling stops. The glide
+    // moves the list and the tracked offset together so the header morphs the whole way.
     LaunchedEffect(listState, maxCollapsePx) {
         snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
-            if (!scrolling && listState.firstVisibleItemIndex == 0) {
-                val offset = listState.firstVisibleItemScrollOffset.toFloat()
-                if (offset > 0f && offset < maxCollapsePx) {
-                    val target = if (offset < maxCollapsePx / 2) -offset else maxCollapsePx - offset
-                    listState.animateScrollBy(
-                        target,
-                        androidx.compose.animation.core.tween(
-                            durationMillis = 260,
+            if (!scrolling && scrolledPx > 0f && scrolledPx < maxCollapsePx && listState.firstVisibleItemIndex <= 1) {
+                val target = if (scrolledPx < maxCollapsePx / 2) -scrolledPx else maxCollapsePx - scrolledPx
+                listState.scroll {
+                    var last = 0f
+                    animate(
+                        initialValue = 0f,
+                        targetValue = target,
+                        animationSpec = androidx.compose.animation.core.tween(
+                            durationMillis = 280,
                             easing = androidx.compose.animation.core.FastOutSlowInEasing,
                         ),
-                    )
+                    ) { value, _ ->
+                        val used = scrollBy(value - last)
+                        last = value
+                        scrolledPx = (scrolledPx + used).coerceAtLeast(0f)
+                    }
                 }
             }
         }
     }
-    val scrollToTop: () -> Unit = { scope.launch { listState.animateScrollToItem(0) } }
+    val scrollToTop: () -> Unit = {
+        scope.launch {
+            launch { animate(scrolledPx, 0f, animationSpec = androidx.compose.animation.core.tween(320)) { v, _ -> scrolledPx = v } }
+            listState.animateScrollToItem(0)
+        }
+    }
     // A new mood replaces the content below; start it from the top.
     LaunchedEffect(selectedMood?.key) {
         if (listState.firstVisibleItemIndex > 0) listState.animateScrollToItem(0)
@@ -342,15 +368,12 @@ private fun HomeContent(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
+            .nestedScroll(scrollTracker)
             // The wash is drawn inside the haze source, so the glass header blurs it too.
             .hazeSource(state = headerHaze)
             .drawBehind {
                 // Parallax: it moves up at half the feed's speed and fades as the header collapses.
-                val scrolled = if (listState.firstVisibleItemIndex > 0) {
-                    washHeightPx
-                } else {
-                    listState.firstVisibleItemScrollOffset.toFloat()
-                }
+                val scrolled = scrolledPx
                 val shift = (scrolled * 0.5f).coerceAtMost(washHeightPx)
                 val fade = 1f - (scrolled / washHeightPx).coerceIn(0f, 1f) * 0.6f
                 val top = -shift
