@@ -517,12 +517,50 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         payload: JsonObject,
         userAgentOverride: String? = null,
         extraQuery: String = "",
-    ): JsonObject = postJsonUrl(
-        url = "https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false$extraQuery",
-        payload = payload,
-        origin = "https://music.youtube.com",
-        userAgent = userAgentOverride,
-    )
+    ): JsonObject {
+        val url = "https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false$extraQuery"
+        fun post(body: JsonObject) = postJsonUrl(
+            url = url,
+            payload = body,
+            origin = "https://music.youtube.com",
+            userAgent = userAgentOverride,
+        )
+        return try {
+            post(payload)
+        } catch (first: HttpStatusException) {
+            if (first.code != 400) throw first
+            // A 400 means YouTube rejected something in the request context, usually the language /
+            // region code or the client version. Retry with values it always accepts.
+            var last = first
+            val attempts = listOf(
+                payload.withClient(hl = "en", gl = "US"),
+                payload.withClient(hl = "en", gl = "US", version = FALLBACK_CLIENT_VERSION),
+            )
+            for (attempt in attempts) {
+                try {
+                    return post(attempt).also { android.util.Log.w("Sonora.Net", "Recovered from HTTP 400 with fallback client context") }
+                } catch (e: HttpStatusException) {
+                    if (e.code != 400) throw e
+                    last = e
+                }
+            }
+            throw last
+        }
+    }
+
+    /** Copy of this InnerTube payload with the `context.client` language / region (and optionally version) replaced. */
+    private fun JsonObject.withClient(hl: String, gl: String, version: String? = null): JsonObject {
+        val context = this["context"] as? JsonObject ?: return this
+        val client = context["client"] as? JsonObject ?: return this
+        val updated = buildMap<String, kotlinx.serialization.json.JsonElement> {
+            putAll(client)
+            put("hl", kotlinx.serialization.json.JsonPrimitive(hl))
+            put("gl", kotlinx.serialization.json.JsonPrimitive(gl))
+            if (version != null) put("clientVersion", kotlinx.serialization.json.JsonPrimitive(version))
+        }
+        val newContext = JsonObject(context + ("client" to JsonObject(updated)))
+        return JsonObject(this + ("context" to newContext))
+    }
 
     private fun postJsonUrl(
         url: String,
@@ -552,7 +590,11 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
     private fun executeRequest(request: Request): String {
         okHttpClient.newCall(request).execute().use { response ->
             if (response.code == 429) throw RateLimitedException()
-            if (!response.isSuccessful) throw HttpStatusException(response.code)
+            if (!response.isSuccessful) {
+                val message = runCatching { response.body?.string().orEmpty() }.getOrDefault("")
+                    .let { Regex("\"message\"\\s*:\\s*\"([^\"]{1,120})").find(it)?.groupValues?.get(1).orEmpty() }
+                throw HttpStatusException(response.code, message)
+            }
             return response.body?.string().orEmpty()
         }
     }
@@ -567,20 +609,32 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
                 AppResult.Failure(AppError.UnavailableSource())
             } catch (_: RateLimitedException) {
                 AppResult.Failure(AppError.RateLimited())
-            } catch (_: HttpStatusException) {
-                AppResult.Failure(AppError.NetworkFailure())
-            } catch (_: IOException) {
-                AppResult.Failure(AppError.NetworkFailure())
-            } catch (_: Exception) {
-                AppResult.Failure(AppError.Unknown())
+            } catch (e: HttpStatusException) {
+                // Log.w is kept in release builds (only v/d/i are stripped), so `adb logcat -s Sonora.Net` shows why.
+                android.util.Log.w("Sonora.Net", "HTTP ${e.code} ${e.detail}")
+                AppResult.Failure(AppError.NetworkFailure(failureText("HTTP ${e.code} ${e.detail}".trim())))
+            } catch (e: IOException) {
+                android.util.Log.w("Sonora.Net", "I/O failure", e)
+                AppResult.Failure(AppError.NetworkFailure(failureText(e)))
+            } catch (e: Exception) {
+                android.util.Log.w("Sonora.Net", "Unexpected failure", e)
+                AppResult.Failure(AppError.Unknown(failureText(e)))
             }
         }
 
+    /** Error text plus a short technical hint (HTTP code or exception), so a failing release build is diagnosable on the device. */
+    private fun failureText(detail: String): String = "${AppText.get(R.string.error_network)} ($detail)"
+
+    private fun failureText(e: Throwable): String =
+        failureText("${e.javaClass.simpleName}: ${e.message.orEmpty().take(80)}")
+
     private class SourceUnavailableException : Exception()
     private class RateLimitedException : Exception()
-    private class HttpStatusException(val code: Int) : Exception()
+    private class HttpStatusException(val code: Int, val detail: String = "") : Exception()
 
     private companion object {
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+        /** A WEB_REMIX version YouTube Music is known to accept, used only if the date-based one gets a 400. */
+        const val FALLBACK_CLIENT_VERSION = "1.20250310.01.00"
     }
 }

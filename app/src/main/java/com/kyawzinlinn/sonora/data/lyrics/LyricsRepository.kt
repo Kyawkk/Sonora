@@ -98,7 +98,8 @@ class LrclibLyricsRepository @Inject constructor(
                 }
             } catch (ce: CancellationException) {
                 throw ce
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                android.util.Log.w("Sonora.Net", "Lyrics lookup failed", e)
                 AppResult.Failure(AppError.NetworkFailure())
             }
         }

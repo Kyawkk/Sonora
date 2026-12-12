@@ -15,9 +15,9 @@
 }
 
 # ---- Size ----
-# Merge everything into one package and let R8 widen access, which shrinks names and bridges.
--repackageclasses ''
--allowaccessmodification
+# Note: do NOT use -repackageclasses / -allowaccessmodification. Moving every class into one package
+# breaks libraries that load resources relative to their own package (OkHttp's publicsuffixes.gz),
+# which shows up as "Network request failed" in release builds only.
 -optimizationpasses 5
 
 # Kotlin null-check helpers are called for every parameter of every public function. Removing them

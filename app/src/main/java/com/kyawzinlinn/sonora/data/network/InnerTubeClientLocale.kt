@@ -92,7 +92,14 @@ class InnerTubeClientLocale @Inject constructor(
          * whose variants differ ("zh-TW", "pt-BR", "en-GB").
          */
         internal fun languageTag(locale: Locale): String {
-            val language = locale.language.ifBlank { "en" }
+            // Android still reports a few legacy ISO codes that YouTube rejects with HTTP 400.
+            val language = when (val code = locale.language.lowercase()) {
+                "", "und" -> "en"
+                "in" -> "id"
+                "iw" -> "he"
+                "ji" -> "yi"
+                else -> code
+            }
             val country = locale.country
             return if (language in REGIONAL_LANGUAGES && country.isNotBlank()) "$language-$country" else language
         }
