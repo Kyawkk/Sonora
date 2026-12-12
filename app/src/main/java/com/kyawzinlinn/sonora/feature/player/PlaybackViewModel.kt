@@ -8,6 +8,9 @@ import com.kyawzinlinn.sonora.data.preferences.PlaybackStateStore
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
 import com.kyawzinlinn.sonora.domain.model.AppResult
 import com.kyawzinlinn.sonora.domain.model.SongItem
+import com.kyawzinlinn.sonora.data.local.entity.DownloadStatus
+import com.kyawzinlinn.sonora.domain.repository.DownloadItem
+import com.kyawzinlinn.sonora.domain.repository.DownloadRepository
 import com.kyawzinlinn.sonora.domain.playback.TrackPlaybackLauncher
 import com.kyawzinlinn.sonora.domain.repository.LibraryRepository
 import com.kyawzinlinn.sonora.playback.PlaybackController
@@ -46,6 +49,7 @@ class PlaybackViewModel @Inject constructor(
     @ApplicationContext private val appContext: Context? = null,
     private val trackPlaybackLauncher: TrackPlaybackLauncher? = null,
     private val userPreferencesRepository: UserPreferencesRepository? = null,
+    private val downloadRepository: DownloadRepository? = null,
 ) : ViewModel() {
 
     /** Playlist songs waiting to be loaded into the player; shown after the loaded Up next songs. */
@@ -87,6 +91,33 @@ class PlaybackViewModel @Inject constructor(
     ) { snap, likedIds ->
         snap.currentTrack?.id?.let { it in likedIds } == true
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** Download progress of the playing song; null when it was never downloaded. */
+    val currentDownload: StateFlow<DownloadItem?> = combine(
+        snapshot,
+        downloadRepository?.observeDownloads() ?: flowOf(emptyList()),
+    ) { snap, downloads ->
+        val id = snap.currentTrack?.id
+        downloads.firstOrNull { it.song.id == id && it.status != DownloadStatus.CANCELLED }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Saves the playing song for offline listening. */
+    fun downloadCurrentTrack() {
+        val track = snapshot.value.currentTrack ?: return
+        if (track.isLiveStream) return
+        viewModelScope.launch {
+            downloadRepository?.enqueueDownload(
+                SongItem(
+                    id = track.id,
+                    title = track.title,
+                    artist = track.artist,
+                    album = track.album,
+                    artworkUrl = track.artworkUrl,
+                    durationMs = track.durationMs,
+                ),
+            )
+        }
+    }
 
     private val _lyricsState = MutableStateFlow<LyricsUiState>(LyricsUiState.Empty)
     val lyricsState: StateFlow<LyricsUiState> = _lyricsState.asStateFlow()

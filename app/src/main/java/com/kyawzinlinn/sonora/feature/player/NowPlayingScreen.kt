@@ -1,5 +1,11 @@
 package com.kyawzinlinn.sonora.feature.player
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.ui.semantics.contentDescription
+import com.kyawzinlinn.sonora.data.local.entity.DownloadStatus
+import com.kyawzinlinn.sonora.domain.repository.DownloadItem
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
@@ -162,6 +168,8 @@ fun NowPlayingScreen(
     lyricsState: LyricsUiState,
     isCurrentTrackLiked: Boolean,
     audioQualityLabel: String? = null,
+    downloadItem: DownloadItem? = null,
+    onDownload: () -> Unit = {},
     isExpandedWidth: Boolean,
     onCollapse: () -> Unit,
     onToggleLike: () -> Unit,
@@ -399,6 +407,8 @@ fun NowPlayingScreen(
                             positionFlow = positionFlow,
                             isCurrentTrackLiked = isCurrentTrackLiked,
                             onToggleLike = onToggleLike,
+                            downloadItem = downloadItem,
+                            onDownload = onDownload,
                             onArtistClick = onArtistClick,
                             onPlayPauseClick = onPlayPauseClick,
                             onSeekTo = onSeekTo,
@@ -521,6 +531,8 @@ fun NowPlayingScreen(
                                 positionFlow = positionFlow,
                                 isCurrentTrackLiked = isCurrentTrackLiked,
                                 onToggleLike = onToggleLike,
+                                downloadItem = downloadItem,
+                                onDownload = onDownload,
                                 onArtistClick = onArtistClick,
                                 onPlayPauseClick = onPlayPauseClick,
                                 onSeekTo = onSeekTo,
@@ -769,6 +781,84 @@ private fun NowPlayingTopBar(
     }
 }
 
+/** Download button next to the like button: arrow -> progress ring -> check mark. */
+@Composable
+private fun DownloadGlassButton(
+    item: DownloadItem?,
+    accentColor: Color,
+    onClick: () -> Unit,
+) {
+    val hazeState = LocalHazeState.current
+    val status = item?.status
+    val busy = status == DownloadStatus.QUEUED || status == DownloadStatus.DOWNLOADING
+    val done = status == DownloadStatus.COMPLETED
+    val pct = (item?.progressPercent ?: 0).coerceIn(0, 100)
+    val label = when {
+        done -> stringResource(R.string.download_status_completed)
+        busy -> stringResource(R.string.download_status_downloading, pct)
+        else -> stringResource(R.string.action_download)
+    }
+    IconButton(
+        onClick = onClick,
+        enabled = !busy && !done,
+        modifier = Modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .then(
+                if (hazeState != null) {
+                    Modifier.hazeEffect(state = hazeState, style = HazeMaterials.thin())
+                } else {
+                    Modifier
+                },
+            )
+            .background(
+                if (hazeState != null) {
+                    Color.White.copy(alpha = 0.12f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.40f)
+                },
+            )
+            .semantics { contentDescription = label },
+    ) {
+        Crossfade(
+            targetState = if (done) 2 else if (busy) 1 else 0,
+            animationSpec = tween(SonoraMotion.MEDIUM_DURATION_MS),
+            label = "downloadState",
+        ) { state ->
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(40.dp)) {
+                when (state) {
+                    1 -> if (item?.status == DownloadStatus.QUEUED || pct == 0) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.dp,
+                            color = accentColor,
+                        )
+                    } else {
+                        CircularProgressIndicator(
+                            progress = { pct / 100f },
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.dp,
+                            color = accentColor,
+                        )
+                    }
+                    2 -> Icon(
+                        imageVector = Icons.Rounded.DownloadDone,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    else -> Icon(
+                        imageVector = Icons.Rounded.Download,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun PlayerMainPane(
@@ -787,6 +877,8 @@ private fun PlayerMainPane(
     onShuffleClick: () -> Unit,
     onRepeatClick: () -> Unit,
     modifier: Modifier = Modifier,
+    downloadItem: DownloadItem? = null,
+    onDownload: () -> Unit = {},
     onOpenPlaybackOptions: () -> Unit = {},
     isFullScreenExpanded: Boolean = false,
     sharedTransitionScope: SharedTransitionScope? = null,
@@ -932,6 +1024,17 @@ private fun PlayerMainPane(
                     ),
                     label = "likeHeartScale",
                 )
+                if (!track.isLiveStream) {
+                    DownloadGlassButton(
+                        item = downloadItem,
+                        accentColor = accentColor,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onDownload()
+                        },
+                    )
+                    Spacer(modifier = Modifier.width(SonoraSpacing.xs))
+                }
                 val hazeState = LocalHazeState.current
                 IconButton(
                     onClick = {

@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.ui
 
+import com.kyawzinlinn.sonora.domain.repository.DownloadItem
 import com.kyawzinlinn.sonora.common.AppText
 import androidx.compose.animation.AnimatedVisibility
 import kotlin.math.roundToInt
@@ -131,6 +132,8 @@ fun SonoraAppShell(
     positionFlow: Flow<PlaybackPosition>,
     lyricsState: LyricsUiState,
     isCurrentTrackLiked: Boolean,
+    currentDownload: DownloadItem? = null,
+    onDownloadCurrentTrack: () -> Unit = {},
     pendingPlaylistId: String? = null,
     onPendingPlaylistConsumed: () -> Unit = {},
     pendingArtistId: String? = null,
@@ -751,6 +754,8 @@ fun SonoraAppShell(
                 positionFlow = positionFlow,
                 lyricsState = lyricsState,
                 isCurrentTrackLiked = isCurrentTrackLiked,
+                downloadItem = currentDownload,
+                onDownload = onDownloadCurrentTrack,
                 audioQualityLabel = audioQualityLabel,
                 isExpandedWidth = isExpandedWidth,
                 onCollapse = { isNowPlayingOpen = false },

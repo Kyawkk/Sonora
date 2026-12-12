@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
             val playbackSnapshot by playbackViewModel.snapshot.collectAsStateWithLifecycle()
             val lyricsState by playbackViewModel.lyricsState.collectAsStateWithLifecycle()
             val isCurrentTrackLiked by playbackViewModel.isCurrentTrackLiked.collectAsStateWithLifecycle()
+            val currentDownload by playbackViewModel.currentDownload.collectAsStateWithLifecycle()
             val upcomingSongs by playbackViewModel.upcoming.collectAsStateWithLifecycle()
             val pendingPlaylistId by appViewModel.pendingPlaylistRoute.collectAsStateWithLifecycle()
             val pendingArtistId by appViewModel.pendingArtistRoute.collectAsStateWithLifecycle()
@@ -132,6 +133,8 @@ class MainActivity : ComponentActivity() {
                     positionFlow = playbackViewModel.positionFlow,
                     lyricsState = lyricsState,
                     isCurrentTrackLiked = isCurrentTrackLiked,
+                    currentDownload = currentDownload,
+                    onDownloadCurrentTrack = playbackViewModel::downloadCurrentTrack,
                     pendingPlaylistId = pendingPlaylistId,
                     onPendingPlaylistConsumed = appViewModel::consumePendingPlaylistRoute,
                     pendingArtistId = pendingArtistId,
