@@ -401,4 +401,7 @@
     <string name="settings_updates_no_notes">ဤဗားရှင်းအတွက် မှတ်စု မရှိပါ။</string>
     <string name="settings_updates_latest_badge">နောက်ဆုံး</string>
     <string name="settings_updates_installed_badge">ထည့်သွင်းပြီး</string>
+    <string name="update_prompt_title">အပ်ဒိတ်ရနိုင်ပါပြီ</string>
+    <string name="update_prompt_later">နောက်မှ</string>
+    <string name="update_prompt_skip">ဤဗားရှင်းကို ကျော်ရန်</string>
 </resources>

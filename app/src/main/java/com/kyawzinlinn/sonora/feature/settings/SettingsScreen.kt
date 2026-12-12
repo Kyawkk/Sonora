@@ -23,6 +23,17 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -351,6 +362,7 @@ internal fun SettingsContent(
             else -> SettingsSubPage(
                 title = stringResource(current.titleRes()),
                 onBack = { page = SettingsPage.ROOT },
+                grouped = current != SettingsPage.UPDATES,
             ) {
                 when (current) {
                     SettingsPage.APPEARANCE -> AppearancePage(state, actions)
@@ -844,6 +856,16 @@ private fun ColumnScope.DataPage(actions: SettingsActions) {
     SettingsNavRow(title = stringResource(R.string.settings_local_sync), onClick = actions.onLocalSyncClick)
 }
 
+private enum class UpdateStatus { IDLE, CHECKING, FAILED, AVAILABLE, CURRENT }
+
+private fun UpdateState.status(): UpdateStatus = when {
+    checking -> UpdateStatus.CHECKING
+    failed -> UpdateStatus.FAILED
+    updateAvailable -> UpdateStatus.AVAILABLE
+    checkedAtMs > 0L || releases.isNotEmpty() -> UpdateStatus.CURRENT
+    else -> UpdateStatus.IDLE
+}
+
 @Composable
 private fun ColumnScope.UpdatesPage(
     state: AppPreferences,
@@ -851,83 +873,156 @@ private fun ColumnScope.UpdatesPage(
     update: UpdateState,
 ) {
     val context = LocalContext.current
+    val latest = update.latest
     val openUrl: (String) -> Unit = { url ->
         runCatching {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
-    val latest = update.latest
 
-    SettingsNavRow(
-        title = stringResource(R.string.settings_updates_current),
-        subtitle = "v${update.currentVersion}",
-        onClick = {},
-        showChevron = false,
-    )
-    SettingsNavRow(
-        title = stringResource(R.string.settings_updates_check),
-        subtitle = when {
-            update.checking -> stringResource(R.string.settings_updates_checking)
-            update.failed -> stringResource(R.string.settings_updates_failed)
-            update.updateAvailable -> stringResource(R.string.settings_updates_available, latest?.version.orEmpty())
-            update.checkedAtMs > 0L || update.releases.isNotEmpty() -> stringResource(R.string.settings_updates_up_to_date)
-            else -> null
-        },
-        onClick = { if (!update.checking) actions.onCheckForUpdates() },
-        showChevron = false,
-    )
-    if (update.checking) {
-        LinearProgressIndicator(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = SonoraSpacing.md),
+    SettingsGroupCard {
+        UpdateHero(
+            update = update,
+            onCheck = actions.onCheckForUpdates,
+            onDownload = { latest?.let { openUrl(it.apkUrl ?: it.pageUrl) } },
         )
     }
-    if (update.updateAvailable && latest != null) {
-        SettingsNavRow(
-            title = stringResource(R.string.settings_updates_download),
-            subtitle = latest.apkUrl?.let { "v${latest.version}" },
-            onClick = { openUrl(latest.apkUrl ?: latest.pageUrl) },
+    SettingsGroupCard {
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_updates_auto),
+            subtitle = stringResource(R.string.settings_updates_auto_desc),
+            checked = state.autoCheckUpdates,
+            onCheckedChange = actions.onAutoCheckUpdatesChanged,
         )
     }
-    SettingsSwitchRow(
-        title = stringResource(R.string.settings_updates_auto),
-        subtitle = stringResource(R.string.settings_updates_auto_desc),
-        checked = state.autoCheckUpdates,
-        onCheckedChange = actions.onAutoCheckUpdatesChanged,
-    )
 
-    if (update.releases.isNotEmpty()) {
-        Text(
-            text = stringResource(R.string.settings_updates_notes_title),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(
-                start = SonoraSpacing.md,
-                end = SonoraSpacing.md,
-                top = SonoraSpacing.md,
-                bottom = SonoraSpacing.xs,
-            ),
-        )
-        update.releases.forEach { release ->
-            ReleaseNotesRow(
-                release = release,
-                installed = Semver.compare(release.version, update.currentVersion) == 0,
-                isLatest = release == latest,
-                initiallyExpanded = release == latest || Semver.compare(release.version, update.currentVersion) == 0,
+    AnimatedVisibility(
+        visible = update.releases.isNotEmpty(),
+        enter = fadeIn(tween(SonoraMotion.MEDIUM_DURATION_MS)) + expandVertically(tween(SonoraMotion.MEDIUM_DURATION_MS)),
+    ) {
+        Column {
+            Text(
+                text = stringResource(R.string.settings_updates_notes_title),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(
+                    start = SonoraSpacing.lg,
+                    end = SonoraSpacing.md,
+                    top = SonoraSpacing.md,
+                    bottom = SonoraSpacing.xxs,
+                ),
             )
+            update.releases.forEach { release ->
+                val installed = Semver.compare(release.version, update.currentVersion) == 0
+                ReleaseNotesCard(
+                    release = release,
+                    installed = installed,
+                    isLatest = release == latest,
+                    initiallyExpanded = release == latest || installed,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun ReleaseNotesRow(
+private fun UpdateHero(update: UpdateState, onCheck: () -> Unit, onDownload: () -> Unit) {
+    val status = update.status()
+    val latest = update.latest
+    val context = LocalContext.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.lg),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val tint = if (status == UpdateStatus.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+        Box(
+            modifier = Modifier
+                .size(72.dp)
+                .clip(CircleShape)
+                .background(tint.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Crossfade(targetState = status, animationSpec = tween(SonoraMotion.MEDIUM_DURATION_MS), label = "updateIcon") { st ->
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(72.dp)) {
+                    if (st == UpdateStatus.CHECKING) {
+                        CircularProgressIndicator(modifier = Modifier.size(30.dp), strokeWidth = 3.dp, color = tint)
+                    } else {
+                        Icon(
+                            imageVector = when (st) {
+                                UpdateStatus.AVAILABLE -> Icons.Rounded.SystemUpdate
+                                UpdateStatus.FAILED -> Icons.Rounded.ErrorOutline
+                                else -> Icons.Rounded.CheckCircle
+                            },
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(34.dp),
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(SonoraSpacing.md))
+        AnimatedContent(
+            targetState = status,
+            transitionSpec = { fadeIn(tween(220, delayMillis = 90)) togetherWith fadeOut(tween(90)) },
+            label = "updateTitle",
+        ) { st ->
+            Text(
+                text = when (st) {
+                    UpdateStatus.CHECKING -> stringResource(R.string.settings_updates_checking)
+                    UpdateStatus.FAILED -> stringResource(R.string.settings_updates_failed)
+                    UpdateStatus.AVAILABLE -> stringResource(R.string.settings_updates_available, latest?.version.orEmpty())
+                    UpdateStatus.CURRENT -> stringResource(R.string.settings_updates_up_to_date)
+                    UpdateStatus.IDLE -> stringResource(R.string.settings_updates_check)
+                },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+            )
+        }
+        Spacer(modifier = Modifier.height(SonoraSpacing.xxs))
+        Text(
+            text = stringResource(R.string.settings_updates_current) + " · v" + update.currentVersion +
+                if (status == UpdateStatus.AVAILABLE && latest != null && latest.apkSizeBytes > 0L) {
+                    " · " + Formatter.formatShortFileSize(context, latest.apkSizeBytes)
+                } else {
+                    ""
+                },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(SonoraSpacing.md))
+        if (status == UpdateStatus.AVAILABLE) {
+            Button(onClick = onDownload, modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp)) {
+                Text(stringResource(R.string.settings_updates_download))
+            }
+            Spacer(modifier = Modifier.height(SonoraSpacing.xs))
+            TextButton(onClick = onCheck) { Text(stringResource(R.string.settings_updates_check)) }
+        } else {
+            FilledTonalButton(
+                onClick = onCheck,
+                enabled = status != UpdateStatus.CHECKING,
+                modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp),
+            ) {
+                Text(stringResource(R.string.settings_updates_check))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReleaseNotesCard(
     release: ReleaseInfo,
     installed: Boolean,
     isLatest: Boolean,
     initiallyExpanded: Boolean,
 ) {
     var expanded by rememberSaveable(release.tag) { mutableStateOf(initiallyExpanded) }
+    val arrow by animateFloatAsState(if (expanded) 180f else 0f, tween(SonoraMotion.MEDIUM_DURATION_MS), label = "arrow")
     val notes = remember(release.notes, release.tag) {
         if (ReleaseNotesFormatter.hasRealNotes(release.notes, release.tag)) {
             ReleaseNotesFormatter.toPlainText(release.notes)
@@ -935,47 +1030,72 @@ private fun ReleaseNotesRow(
             null
         }
     }
-    Column(
+    Surface(
+        shape = SonoraShapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { expanded = !expanded }
-            .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.sm)
-            .animateContentSize(),
+            .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "v${release.version}",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                val badges = listOfNotNull(
-                    stringResource(R.string.settings_updates_latest_badge).takeIf { isLatest },
-                    stringResource(R.string.settings_updates_installed_badge).takeIf { installed },
-                    release.publishedAt.take(10).takeIf { it.isNotBlank() },
-                ).joinToString(" · ")
-                if (badges.isNotBlank()) {
-                    Text(
-                        text = badges,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+        Column(modifier = Modifier.clickable { expanded = !expanded }.padding(SonoraSpacing.md)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "v${release.version}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (isLatest) ReleasePill(stringResource(R.string.settings_updates_latest_badge), MaterialTheme.colorScheme.primary)
+                        if (installed) ReleasePill(stringResource(R.string.settings_updates_installed_badge), MaterialTheme.colorScheme.tertiary)
+                    }
+                    release.publishedAt.take(10).takeIf { it.isNotBlank() }?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.rotate(arrow),
+                )
             }
-            Icon(
-                imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(tween(SonoraMotion.MEDIUM_DURATION_MS, easing = SonoraMotion.StandardEasing)) +
+                    fadeIn(tween(SonoraMotion.MEDIUM_DURATION_MS)),
+                exit = shrinkVertically(tween(SonoraMotion.MEDIUM_DURATION_MS, easing = SonoraMotion.StandardEasing)) +
+                    fadeOut(tween(SonoraMotion.MEDIUM_DURATION_MS / 2)),
+            ) {
+                Text(
+                    text = notes ?: stringResource(R.string.settings_updates_no_notes),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = SonoraSpacing.sm),
+                )
+            }
         }
-        if (expanded) {
-            Text(
-                text = notes ?: stringResource(R.string.settings_updates_no_notes),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = SonoraSpacing.xs),
-            )
-        }
+    }
+}
+
+@Composable
+private fun ReleasePill(text: String, color: Color) {
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(color.copy(alpha = 0.16f))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    ) {
+        Text(text = text, style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
     }
 }
 
@@ -1099,6 +1219,7 @@ private fun SettingsScrollColumn(
 private fun SettingsSubPage(
     title: String,
     onBack: () -> Unit,
+    grouped: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val haze = rememberHazeState()
@@ -1114,7 +1235,7 @@ private fun SettingsSubPage(
             scrollState = scroll,
             topPadding = headerHeight,
         ) {
-            SettingsGroupCard(content = content)
+            if (grouped) SettingsGroupCard(content = content) else content()
         }
         // Stays put; turns into frosted glass once content scrolls under it.
         Row(

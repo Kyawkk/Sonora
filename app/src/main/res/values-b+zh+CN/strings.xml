@@ -401,4 +401,7 @@
     <string name="settings_updates_no_notes">此版本没有版本说明。</string>
     <string name="settings_updates_latest_badge">最新</string>
     <string name="settings_updates_installed_badge">已安装</string>
+    <string name="update_prompt_title">有可用更新</string>
+    <string name="update_prompt_later">稍后</string>
+    <string name="update_prompt_skip">跳过此版本</string>
 </resources>

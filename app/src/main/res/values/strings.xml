@@ -400,4 +400,7 @@
     <string name="settings_updates_no_notes">No release notes for this version.</string>
     <string name="settings_updates_latest_badge">Latest</string>
     <string name="settings_updates_installed_badge">Installed</string>
+    <string name="update_prompt_title">Update available</string>
+    <string name="update_prompt_later">Later</string>
+    <string name="update_prompt_skip">Skip this version</string>
 </resources>

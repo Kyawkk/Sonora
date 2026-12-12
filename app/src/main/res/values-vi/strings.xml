@@ -401,4 +401,7 @@
     <string name="settings_updates_no_notes">Phiên bản này chưa có ghi chú.</string>
     <string name="settings_updates_latest_badge">Mới nhất</string>
     <string name="settings_updates_installed_badge">Đã cài</string>
+    <string name="update_prompt_title">Có bản cập nhật</string>
+    <string name="update_prompt_later">Để sau</string>
+    <string name="update_prompt_skip">Bỏ qua phiên bản này</string>
 </resources>

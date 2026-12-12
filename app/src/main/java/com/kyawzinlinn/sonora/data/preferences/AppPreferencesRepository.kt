@@ -59,6 +59,8 @@ data class AppPreferences(
     val autoCheckUpdates: Boolean = true,
     /** Epoch millis of the last successful update check (0 = never). */
     val lastUpdateCheckMs: Long = 0L,
+    /** Version the user chose not to be reminded about. */
+    val skippedUpdateVersion: String? = null,
 )
 
 interface UserPreferencesRepository {
@@ -85,6 +87,7 @@ interface UserPreferencesRepository {
     suspend fun setLyricsOverlayEnabled(enabled: Boolean) {}
     suspend fun setAutoCheckUpdates(enabled: Boolean) {}
     suspend fun setLastUpdateCheckMs(timeMs: Long) {}
+    suspend fun setSkippedUpdateVersion(version: String?) {}
 }
 
 @Singleton
@@ -114,6 +117,7 @@ class AppPreferencesRepository @Inject constructor(
         val LYRICS_OVERLAY = booleanPreferencesKey("lyrics_overlay")
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check_ms")
+        val SKIPPED_UPDATE = stringPreferencesKey("skipped_update_version")
     }
 
     override val preferences: Flow<AppPreferences> = context.settingsDataStore.data.map { prefs ->
@@ -148,6 +152,7 @@ class AppPreferencesRepository @Inject constructor(
             lyricsOverlayEnabled = prefs[Keys.LYRICS_OVERLAY] ?: false,
             autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK] ?: 0L,
+            skippedUpdateVersion = prefs[Keys.SKIPPED_UPDATE]?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -233,6 +238,12 @@ class AppPreferencesRepository @Inject constructor(
 
     override suspend fun setLastUpdateCheckMs(timeMs: Long) {
         context.settingsDataStore.edit { it[Keys.LAST_UPDATE_CHECK] = timeMs }
+    }
+
+    override suspend fun setSkippedUpdateVersion(version: String?) {
+        context.settingsDataStore.edit {
+            if (version.isNullOrBlank()) it.remove(Keys.SKIPPED_UPDATE) else it[Keys.SKIPPED_UPDATE] = version
+        }
     }
 
     override suspend fun setResumeLastSession(enabled: Boolean) {

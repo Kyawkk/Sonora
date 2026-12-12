@@ -401,4 +401,7 @@
     <string name="settings_updates_no_notes">เวอร์ชันนี้ไม่มีบันทึกประจำรุ่น</string>
     <string name="settings_updates_latest_badge">ล่าสุด</string>
     <string name="settings_updates_installed_badge">ติดตั้งแล้ว</string>
+    <string name="update_prompt_title">มีอัปเดตใหม่</string>
+    <string name="update_prompt_later">ไว้ทีหลัง</string>
+    <string name="update_prompt_skip">ข้ามเวอร์ชันนี้</string>
 </resources>

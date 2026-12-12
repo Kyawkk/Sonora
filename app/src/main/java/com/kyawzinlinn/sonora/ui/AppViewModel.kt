@@ -5,7 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kyawzinlinn.sonora.data.preferences.AppPreferences
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
+import com.kyawzinlinn.sonora.data.update.ReleaseInfo
 import com.kyawzinlinn.sonora.data.update.UpdateRepository
+import com.kyawzinlinn.sonora.data.update.UpdateState
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import com.kyawzinlinn.sonora.domain.model.AppResult
 import com.kyawzinlinn.sonora.domain.playback.TrackPlaybackLauncher
 import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
@@ -20,9 +24,11 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+data class UpdatePrompt(val release: ReleaseInfo, val currentVersion: String)
+
 @HiltViewModel
 class AppViewModel @Inject constructor(
-    preferencesRepository: UserPreferencesRepository,
+    private val preferencesRepository: UserPreferencesRepository,
     private val trackPlaybackLauncher: TrackPlaybackLauncher? = null,
     private val discoveryRepository: MusicDiscoveryRepository? = null,
     private val updateRepository: UpdateRepository? = null,
@@ -39,6 +45,36 @@ class AppViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = AppPreferences(),
         )
+
+    private val dismissedUpdate = MutableStateFlow<String?>(null)
+
+    /** A newer release to offer right after launch; null when there is nothing to show. */
+    val updatePrompt: StateFlow<UpdatePrompt?> = combine(
+        updateRepository?.state ?: flowOf(UpdateState()),
+        appPreferences,
+        dismissedUpdate,
+    ) { update, prefs, dismissed ->
+        val latest = update.latest
+        if (
+            latest != null && update.updateAvailable && prefs.autoCheckUpdates &&
+            latest.version != prefs.skippedUpdateVersion && latest.version != dismissed
+        ) {
+            UpdatePrompt(latest, update.currentVersion)
+        } else {
+            null
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** "Later": hide for this launch only. */
+    fun dismissUpdatePrompt() {
+        dismissedUpdate.value = updatePrompt.value?.release?.version
+    }
+
+    /** "Skip this version": don't offer this release again. */
+    fun skipUpdatePrompt() {
+        val version = updatePrompt.value?.release?.version ?: return
+        viewModelScope.launch { preferencesRepository.setSkippedUpdateVersion(version) }
+    }
 
     private val _pendingPlaylistRoute = MutableStateFlow<String?>(null)
     val pendingPlaylistRoute: StateFlow<String?> = _pendingPlaylistRoute.asStateFlow()

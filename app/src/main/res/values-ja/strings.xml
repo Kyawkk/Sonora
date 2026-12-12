@@ -401,4 +401,7 @@
     <string name="settings_updates_no_notes">このバージョンにはリリースノートがありません。</string>
     <string name="settings_updates_latest_badge">最新</string>
     <string name="settings_updates_installed_badge">インストール済み</string>
+    <string name="update_prompt_title">アップデートがあります</string>
+    <string name="update_prompt_later">後で</string>
+    <string name="update_prompt_skip">このバージョンをスキップ</string>
 </resources>
