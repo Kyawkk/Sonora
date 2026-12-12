@@ -16,6 +16,7 @@ captures/
 # Exclude documentation and agentic files
 docs/
 *.md
+!README.md
 AGENTS.md
 CLAUDE.md
 GEMINI.md
