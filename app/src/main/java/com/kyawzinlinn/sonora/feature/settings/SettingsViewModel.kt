@@ -13,6 +13,8 @@ import com.kyawzinlinn.sonora.core.designsystem.theme.ThemeModeConfig
 import com.kyawzinlinn.sonora.data.importexport.LibraryBackupManager
 import com.kyawzinlinn.sonora.data.preferences.AppPreferences
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
+import com.kyawzinlinn.sonora.data.update.ApkDownloadState
+import com.kyawzinlinn.sonora.data.update.ReleaseInfo
 import com.kyawzinlinn.sonora.data.update.UpdateRepository
 import com.kyawzinlinn.sonora.data.update.UpdateState
 import com.kyawzinlinn.sonora.domain.model.AppResult
@@ -62,6 +64,16 @@ class SettingsViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = updateRepository?.state?.value ?: UpdateState(),
         )
+
+    val apkState: StateFlow<ApkDownloadState> = (updateRepository?.apkState ?: flowOf(ApkDownloadState.Idle))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ApkDownloadState.Idle)
+
+    fun onDownloadUpdate(release: ReleaseInfo) { updateRepository?.downloadApk(release) }
+
+    fun onCancelUpdateDownload() { updateRepository?.cancelDownload() }
+
+    fun installUpdateIntent(): android.content.Intent? =
+        (apkState.value as? ApkDownloadState.Ready)?.let { updateRepository?.installIntent(it.file) }
 
     fun onCheckForUpdates() {
         val repo = updateRepository ?: return

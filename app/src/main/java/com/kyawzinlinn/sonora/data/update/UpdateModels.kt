@@ -15,7 +15,21 @@ data class ReleaseInfo(
     val apkUrl: String? = null,
     val apkSizeBytes: Long = 0L,
     val prerelease: Boolean = false,
+    /** Optional `.sha256` asset published next to the APK. */
+    val checksumUrl: String? = null,
 )
+
+/** Progress of downloading the update APK inside the app. */
+sealed interface ApkDownloadState {
+    data object Idle : ApkDownloadState
+    data class Downloading(val version: String, val downloadedBytes: Long, val totalBytes: Long) : ApkDownloadState {
+        /** 0..1, or -1 when the server did not tell the size. */
+        val fraction: Float get() = if (totalBytes > 0) (downloadedBytes.toFloat() / totalBytes).coerceIn(0f, 1f) else -1f
+    }
+    data class Verifying(val version: String) : ApkDownloadState
+    data class Ready(val version: String, val file: java.io.File) : ApkDownloadState
+    data class Failed(val version: String) : ApkDownloadState
+}
 
 data class UpdateState(
     val currentVersion: String = "",
@@ -63,5 +77,7 @@ internal fun GitHubRelease.toReleaseInfo(): ReleaseInfo? {
         apkUrl = apk?.browserDownloadUrl?.takeIf { it.isNotBlank() },
         apkSizeBytes = apk?.size ?: 0L,
         prerelease = prerelease,
+        checksumUrl = assets.firstOrNull { it.name.endsWith(".sha256", ignoreCase = true) }
+            ?.browserDownloadUrl?.takeIf { it.isNotBlank() },
     )
 }

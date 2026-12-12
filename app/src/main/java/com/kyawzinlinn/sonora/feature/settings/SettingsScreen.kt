@@ -2,6 +2,8 @@
 
 package com.kyawzinlinn.sonora.feature.settings
 
+import com.kyawzinlinn.sonora.ui.components.UpdateDownloadAction
+import com.kyawzinlinn.sonora.data.update.ApkDownloadState
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -182,6 +184,9 @@ internal class SettingsActions(
     val onLocalSyncClick: () -> Unit = {},
     val onCheckForUpdates: () -> Unit = {},
     val onAutoCheckUpdatesChanged: (Boolean) -> Unit = {},
+    val onDownloadUpdate: (ReleaseInfo) -> Unit = {},
+    val onCancelUpdateDownload: () -> Unit = {},
+    val onInstallUpdate: () -> Unit = {},
 )
 
 @Composable
@@ -197,6 +202,7 @@ fun SettingsScreen(
     val downloads by viewModel.downloads.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
+    val apkState by viewModel.apkState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -285,6 +291,11 @@ fun SettingsScreen(
             onLocalSyncClick = onLocalSyncClick,
             onCheckForUpdates = viewModel::onCheckForUpdates,
             onAutoCheckUpdatesChanged = viewModel::onAutoCheckUpdatesChanged,
+            onDownloadUpdate = viewModel::onDownloadUpdate,
+            onCancelUpdateDownload = viewModel::onCancelUpdateDownload,
+            onInstallUpdate = {
+                viewModel.installUpdateIntent()?.let { runCatching { context.startActivity(it) } }
+            },
         )
     }
 
@@ -295,6 +306,7 @@ fun SettingsScreen(
         downloads = downloads,
         automaticRegion = viewModel.automaticRegion,
         updateState = updateState,
+        apkState = apkState,
         modifier = modifier,
     )
 }
@@ -308,6 +320,7 @@ internal fun SettingsContent(
     downloads: List<DownloadItem> = emptyList(),
     automaticRegion: String = "US",
     updateState: UpdateState = UpdateState(),
+    apkState: ApkDownloadState = ApkDownloadState.Idle,
 ) {
     var page by rememberSaveable { mutableStateOf(SettingsPage.ROOT) }
     BackHandler(enabled = page != SettingsPage.ROOT) { page = SettingsPage.ROOT }
@@ -372,7 +385,7 @@ internal fun SettingsContent(
                     SettingsPage.REGION -> RegionPage(state, actions, automaticRegion)
                     SettingsPage.PRIVACY -> PrivacyPage(state, actions)
                     SettingsPage.DATA -> DataPage(actions)
-                    SettingsPage.UPDATES -> UpdatesPage(state, actions, updateState)
+                    SettingsPage.UPDATES -> UpdatesPage(state, actions, updateState, apkState)
                     SettingsPage.ABOUT -> AboutPage(actions, updateState.currentVersion)
                     SettingsPage.ROOT -> Unit
                 }
@@ -871,6 +884,7 @@ private fun ColumnScope.UpdatesPage(
     state: AppPreferences,
     actions: SettingsActions,
     update: UpdateState,
+    apkState: ApkDownloadState,
 ) {
     val context = LocalContext.current
     val latest = update.latest
@@ -883,8 +897,14 @@ private fun ColumnScope.UpdatesPage(
     SettingsGroupCard {
         UpdateHero(
             update = update,
+            apkState = apkState,
             onCheck = actions.onCheckForUpdates,
-            onDownload = { latest?.let { openUrl(it.apkUrl ?: it.pageUrl) } },
+            onDownload = {
+                // No APK attached to the release: fall back to its page.
+                latest?.let { if (it.apkUrl != null) actions.onDownloadUpdate(it) else openUrl(it.pageUrl) }
+            },
+            onCancel = actions.onCancelUpdateDownload,
+            onInstall = actions.onInstallUpdate,
         )
     }
     SettingsGroupCard {
@@ -926,7 +946,14 @@ private fun ColumnScope.UpdatesPage(
 }
 
 @Composable
-private fun UpdateHero(update: UpdateState, onCheck: () -> Unit, onDownload: () -> Unit) {
+private fun UpdateHero(
+    update: UpdateState,
+    apkState: ApkDownloadState,
+    onCheck: () -> Unit,
+    onDownload: () -> Unit,
+    onCancel: () -> Unit,
+    onInstall: () -> Unit,
+) {
     val status = update.status()
     val latest = update.latest
     val context = LocalContext.current
@@ -997,11 +1024,18 @@ private fun UpdateHero(update: UpdateState, onCheck: () -> Unit, onDownload: () 
         )
         Spacer(modifier = Modifier.height(SonoraSpacing.md))
         if (status == UpdateStatus.AVAILABLE) {
-            Button(onClick = onDownload, modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp)) {
-                Text(stringResource(R.string.settings_updates_download))
+            UpdateDownloadAction(
+                version = latest?.version.orEmpty(),
+                state = apkState,
+                onDownload = onDownload,
+                onCancel = onCancel,
+                onInstall = onInstall,
+                modifier = Modifier.widthIn(max = 360.dp),
+            )
+            if (apkState !is ApkDownloadState.Downloading) {
+                Spacer(modifier = Modifier.height(SonoraSpacing.xs))
+                TextButton(onClick = onCheck) { Text(stringResource(R.string.settings_updates_check)) }
             }
-            Spacer(modifier = Modifier.height(SonoraSpacing.xs))
-            TextButton(onClick = onCheck) { Text(stringResource(R.string.settings_updates_check)) }
         } else {
             FilledTonalButton(
                 onClick = onCheck,

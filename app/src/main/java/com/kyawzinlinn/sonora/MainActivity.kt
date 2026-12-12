@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
             val pendingArtistId by appViewModel.pendingArtistRoute.collectAsStateWithLifecycle()
             val openNowPlayingRequest by appViewModel.openNowPlayingRequest.collectAsStateWithLifecycle()
             val updatePrompt by appViewModel.updatePrompt.collectAsStateWithLifecycle()
+            val apkState by appViewModel.apkState.collectAsStateWithLifecycle()
 
             androidx.compose.runtime.LaunchedEffect(prefs.crossfadeSeconds) {
                 playbackViewModel.setCrossfadeSeconds(prefs.crossfadeSeconds)
@@ -132,6 +133,12 @@ class MainActivity : ComponentActivity() {
                         updatePrompt?.let { prompt ->
                             com.kyawzinlinn.sonora.ui.components.UpdatePromptSheet(
                                 prompt = prompt,
+                                apkState = apkState,
+                                onDownload = { appViewModel.downloadUpdate(prompt.release) },
+                                onCancelDownload = appViewModel::cancelUpdateDownload,
+                                onInstall = {
+                                    appViewModel.installUpdateIntent()?.let { runCatching { startActivity(it) } }
+                                },
                                 onLater = appViewModel::dismissUpdatePrompt,
                                 onSkip = appViewModel::skipUpdatePrompt,
                             )

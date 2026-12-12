@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kyawzinlinn.sonora.data.preferences.AppPreferences
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
+import com.kyawzinlinn.sonora.data.update.ApkDownloadState
 import com.kyawzinlinn.sonora.data.update.ReleaseInfo
 import com.kyawzinlinn.sonora.data.update.UpdateRepository
 import com.kyawzinlinn.sonora.data.update.UpdateState
@@ -64,6 +65,16 @@ class AppViewModel @Inject constructor(
             null
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val apkState: StateFlow<ApkDownloadState> = (updateRepository?.apkState ?: flowOf(ApkDownloadState.Idle))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ApkDownloadState.Idle)
+
+    fun downloadUpdate(release: ReleaseInfo) { updateRepository?.downloadApk(release) }
+
+    fun cancelUpdateDownload() { updateRepository?.cancelDownload() }
+
+    fun installUpdateIntent(): Intent? =
+        (apkState.value as? ApkDownloadState.Ready)?.let { updateRepository?.installIntent(it.file) }
 
     /** "Later": hide for this launch only. */
     fun dismissUpdatePrompt() {

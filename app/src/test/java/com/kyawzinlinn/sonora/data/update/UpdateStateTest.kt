@@ -45,3 +45,25 @@ class UpdateStateTest {
         assertFalse(state.updateAvailable)
     }
 }
+
+class ApkDownloadStateTest {
+    @org.junit.Test
+    fun `fraction is clamped and unknown size is negative`() {
+        org.junit.Assert.assertEquals(0.5f, ApkDownloadState.Downloading("1.0.1", 50, 100).fraction, 0.001f)
+        org.junit.Assert.assertEquals(1f, ApkDownloadState.Downloading("1.0.1", 150, 100).fraction, 0.001f)
+        org.junit.Assert.assertTrue(ApkDownloadState.Downloading("1.0.1", 10, 0).fraction < 0f)
+    }
+
+    @org.junit.Test
+    fun `checksum asset is picked up from the release`() {
+        val release = GitHubRelease(
+            tagName = "v1.0.2",
+            assets = listOf(
+                GitHubAsset("Sonora-1.0.2.apk", "https://x/a.apk", 10),
+                GitHubAsset("Sonora-1.0.2.apk.sha256", "https://x/a.sha256", 1),
+            ),
+        ).toReleaseInfo()!!
+        org.junit.Assert.assertEquals("https://x/a.apk", release.apkUrl)
+        org.junit.Assert.assertEquals("https://x/a.sha256", release.checksumUrl)
+    }
+}

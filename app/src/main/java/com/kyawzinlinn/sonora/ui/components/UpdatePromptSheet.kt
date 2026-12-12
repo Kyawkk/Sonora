@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kyawzinlinn.sonora.R
+import com.kyawzinlinn.sonora.data.update.ApkDownloadState
 import com.kyawzinlinn.sonora.data.update.ReleaseNotesFormatter
 import com.kyawzinlinn.sonora.ui.UpdatePrompt
 
@@ -54,6 +55,10 @@ import com.kyawzinlinn.sonora.ui.UpdatePrompt
 @Composable
 fun UpdatePromptSheet(
     prompt: UpdatePrompt,
+    apkState: ApkDownloadState,
+    onDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onInstall: () -> Unit,
     onLater: () -> Unit,
     onSkip: () -> Unit,
 ) {
@@ -148,20 +153,24 @@ fun UpdatePromptSheet(
                 )
             }
             Spacer(Modifier.height(20.dp))
-            Button(
-                onClick = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Intent.ACTION_VIEW, Uri.parse(release.apkUrl ?: release.pageUrl))
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        )
+            UpdateDownloadAction(
+                version = release.version,
+                state = apkState,
+                onDownload = {
+                    // No APK attached to the release: open its page instead.
+                    if (release.apkUrl != null) {
+                        onDownload()
+                    } else {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(release.pageUrl)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
                     }
-                    closeThen(onLater)
                 },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.settings_updates_download))
-            }
+                onCancel = onCancelDownload,
+                onInstall = onInstall,
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

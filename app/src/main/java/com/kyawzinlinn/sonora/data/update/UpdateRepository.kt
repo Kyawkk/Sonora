@@ -1,6 +1,20 @@
 package com.kyawzinlinn.sonora.data.update
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.SystemClock
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +47,13 @@ class UpdateRepository @Inject constructor(
     private val mutex = Mutex()
     private val cacheFile get() = File(context.filesDir, CACHE_FILE)
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var downloadJob: Job? = null
+    private val _apkState = MutableStateFlow<ApkDownloadState>(ApkDownloadState.Idle)
+
+    /** In-app APK download progress. Lives here (not in a screen) so it survives closing the sheet. */
+    val apkState: StateFlow<ApkDownloadState> = _apkState.asStateFlow()
+
     private val _state = MutableStateFlow(UpdateState(currentVersion = installedVersion()))
     val state: StateFlow<UpdateState> = _state.asStateFlow()
 
@@ -58,6 +79,95 @@ class UpdateRepository @Inject constructor(
             _state.value = _state.value.copy(checking = false, failed = true)
         }
     }
+
+    /** Downloads the release APK to the cache, verifying its SHA-256 when the release ships one. */
+    fun downloadApk(release: ReleaseInfo) {
+        val url = release.apkUrl ?: return
+        if (downloadJob?.isActive == true) return
+        val version = release.version
+        downloadJob = scope.launch {
+            val dir = File(context.cacheDir, UPDATE_DIR).apply { mkdirs() }
+            dir.listFiles()?.forEach { if (!it.name.contains(version)) it.delete() }
+            val target = File(dir, "Sonora-$version.apk")
+            val part = File(dir, target.name + ".part")
+            try {
+                if (target.exists() && release.apkSizeBytes > 0 && target.length() == release.apkSizeBytes) {
+                    _apkState.value = ApkDownloadState.Ready(version, target)
+                    return@launch
+                }
+                _apkState.value = ApkDownloadState.Downloading(version, 0L, release.apkSizeBytes)
+                // Downloads can take longer than the 25s call limit of the shared client.
+                val downloadClient = client.newBuilder().callTimeout(0, TimeUnit.SECONDS).build()
+                val digest = MessageDigest.getInstance("SHA-256")
+                downloadClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                    check(response.isSuccessful) { "HTTP ${response.code}" }
+                    val body = checkNotNull(response.body)
+                    val total = body.contentLength().takeIf { it > 0 } ?: release.apkSizeBytes
+                    body.byteStream().use { input ->
+                        part.outputStream().buffered().use { out ->
+                            val buffer = ByteArray(64 * 1024)
+                            var done = 0L
+                            var lastEmit = 0L
+                            while (true) {
+                                ensureActive()
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                out.write(buffer, 0, read)
+                                digest.update(buffer, 0, read)
+                                done += read
+                                // At most ~8 updates a second: the UI smooths between them.
+                                val now = SystemClock.elapsedRealtime()
+                                if (now - lastEmit >= 120L) {
+                                    lastEmit = now
+                                    _apkState.value = ApkDownloadState.Downloading(version, done, total)
+                                }
+                            }
+                            _apkState.value = ApkDownloadState.Downloading(version, done, total.coerceAtLeast(done))
+                        }
+                    }
+                }
+                _apkState.value = ApkDownloadState.Verifying(version)
+                val expected = release.checksumUrl?.let { fetchChecksum(it) }
+                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                check(expected == null || expected.equals(actual, ignoreCase = true)) { "Checksum mismatch" }
+                target.delete()
+                check(part.renameTo(target)) { "Could not save the update" }
+                _apkState.value = ApkDownloadState.Ready(version, target)
+            } catch (cancelled: CancellationException) {
+                part.delete()
+                _apkState.value = ApkDownloadState.Idle
+                throw cancelled
+            } catch (_: Throwable) {
+                part.delete()
+                _apkState.value = ApkDownloadState.Failed(version)
+            }
+        }
+    }
+
+    fun cancelDownload() {
+        downloadJob?.cancel()
+    }
+
+    /** The intent that installs [file]; first asks for "install unknown apps" when it is not allowed yet. */
+    fun installIntent(file: File): Intent {
+        val canInstall = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            context.packageManager.canRequestPackageInstalls()
+        if (!canInstall) {
+            return Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        return Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    private fun fetchChecksum(url: String): String? = runCatching {
+        client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+            if (!response.isSuccessful) return@use null
+            response.body?.string()?.trim()?.split(Regex("\\s+"))?.firstOrNull()?.takeIf { it.length == 64 }
+        }
+    }.getOrNull()
 
     private fun restoreCache(checkedAtMs: Long) {
         if (_state.value.releases.isNotEmpty()) return
@@ -87,6 +197,7 @@ class UpdateRepository @Inject constructor(
 
     private companion object {
         const val RELEASES_API = "https://api.github.com/repos/Kyawkk/Sonora/releases?per_page=15"
+        const val UPDATE_DIR = "updates"
         const val CACHE_FILE = "releases_cache.json"
         const val CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
     }
