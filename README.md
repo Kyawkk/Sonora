@@ -6,6 +6,32 @@ Designed around clean modular architecture, smooth motion choreography, and resp
 
 ---
 
+## Screenshots
+
+### Phone
+
+<p align="center">
+  <img src="screenshots/home.webp" width="19%" alt="Home" />
+  <img src="screenshots/now-playing.webp" width="19%" alt="Now Playing" />
+  <img src="screenshots/lyrics.webp" width="19%" alt="Synced lyrics" />
+  <img src="screenshots/queue.webp" width="19%" alt="Queue" />
+  <img src="screenshots/radio.webp" width="19%" alt="Live radio" />
+</p>
+<p align="center">
+  <img src="screenshots/library.webp" width="19%" alt="Library" />
+  <img src="screenshots/settings.webp" width="19%" alt="Settings" />
+  <img src="screenshots/floating-lyrics.webp" width="19%" alt="Floating lyrics overlay" />
+</p>
+
+### Tablet
+
+<p align="center">
+  <img src="screenshots/tablet-home.webp" width="48%" alt="Home on a tablet" />
+  <img src="screenshots/tablet-now-playing.webp" width="48%" alt="Now Playing on a tablet" />
+</p>
+
+---
+
 ## Features
 
 ### Discovery, Home & Search
