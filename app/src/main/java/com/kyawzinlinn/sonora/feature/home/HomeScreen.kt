@@ -1,5 +1,8 @@
 package com.kyawzinlinn.sonora.feature.home
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -249,7 +252,7 @@ private fun HomeContent(
     moodPlaylists: List<PlaylistSummary>,
     isMoodLoading: Boolean,
     browseSections: List<BrowseCategorySection>,
-    radioStations: List<RadioStation> = emptyList(),
+    radioStations: List<RadioStation>? = emptyList(),
     onStationClick: (RadioStation) -> Unit = {},
     becauseYouListened: BecauseYouListened?,
     currentPlayingTrackId: String?,
@@ -460,7 +463,7 @@ private fun HomeContent(
             }
         }
 
-        if (radioStations.isEmpty()) {
+        if (radioStations != null && radioStations.isEmpty()) {
             item(key = "radio_banner", contentType = "radio_banner") {
                 RadioQuickCard(
                     onClick = onRadioClick,
@@ -480,23 +483,56 @@ private fun HomeContent(
                 )
             }
             item(key = "radio_row", contentType = "radio_carousel") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
-                ) {
-                    items(
-                        items = radioStations.take(12),
-                        key = { "radio_${it.id}" },
-                        contentType = { "radio_tile" },
-                    ) { station ->
-                        RadioStationTile(
-                            station = station,
-                            isPlaying = station.id == currentPlayingTrackId,
-                            onClick = { onStationClick(station) },
-                            modifier = Modifier
-                                .width(132.dp)
-                                .animateItem(),
-                        )
+                // Shimmer tiles first, then a soft cross-fade into the real stations.
+                Crossfade(
+                    targetState = radioStations == null,
+                    animationSpec = tween(320),
+                    label = "radioRowLoad",
+                ) { loading ->
+                    if (loading) {
+                        val shimmer = rememberShimmerProgress()
+                        Row(
+                            modifier = Modifier.padding(horizontal = SonoraSpacing.md),
+                            horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
+                        ) {
+                            repeat(6) {
+                                Column(modifier = Modifier.width(132.dp)) {
+                                    ShimmerBox(
+                                        progress = shimmer,
+                                        shape = RoundedCornerShape(20.dp),
+                                        modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                                    )
+                                    Spacer(modifier = Modifier.height(SonoraSpacing.xs))
+                                    ShimmerBox(progress = shimmer, modifier = Modifier.fillMaxWidth(0.7f).height(14.dp))
+                                    Spacer(modifier = Modifier.height(SonoraSpacing.xxs))
+                                    ShimmerBox(progress = shimmer, modifier = Modifier.fillMaxWidth(0.4f).height(10.dp))
+                                }
+                            }
+                        }
+                    } else {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
+                            horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
+                        ) {
+                            itemsIndexed(
+                                items = radioStations.orEmpty().take(12),
+                                key = { _, it -> "radio_${it.id}" },
+                                contentType = { _, _ -> "radio_tile" },
+                            ) { index, station ->
+                                SonoraAnimatedListItem(
+                                    index = index,
+                                    modifier = Modifier
+                                        .width(132.dp)
+                                        .animateItem(),
+                                ) {
+                                    RadioStationTile(
+                                        station = station,
+                                        isPlaying = station.id == currentPlayingTrackId,
+                                        onClick = { onStationClick(station) },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(SonoraSpacing.md))

@@ -132,7 +132,13 @@ fun StationLogo(
             } else {
                 var loaded by remember(station.imageUrl) { mutableStateOf(false) }
                 val shimmer = rememberShimmerProgress()
-                if (!loaded) {
+                // Logo fades in over the shimmer instead of popping.
+                val logoAlpha by animateFloatAsState(
+                    targetValue = if (loaded) 1f else 0f,
+                    animationSpec = tween(280),
+                    label = "stationLogoFade",
+                )
+                if (logoAlpha < 1f) {
                     ShimmerBox(progress = shimmer, modifier = Modifier.fillMaxSize(), shape = inner)
                 }
                 AsyncImage(
@@ -143,7 +149,7 @@ fun StationLogo(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(10.dp)
-                        .graphicsLayer { alpha = if (loaded) 1f else 0f },
+                        .graphicsLayer { alpha = logoAlpha },
                 )
             }
         }

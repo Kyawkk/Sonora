@@ -92,9 +92,10 @@ class HomeViewModel @Inject constructor(
 ) : ViewModel() {
 
     /** Stations for the "Live radio" row (liked stations first). */
-    val radioStations: StateFlow<List<RadioStation>> =
+    /** null until the first list arrives, so Home can show a shimmer row instead of jumping. */
+    val radioStations: StateFlow<List<RadioStation>?> =
         (radioRepository?.observeStations() ?: flowOf(emptyList()))
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun playStation(station: RadioStation) {
         viewModelScope.launch { trackPlaybackLauncher.playRadio(station.toPlaybackTrack()) }
