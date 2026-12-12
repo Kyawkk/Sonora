@@ -13,6 +13,8 @@ Designed around clean modular architecture, smooth motion choreography, and resp
 - **Mood & Genre Filtering**: Instant mood filter chips (*All*, *Focus*, *Workout*, *Chill*, *Party*, *Romance*, *Pop*, *Hip-Hop*, *R&B*, *Rock*, *Lo-Fi*, *Jazz*, *Sleep*, *Throwback*).
 - **Paginated Search**: Debounced autocomplete suggestions, search history, category filter chips (*All*, *Songs*, *Videos*, *Artists*, *Albums*, *Playlists*), and **See all** continuation pagination.
 - **Browse Moods & Genres**: Dedicated category detail pages with endless scroll pagination.
+- **Live Radio**: A curated station grid with genre chips, favorite stations, a "Now on air" card, shimmer loading skeletons, and staggered tile entrances.
+- **YouTube Music Links**: Open shared `music.youtube.com` / `youtu.be` links straight into playback, with artwork and a related-track radio queue.
 
 ### Playback & Audio Engine
 - **Background Media3 Service**: Lifecycle-independent playback via `MediaLibraryService` and `MediaController` with Android Auto / media browse support and lock-screen / notification controls.
@@ -20,21 +22,28 @@ Designed around clean modular architecture, smooth motion choreography, and resp
 - **Audio Quality & Badge**: Selectable **Low**, **Medium**, and **High** streaming & download quality in Settings, plus an optional quality badge (`LOW` / `MED` / `HIGH` / `LOCAL`) in Now Playing.
 - **Crossfade, Gapless & Equalizer**: Configurable `0s` (Gapless), `3s`, `5s`, or `8s` crossfade, volume normalization, playback speed (`0.5x`–`2.0x`), sleep timer (timed or end-of-song), and multi-band equalizer with presets.
 - **Interactive Queue**: Drag-to-reorder and swipe-to-remove queue management with lookahead pre-resolution and automatic related-track radio continuation.
+- **Streaming Cache & Start Radio**: An on-disk stream cache for replays and "Start radio" from any song.
+- **Notification Controls**: Media notification with Like and Shuffle actions that opens Now Playing when tapped.
 
 ### Now Playing & Synchronized Lyrics
 - **Dynamic Palette & Atmospheric Blur**: Extracts dominant/vibrant colors via `androidx.palette:palette-ktx` to tint play controls, seekbar, and equalizer bars over a smoothly crossfading blurred artwork backdrop.
-- **Synced LRC Lyrics**: Time-synced scrolling lyrics with progressive line blur, single-tap line seeking, and **Share Lyric Card** social image export.
+- **Synced LRC Lyrics**: Time-synced scrolling lyrics with progressive line blur, single-tap line seeking, adjustable text size, a full-screen lyrics view, and playback-speed-aware timing.
+- **Floating Lyrics Overlay**: Optional synced lyrics bar shown over other apps while music plays in the background (needs the "Display over other apps" permission), with animated line changes and the app's artwork-tinted design.
+- **Share Lyric Card**: Export selected lyric lines as a high-resolution (1440×1800) image card with blurred artwork, cover and the app font.
 
 ### Offline Downloads, Library & Sync
 - **Offline-First Resolution**: Automatically prefers local device audio and completed `.m4a` downloads before making remote stream requests.
 - **Chunked WorkManager Downloads**: Single-track and batch playlist downloads respect the selected audio quality and use bounded `Range` requests with live progress tracking.
 - **Storage Manager**: Inspect downloaded tracks, per-track file sizes, and active download progress in Settings, remove individual items, or clear downloads/cache.
+- **Auto-Download Liked Songs**: Optionally keep every liked song available offline, with download retry and cancel.
 - **Library & Smart Mixes**: Auto-generated *Most Played*, *Recently Added*, and *Offline Ready* smart mixes, custom playlists, favorite artists, Spotify CSV import, JSON backup/restore, local audio scanning, and LAN peer sync.
 
 ### Adaptive UI, Motion & Widget
 - **Phone, Foldable & Tablet Layouts**: Uses `WindowSizeClass` to switch smoothly between a frosted `Haze` bottom navigation bar and a `NavigationRail` (both smoothly hidden on secondary detail screens), plus a two-pane Now Playing + Queue/Lyrics layout on expanded screens.
-- **Motion & Tactile Polish**: `MotionLayout` collapsing headers on Artist, Playlist, and Category detail screens, unified `SonoraAnimatedListItem` entrance animations, shimmer loading skeletons, predictive back gestures, and subtle haptic feedback.
-- **Home Screen Widget**: Compact Jetpack Glance widget for quick play/pause and track status.
+- **Motion & Tactile Polish**: `MotionLayout` collapsing headers on Home and the Artist, Playlist, and Category detail screens, unified `SonoraAnimatedListItem` entrance animations, shimmer loading skeletons, predictive back gestures, and subtle haptic feedback.
+- **Home Screen Widget**: Resizable widget with a blurred artwork backdrop, thumbnail, and Like / Play-Pause / Next buttons that stay in sync with playback.
+- **Seven Languages**: English, Burmese, Vietnamese, Korean, Japanese, Thai, and Chinese (Simplified & Traditional), with in-app language switching and no restart.
+- **Themes & Settings**: Light, dark and pure-black themes, artwork-tinted backgrounds, and a redesigned Settings page that also links to the Xiaomi / HyperOS background-running permissions.
 
 ---
 
@@ -59,7 +68,7 @@ Sonora/
 | Layer | Technology |
 | --- | --- |
 | Language | 100% Kotlin |
-| UI | Jetpack Compose, Material 3, MotionLayout, Haze (`dev.chrisbanes.haze`), Glance |
+| UI | Jetpack Compose, Material 3, MotionLayout, Haze (`dev.chrisbanes.haze`), `RemoteViews` widget |
 | Audio | Jetpack Media3 (`ExoPlayer`, `MediaSession`, `MediaLibraryService`) |
 | DI | Hilt (`@HiltAndroidApp`, `@HiltViewModel`, `@HiltWorker`) |
 | Persistence | Room, Jetpack DataStore |
@@ -73,7 +82,7 @@ Sonora/
 
 ### Prerequisites
 - **Android Studio** Ladybug or newer
-- **JDK 17** or higher
+- **JDK 17** or higher (the Gradle daemon is configured for JDK 25 and downloads it automatically)
 - **Android SDK** (`compileSdk = 37`, `targetSdk = 37`, `minSdk = 24`)
 
 ### Build & Verify
@@ -98,12 +107,24 @@ Sonora/
    ```bash
    ./gradlew assembleRelease
    ```
+   The release build is minified and resource-shrunk, targets `arm64-v8a` and `armeabi-v7a`, and is signed with the keystore described below.
+
+### Signing
+
+Release signing reads `SONORA_STORE_FILE`, `SONORA_STORE_PASSWORD`, `SONORA_KEY_ALIAS` and `SONORA_KEY_PASSWORD` from `local.properties` or environment variables. Never commit a keystore.
 
 ---
 
-## Related
+## Releases
 
-- **Landing Page**: [sonora-landing](https://github.com/Kyawkk/sonora-landing) — Showcase website built with React, TypeScript, Vite, and Framer Motion featuring real emulator screenshots.
+Releases are published automatically by GitHub Actions (`.github/workflows/release.yml`). Push a version tag to build a signed APK and attach it to a GitHub release:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The tag sets `versionName` (`1.0.0`) and `versionCode`. See [`.github/RELEASING.md`](.github/RELEASING.md) for the required repository secrets. Pull requests and pushes to `main` run unit tests and a debug build (`.github/workflows/ci.yml`).
 
 ---
 
