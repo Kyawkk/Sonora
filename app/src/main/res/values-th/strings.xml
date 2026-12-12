@@ -404,4 +404,7 @@
     <string name="update_prompt_title">มีอัปเดตใหม่</string>
     <string name="update_prompt_later">ไว้ทีหลัง</string>
     <string name="update_prompt_skip">ข้ามเวอร์ชันนี้</string>
+    <string name="settings_updates_install">ติดตั้งอัปเดต</string>
+    <string name="settings_updates_verifying">กำลังตรวจสอบ…</string>
+    <string name="settings_updates_download_failed">ดาวน์โหลดไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</string>
 </resources>

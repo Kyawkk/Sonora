@@ -403,4 +403,7 @@
     <string name="update_prompt_title">Update available</string>
     <string name="update_prompt_later">Later</string>
     <string name="update_prompt_skip">Skip this version</string>
+    <string name="settings_updates_install">Install update</string>
+    <string name="settings_updates_verifying">Verifying…</string>
+    <string name="settings_updates_download_failed">Download failed. Check your connection and try again.</string>
 </resources>

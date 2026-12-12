@@ -404,4 +404,7 @@
     <string name="update_prompt_title">有可用更新</string>
     <string name="update_prompt_later">稍後</string>
     <string name="update_prompt_skip">略過此版本</string>
+    <string name="settings_updates_install">安裝更新</string>
+    <string name="settings_updates_verifying">正在驗證…</string>
+    <string name="settings_updates_download_failed">下載失敗，請檢查網路後重試。</string>
 </resources>

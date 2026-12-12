@@ -404,4 +404,7 @@
     <string name="update_prompt_title">Có bản cập nhật</string>
     <string name="update_prompt_later">Để sau</string>
     <string name="update_prompt_skip">Bỏ qua phiên bản này</string>
+    <string name="settings_updates_install">Cài đặt bản cập nhật</string>
+    <string name="settings_updates_verifying">Đang xác minh…</string>
+    <string name="settings_updates_download_failed">Tải xuống thất bại. Kiểm tra kết nối và thử lại.</string>
 </resources>
