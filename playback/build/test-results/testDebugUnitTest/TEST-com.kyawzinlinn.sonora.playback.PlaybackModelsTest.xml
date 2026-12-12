@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<testsuite name="com.kyawzinlinn.sonora.playback.PlaybackModelsTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-12T04:01:19.492Z" hostname="Kyaws-Mac-mini-2.local" time="0.068">
-  <properties/>
-  <testcase name="hasNext and hasPrevious respect queue bounds and repeat mode" classname="com.kyawzinlinn.sonora.playback.PlaybackModelsTest" time="0.016"/>
-  <testcase name="repeat mode maps cleanly between domain and Media3" classname="com.kyawzinlinn.sonora.playback.PlaybackModelsTest" time="0.002"/>
-  <system-out><![CDATA[]]></system-out>
-  <system-err><![CDATA[]]></system-err>
-</testsuite>

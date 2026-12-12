@@ -1,9 +1,0 @@
-com.kyawzinlinn.sonora.playback-pngs-0 /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/playback/build/generated/res/pngs/debug
-com.kyawzinlinn.sonora.playback-updated_navigation_xml-1 /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/playback/build/generated/updated_navigation_xml/debug
-com.kyawzinlinn.sonora.playback-mergeDebugResources-2 /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/playback/build/intermediates/incremental/debug/mergeDebugResources/merged.dir
-com.kyawzinlinn.sonora.playback-mergeDebugResources-3 /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/playback/build/intermediates/incremental/debug/mergeDebugResources/stripped.dir
-com.kyawzinlinn.sonora.playback-debug-4 /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/playback/build/intermediates/merged_res/debug/mergeDebugResources
-com.kyawzinlinn.sonora.playback-debug-5 /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/playback/build/intermediates/packaged_res/debug/packageDebugResources
-com.kyawzinlinn.sonora.playback-debug-6 /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/playback/src/debug/res
-com.kyawzinlinn.sonora.playback-main-7 /Volumes/KingstonSSD1TB/MusicStreamingApp/Sonora/playback/src/main/res
-gradleHome-0 /Volumes/KingstonSSD1TB/.gradle

@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<incidents format="6" by="lint 9.5.3" type="partial_results">
-    <map id="UnusedResources">
-        <entry
-            name="model"
-            string="font[plus_jakarta_sans_bold(U),plus_jakarta_sans_medium(U),plus_jakarta_sans_regular(U),plus_jakarta_sans_semibold(U)];;;;"/>
-    </map>
-
-</incidents>

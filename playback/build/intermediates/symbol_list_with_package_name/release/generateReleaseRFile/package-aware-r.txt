@@ -1,6 +1,0 @@
-com.kyawzinlinn.sonora.playback
-drawable ic_stat_sonora
-string playback_like
-string playback_shuffle_off
-string playback_shuffle_on
-string playback_unlike
