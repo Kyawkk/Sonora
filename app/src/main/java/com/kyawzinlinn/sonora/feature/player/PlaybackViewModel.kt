@@ -17,6 +17,7 @@ import com.kyawzinlinn.sonora.playback.PlaybackController
 import com.kyawzinlinn.sonora.playback.equalizer.SonoraEqualizerManager
 import com.kyawzinlinn.sonora.playback.model.PlaybackPosition
 import com.kyawzinlinn.sonora.playback.model.PlaybackSnapshot
+import com.kyawzinlinn.sonora.playback.model.PlaybackTrack
 import com.kyawzinlinn.sonora.widget.SonoraWidgetStateStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
@@ -122,17 +124,26 @@ class PlaybackViewModel @Inject constructor(
     private val _lyricsState = MutableStateFlow<LyricsUiState>(LyricsUiState.Empty)
     val lyricsState: StateFlow<LyricsUiState> = _lyricsState.asStateFlow()
 
+    /** The lookup for the song that is playing now; a new song cancels the old lookup. */
+    private var lyricsJob: Job? = null
+
+    private fun startLyricsLoad(track: PlaybackTrack?) {
+        lyricsJob?.cancel()
+        if (track == null) {
+            _lyricsState.value = LyricsUiState.Empty
+            return
+        }
+        // Never keep showing the previous song's lyrics while the new ones load.
+        _lyricsState.value = LyricsUiState.Loading
+        lyricsJob = viewModelScope.launch {
+            loadLyricsFor(track.title, track.artist, track.durationMs, track.id)
+        }
+    }
+
     init {
         snapshot
             .distinctUntilChangedBy { it.currentTrack?.id }
-            .onEach { snap ->
-                val track = snap.currentTrack
-                if (track == null) {
-                    _lyricsState.value = LyricsUiState.Empty
-                } else {
-                    loadLyricsFor(track.title, track.artist, track.durationMs, track.id)
-                }
-            }
+            .onEach { snap -> startLyricsLoad(snap.currentTrack) }
             .launchIn(viewModelScope)
 
         if (appContext != null) {
@@ -191,16 +202,16 @@ class PlaybackViewModel @Inject constructor(
     }
 
     fun retryLyrics() {
-        val track = snapshot.value.currentTrack ?: return
-        viewModelScope.launch {
-            loadLyricsFor(track.title, track.artist, track.durationMs, track.id)
-        }
+        startLyricsLoad(snapshot.value.currentTrack ?: return)
     }
 
     private suspend fun loadLyricsFor(title: String, artist: String, durationMs: Long, videoId: String? = null) {
         val repo = lyricsRepository ?: return
         _lyricsState.value = LyricsUiState.Loading
-        when (val res = repo.fetchLyrics(title, artist, durationMs, videoId)) {
+        val res = repo.fetchLyrics(title, artist, durationMs, videoId)
+        // The song may have changed while we waited: drop a stale answer.
+        if (videoId != null && snapshot.value.currentTrack?.id != videoId) return
+        when (res) {
             is AppResult.Success -> {
                 val lyrics = res.data
                 _lyricsState.value = if (lyrics == null) {
