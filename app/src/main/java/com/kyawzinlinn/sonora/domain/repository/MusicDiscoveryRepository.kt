@@ -39,6 +39,9 @@ interface MusicDiscoveryRepository {
     /** Remembers the song a shared playlist link starts at, so its page can load the queue. */
     fun rememberPlaylistStart(playlistId: String, videoId: String) {}
 
+    /** Keeps the songs found for a shared playlist so its page can show them. */
+    fun rememberPlaylistSongs(playlistId: String, songs: List<SongItem>) {}
+
     suspend fun getPlaylistDetail(playlistId: String): AppResult<PlaylistDetail>
     suspend fun getArtistDetail(artistId: String): AppResult<ArtistDetail>
     suspend fun getCategoryPage(

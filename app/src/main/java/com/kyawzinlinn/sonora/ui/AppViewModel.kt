@@ -111,7 +111,6 @@ class AppViewModel @Inject constructor(
             is ParsedExternalIntent.OpenPlaylist -> {
                 // Open the playlist page and start playing it right away.
                 parsed.startVideoId?.let { discoveryRepository?.rememberPlaylistStart(parsed.playlistId, it) }
-                _pendingPlaylistRoute.value = parsed.playlistId
                 playSharedPlaylist(parsed.playlistId, parsed.startVideoId)
             }
             is ParsedExternalIntent.OpenArtist -> {
@@ -139,7 +138,13 @@ class AppViewModel @Inject constructor(
             if (songs.isEmpty()) {
                 songs = (repo.getPlaylistQueue(playlistId, startVideoId) as? AppResult.Success)?.data.orEmpty()
             }
-            if (songs.isEmpty()) return@launch
+            if (songs.isEmpty()) {
+                _pendingPlaylistRoute.value = playlistId
+                return@launch
+            }
+            // Hand the same songs to the playlist page so it never opens empty while they play.
+            repo.rememberPlaylistSongs(playlistId, songs)
+            _pendingPlaylistRoute.value = playlistId
             val start = startVideoId
                 ?.let { id -> songs.indexOfFirst { it.id == id } }
                 ?.takeIf { it >= 0 }

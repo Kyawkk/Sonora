@@ -166,6 +166,12 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         return postInnerTube("next", body)
     }
 
+    private val sharedSongs = java.util.concurrent.ConcurrentHashMap<String, List<SongItem>>()
+
+    override fun rememberPlaylistSongs(playlistId: String, songs: List<SongItem>) {
+        if (songs.isNotEmpty()) sharedSongs[playlistId.removePrefix("VL")] = songs
+    }
+
     private val sharedStartVideo = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     override fun rememberPlaylistStart(playlistId: String, videoId: String) {
@@ -380,6 +386,18 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         // The player queue needs a starting song for regular playlists; use the one from the
         // shared link when we have it.
         val hint = sharedStartVideo[listId]
+        sharedSongs[listId]?.let { cached ->
+            return AppResult.Success(
+                PlaylistDetail(
+                    id = normalized,
+                    title = (primary as? AppResult.Success)?.data?.title
+                        ?.takeIf { it != AppText.get(R.string.fallback_playlist) }
+                        ?: AppText.get(R.string.fallback_playlist),
+                    artworkUrl = cached.firstOrNull()?.artworkUrl,
+                    songs = cached,
+                ),
+            )
+        }
         val panel = runCatching { fetchPlaylistPanel(listId, hint) }.getOrNull()
         var songs = panel?.let { InnerTubeParser.parseRadio(it) }.orEmpty()
         var panelTitle = panel?.let { InnerTubeParser.parsePlaylistPanelTitle(it) }

@@ -87,6 +87,12 @@ class LrclibLyricsRepository @Inject constructor(
                 lookup.add(request("search", listOf("q" to "$cleanTitle $cleanArtist".trim())))
                 lookup.bestSynced()?.let { return@withContext lookup.finish(cacheKey, it, synced = true) }
 
+                // 4. LRCLIB has nothing timed: ask lrcmux (Deezer / KuGou / YouTube Music lyrics).
+                fetchFromLrcmux(cleanTitle, cleanArtist, durationMs)?.let { found ->
+                    synchronized(cache) { cache[cacheKey] = found }
+                    return@withContext AppResult.Success(found)
+                }
+
                 // No timed lyrics anywhere: fall back to plain lyrics.
                 lookup.bestPlain()?.let { return@withContext lookup.finish(cacheKey, it, synced = false) }
 
@@ -174,6 +180,43 @@ class LrclibLyricsRepository @Inject constructor(
             throw ce
         } catch (_: Exception) {
             RequestResult(succeeded = false, items = emptyList())
+        }
+    }
+
+    /**
+     * GET api.lrcmux.dev/get as an LRC file with line timing. Any failure (not found, offline,
+     * slow, unexpected text) just means "no lyrics from here", so it never breaks the lookup.
+     */
+    private fun fetchFromLrcmux(title: String, artist: String, durationMs: Long): TrackLyrics? {
+        if (artist.isEmpty()) return null
+        val url = "https://api.lrcmux.dev/get".toHttpUrl().newBuilder()
+            .addQueryParameter("title", title)
+            .addQueryParameter("artist", artist)
+            .addQueryParameter("level", "line")
+            .addQueryParameter("format", "lrc")
+            .apply { if (durationMs > 0L) addQueryParameter("duration", (durationMs / 1_000).toString()) }
+            .build()
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "Sonora/1.0 (Android)")
+            .get()
+            .build()
+        return try {
+            okHttpClient.newBuilder().callTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build()
+                .newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) return null
+                    val lines = LrcParser.parse(response.body?.string().orEmpty())
+                    if (lines.isEmpty()) return null
+                    TrackLyrics(
+                        plainText = lines.joinToString("\n") { it.text },
+                        syncedLines = lines,
+                        source = "lrcmux.dev",
+                    )
+                }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            null
         }
     }
 
