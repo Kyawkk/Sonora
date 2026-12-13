@@ -422,4 +422,6 @@
     <string name="settings_account_signin_title">登入</string>
     <string name="settings_account_failed">登入未完成，請再試一次。</string>
     <string name="settings_account_close">關閉</string>
+    <string name="home_account_history">你的帳號最近播放</string>
+    <string name="home_account_liked">你喜歡的音樂</string>
 </resources>

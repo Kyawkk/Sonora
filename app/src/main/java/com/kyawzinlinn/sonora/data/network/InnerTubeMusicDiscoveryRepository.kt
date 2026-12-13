@@ -82,6 +82,36 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
                 }
             }
 
+            // Signed in: the account's own listening history and liked music lead the page.
+            val accountDeferred = async {
+                val shelves = mutableListOf<HomeShelf>()
+                if (session?.isSignedIn == true) {
+                    runCatching {
+                        val root = postInnerTube("browse", webRemixContext(browseId = "FEmusic_history"))
+                        val songs = InnerTubeParser.parseHomeFeed(root).shelves
+                            .flatMap { it.songs }.distinctBy { it.id }.take(20)
+                        if (songs.isNotEmpty()) {
+                            shelves += HomeShelf(
+                                id = "account_history",
+                                title = AppText.get(R.string.home_account_history),
+                                songs = songs,
+                            )
+                        }
+                    }
+                    runCatching {
+                        val liked = (getPlaylistDetail("LM") as? AppResult.Success)?.data?.songs.orEmpty().take(20)
+                        if (liked.isNotEmpty()) {
+                            shelves += HomeShelf(
+                                id = "account_liked",
+                                title = AppText.get(R.string.home_account_liked),
+                                songs = liked,
+                            )
+                        }
+                    }
+                }
+                shelves.toList()
+            }
+
             val homeResult = homeDeferred.await()
             val exploreResult = exploreDeferred.await()
             val chartsResult = chartsDeferred.await()
@@ -101,7 +131,8 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
 
             val combinedShelves = buildList {
                 val seenTitles = mutableSetOf<String>()
-                val allShelves = homeFeed?.shelves.orEmpty() +
+                val allShelves = accountDeferred.await() +
+                    homeFeed?.shelves.orEmpty() +
                     newReleasesFeed?.shelves.orEmpty() +
                     exploreFeed?.shelves.orEmpty() +
                     chartsFeed?.shelves.orEmpty()

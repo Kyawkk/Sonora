@@ -422,4 +422,6 @@
     <string name="settings_account_signin_title">ログイン</string>
     <string name="settings_account_failed">ログインが完了しませんでした。もう一度お試しください。</string>
     <string name="settings_account_close">閉じる</string>
+    <string name="home_account_history">アカウントで最近再生</string>
+    <string name="home_account_liked">高く評価した曲</string>
 </resources>

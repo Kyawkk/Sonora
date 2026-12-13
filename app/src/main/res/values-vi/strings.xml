@@ -422,4 +422,6 @@
     <string name="settings_account_signin_title">Đăng nhập</string>
     <string name="settings_account_failed">Đăng nhập chưa hoàn tất. Hãy thử lại.</string>
     <string name="settings_account_close">Đóng</string>
+    <string name="home_account_history">Phát gần đây trên tài khoản của bạn</string>
+    <string name="home_account_liked">Nhạc bạn đã thích</string>
 </resources>

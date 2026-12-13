@@ -424,4 +424,6 @@
     <string name="settings_account_signin_title">Sign in</string>
     <string name="settings_account_failed">Sign-in did not finish. Try again.</string>
     <string name="settings_account_close">Close</string>
+    <string name="home_account_history">Recently played on your account</string>
+    <string name="home_account_liked">Your liked music</string>
 </resources>

@@ -422,4 +422,6 @@
     <string name="settings_account_signin_title">ลงชื่อเข้าใช้</string>
     <string name="settings_account_failed">การลงชื่อเข้าใช้ไม่เสร็จสมบูรณ์ ลองอีกครั้ง</string>
     <string name="settings_account_close">ปิด</string>
+    <string name="home_account_history">เล่นล่าสุดในบัญชีของคุณ</string>
+    <string name="home_account_liked">เพลงที่คุณถูกใจ</string>
 </resources>

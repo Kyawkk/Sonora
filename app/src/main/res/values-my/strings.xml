@@ -422,4 +422,6 @@
     <string name="settings_account_signin_title">ဝင်ရောက်ရန်</string>
     <string name="settings_account_failed">ဝင်ရောက်မှု မပြီးပါ။ ထပ်ကြိုးစားပါ။</string>
     <string name="settings_account_close">ပိတ်ရန်</string>
+    <string name="home_account_history">သင့်အကောင့်တွင် မကြာသေးမီက ဖွင့်ထားသည်များ</string>
+    <string name="home_account_liked">သင်နှစ်သက်ထားသော သီချင်းများ</string>
 </resources>
