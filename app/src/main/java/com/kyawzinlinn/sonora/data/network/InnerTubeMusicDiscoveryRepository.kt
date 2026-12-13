@@ -172,29 +172,59 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         if (songs.isNotEmpty()) sharedSongs[playlistId.removePrefix("VL")] = songs
     }
 
+    private val MAX_WEB_PLAYLIST_PAGES = 30
+
     private val sharedStartVideo = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     override fun rememberPlaylistStart(playlistId: String, videoId: String) {
         sharedStartVideo[playlistId.removePrefix("VL")] = videoId
     }
 
-    private fun fetchWebPlaylist(playlistId: String): JsonObject {
-        val body = buildJsonObject {
-            putJsonObject("context") {
-                putJsonObject("client") {
-                    put("clientName", "WEB")
-                    put("clientVersion", "2.20250101.00.00")
-                    put("hl", clientHl)
-                    put("gl", clientGl)
-                }
-            }
-            put("browseId", "VL" + playlistId)
+    private fun webContext() = buildJsonObject {
+        putJsonObject("client") {
+            put("clientName", "WEB")
+            put("clientVersion", "2.20250101.00.00")
+            put("hl", clientHl)
+            put("gl", clientGl)
         }
-        return postJsonUrl(
-            url = "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false",
-            payload = body,
-            origin = "https://www.youtube.com",
+    }
+
+    private fun postWeb(body: JsonObject): JsonObject = postJsonUrl(
+        url = "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false",
+        payload = body,
+        origin = "https://www.youtube.com",
+    )
+
+    /** Whole regular YouTube playlist: first page plus every "next page" (100 songs each). */
+    private fun fetchWebPlaylistAll(playlistId: String): Pair<List<SongItem>, String?> {
+        val first = postWeb(
+            buildJsonObject {
+                put("context", webContext())
+                put("browseId", "VL" + playlistId)
+            },
         )
+        val title = InnerTubeParser.parseWebPlaylistTitle(first)
+        val songs = LinkedHashMap<String, SongItem>()
+        InnerTubeParser.parseWebPlaylistSongs(first).forEach { songs[it.id] = it }
+        var token = InnerTubeParser.parseWebContinuationToken(first)
+        var pages = 0
+        while (token != null && pages < MAX_WEB_PLAYLIST_PAGES) {
+            val current: String = token
+            val next = runCatching {
+                postWeb(
+                    buildJsonObject {
+                        put("context", webContext())
+                        put("continuation", current)
+                    },
+                )
+            }.getOrNull() ?: break
+            val before = songs.size
+            InnerTubeParser.parseWebPlaylistSongs(next).forEach { songs.putIfAbsent(it.id, it) }
+            if (songs.size == before) break
+            token = InnerTubeParser.parseWebContinuationToken(next)
+            pages++
+        }
+        return songs.values.toList() to title
     }
 
     override suspend fun getPlaylistQueue(playlistId: String, videoId: String?): AppResult<List<SongItem>> = safeCall {
@@ -380,35 +410,23 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         if (normalized.startsWith("MPREb")) return primary
 
         // A regular YouTube playlist (or a mix) often has no YouTube Music page: the browse
-        // answer is empty. The player's queue for it still lists every song, so build the page
-        // from that instead of showing an empty "Playlist".
+        // answer is empty. Build the page from other sources instead of an empty "Playlist".
         val listId = normalized.removePrefix("VL")
-        // The player queue needs a starting song for regular playlists; use the one from the
-        // shared link when we have it.
-        val hint = sharedStartVideo[listId]
-        sharedSongs[listId]?.let { cached ->
-            return AppResult.Success(
-                PlaylistDetail(
-                    id = normalized,
-                    title = (primary as? AppResult.Success)?.data?.title
-                        ?.takeIf { it != AppText.get(R.string.fallback_playlist) }
-                        ?: AppText.get(R.string.fallback_playlist),
-                    artworkUrl = cached.firstOrNull()?.artworkUrl,
-                    songs = cached,
-                ),
-            )
+        // 1. The regular YouTube playlist page lists every song (paged), so prefer it.
+        var songs: List<SongItem> = emptyList()
+        var panelTitle: String? = null
+        runCatching { fetchWebPlaylistAll(listId) }.getOrNull()?.let { (webSongs, webTitle) ->
+            songs = webSongs
+            panelTitle = webTitle
         }
-        val panel = runCatching { fetchPlaylistPanel(listId, hint) }.getOrNull()
-        var songs = panel?.let { InnerTubeParser.parseRadio(it) }.orEmpty()
-        var panelTitle = panel?.let { InnerTubeParser.parsePlaylistPanelTitle(it) }
+        // 2. Mixes and other lists with no page: the player queue (needs a starting song).
         if (songs.isEmpty()) {
-            // Last resort: the regular YouTube playlist page itself.
-            val web = runCatching { fetchWebPlaylist(listId) }.getOrNull()
-            if (web != null) {
-                songs = InnerTubeParser.parseWebPlaylistSongs(web)
-                panelTitle = InnerTubeParser.parseWebPlaylistTitle(web)
-            }
+            val panel = runCatching { fetchPlaylistPanel(listId, sharedStartVideo[listId]) }.getOrNull()
+            songs = panel?.let { InnerTubeParser.parseRadio(it) }.orEmpty()
+            panelTitle = panel?.let { InnerTubeParser.parsePlaylistPanelTitle(it) }
         }
+        // 3. Whatever playback already found for this shared link.
+        if (songs.isEmpty()) songs = sharedSongs[listId].orEmpty()
         if (songs.isEmpty()) return primary
         val title = (primary as? AppResult.Success)?.data?.title
             ?.takeIf { it != AppText.get(R.string.fallback_playlist) }

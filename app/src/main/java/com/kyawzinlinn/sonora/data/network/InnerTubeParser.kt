@@ -316,6 +316,10 @@ internal object InnerTubeParser {
             )
         }.distinctBy { it.id }
 
+    /** Token for the next page of a regular YouTube playlist, or null on the last page. */
+    fun parseWebContinuationToken(root: JsonObject): String? =
+        collectObjectsByKey(root, "continuationCommand").firstNotNullOfOrNull { it["token"]?.asStringOrNull() }
+
     /** Title of a regular YouTube playlist page. */
     fun parseWebPlaylistTitle(root: JsonObject): String? =
         collectObjectsByKey(root, "playlistMetadataRenderer").firstOrNull()?.get("title")?.asStringOrNull()
