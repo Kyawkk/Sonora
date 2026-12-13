@@ -547,9 +547,19 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
                         userAgent = client.userAgent,
                         visitorData = visitorData,
                     )
+                }.onFailure {
+                    android.util.Log.w("Sonora.Net", "player ${client.clientJson["clientName"]} failed for $normalized: ${it.javaClass.simpleName} ${it.message.orEmpty().take(80)}")
                 }.getOrNull() ?: continue
 
                 val url = InnerTubeParser.extractBestAudioStreamUrl(root, quality)
+                if (url.isNullOrBlank()) {
+                    val status = (root["playabilityStatus"] as? JsonObject)
+                    android.util.Log.w(
+                        "Sonora.Net",
+                        "player ${client.clientJson["clientName"]} no stream for $normalized: " +
+                            "${status?.get("status")} ${status?.get("reason")}",
+                    )
+                }
                 if (!url.isNullOrBlank()) {
                     streamHeadersHolder?.putHeaders(
                         url,
