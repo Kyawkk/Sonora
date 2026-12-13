@@ -299,6 +299,28 @@ internal object InnerTubeParser {
                 ?: panel["title"]?.extractRunsText()
         }?.trim()?.takeIf { it.isNotEmpty() }
 
+    /** Songs of a regular YouTube playlist page (WEB client browse: playlistVideoRenderer rows). */
+    fun parseWebPlaylistSongs(root: JsonObject): List<SongItem> =
+        collectObjectsByKey(root, "playlistVideoRenderer").mapNotNull { item ->
+            val id = item["videoId"]?.asStringOrNull() ?: return@mapNotNull null
+            val title = item["title"]?.extractRunsText()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val artist = item["shortBylineText"]?.extractRunsText()
+                ?.removeSuffix(" - Topic")?.trim().orEmpty()
+            val seconds = item["lengthSeconds"]?.asLongOrNull() ?: 0L
+            SongItem(
+                id = id,
+                title = title,
+                artist = artist,
+                artworkUrl = "https://i.ytimg.com/vi/$id/hqdefault.jpg",
+                durationMs = seconds * 1000L,
+            )
+        }.distinctBy { it.id }
+
+    /** Title of a regular YouTube playlist page. */
+    fun parseWebPlaylistTitle(root: JsonObject): String? =
+        collectObjectsByKey(root, "playlistMetadataRenderer").firstOrNull()?.get("title")?.asStringOrNull()
+            ?: collectObjectsByKey(root, "playlistHeaderRenderer").firstOrNull()?.get("title")?.extractRunsText()
+
     /** A two-row card that links to an artist channel (UC…), e.g. in "Fans might also like". */
     private fun parseTwoRowArtist(renderer: JsonObject): ArtistSummary? {
         val browseId = renderer["navigationEndpoint"]?.asObjectOrNull()

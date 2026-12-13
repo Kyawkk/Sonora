@@ -110,6 +110,7 @@ class AppViewModel @Inject constructor(
         when (parsed) {
             is ParsedExternalIntent.OpenPlaylist -> {
                 // Open the playlist page and start playing it right away.
+                parsed.startVideoId?.let { discoveryRepository?.rememberPlaylistStart(parsed.playlistId, it) }
                 _pendingPlaylistRoute.value = parsed.playlistId
                 playSharedPlaylist(parsed.playlistId, parsed.startVideoId)
             }

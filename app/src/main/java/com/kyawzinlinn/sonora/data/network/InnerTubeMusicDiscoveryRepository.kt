@@ -166,6 +166,31 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         return postInnerTube("next", body)
     }
 
+    private val sharedStartVideo = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    override fun rememberPlaylistStart(playlistId: String, videoId: String) {
+        sharedStartVideo[playlistId.removePrefix("VL")] = videoId
+    }
+
+    private fun fetchWebPlaylist(playlistId: String): JsonObject {
+        val body = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", "WEB")
+                    put("clientVersion", "2.20250101.00.00")
+                    put("hl", clientHl)
+                    put("gl", clientGl)
+                }
+            }
+            put("browseId", "VL" + playlistId)
+        }
+        return postJsonUrl(
+            url = "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false",
+            payload = body,
+            origin = "https://www.youtube.com",
+        )
+    }
+
     override suspend fun getPlaylistQueue(playlistId: String, videoId: String?): AppResult<List<SongItem>> = safeCall {
         InnerTubeParser.parseRadio(fetchPlaylistPanel(playlistId, videoId))
     }
@@ -352,12 +377,24 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         // answer is empty. The player's queue for it still lists every song, so build the page
         // from that instead of showing an empty "Playlist".
         val listId = normalized.removePrefix("VL")
-        val panel = runCatching { fetchPlaylistPanel(listId, null) }.getOrNull() ?: return primary
-        val songs = InnerTubeParser.parseRadio(panel)
+        // The player queue needs a starting song for regular playlists; use the one from the
+        // shared link when we have it.
+        val hint = sharedStartVideo[listId]
+        val panel = runCatching { fetchPlaylistPanel(listId, hint) }.getOrNull()
+        var songs = panel?.let { InnerTubeParser.parseRadio(it) }.orEmpty()
+        var panelTitle = panel?.let { InnerTubeParser.parsePlaylistPanelTitle(it) }
+        if (songs.isEmpty()) {
+            // Last resort: the regular YouTube playlist page itself.
+            val web = runCatching { fetchWebPlaylist(listId) }.getOrNull()
+            if (web != null) {
+                songs = InnerTubeParser.parseWebPlaylistSongs(web)
+                panelTitle = InnerTubeParser.parseWebPlaylistTitle(web)
+            }
+        }
         if (songs.isEmpty()) return primary
         val title = (primary as? AppResult.Success)?.data?.title
             ?.takeIf { it != AppText.get(R.string.fallback_playlist) }
-            ?: InnerTubeParser.parsePlaylistPanelTitle(panel)
+            ?: panelTitle
             ?: AppText.get(R.string.fallback_playlist)
         return AppResult.Success(
             PlaylistDetail(

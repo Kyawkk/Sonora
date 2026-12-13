@@ -36,6 +36,9 @@ interface MusicDiscoveryRepository {
         continuation: String? = null,
     ): AppResult<PaginatedSearchResults> = AppResult.Success(PaginatedSearchResults())
     suspend fun getSearchSuggestions(query: String): AppResult<List<String>>
+    /** Remembers the song a shared playlist link starts at, so its page can load the queue. */
+    fun rememberPlaylistStart(playlistId: String, videoId: String) {}
+
     suspend fun getPlaylistDetail(playlistId: String): AppResult<PlaylistDetail>
     suspend fun getArtistDetail(artistId: String): AppResult<ArtistDetail>
     suspend fun getCategoryPage(
