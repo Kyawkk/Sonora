@@ -38,16 +38,22 @@ internal class GeniusLyricsScraper(
     }
 
     private fun findSongUrl(client: OkHttpClient, title: String, artist: String): String? {
-        val url = "https://genius.com/api/search/song".toHttpUrl().newBuilder()
-            .addQueryParameter("q", "$title $artist".trim())
-            .build()
-        val body = get(client, url.toString(), accept = "application/json") ?: return null
-        val hits = runCatching {
-            json.parseToJsonElement(body).jsonObject["response"]?.jsonObject
-                ?.get("sections")?.jsonArray?.firstOrNull()?.jsonObject
-                ?.get("hits") as? JsonArray
-        }.getOrNull() ?: return null
-        return pickSongUrl(hits.mapNotNull { (it as? JsonObject)?.get("result") as? JsonObject }, title, artist)
+        // Full query first; then the title alone, which finds songs whose artist is spelled
+        // differently on Genius.
+        for (query in listOf("$title $artist".trim(), title).distinct()) {
+            val url = "https://genius.com/api/search/song".toHttpUrl().newBuilder()
+                .addQueryParameter("q", query)
+                .build()
+            val body = get(client, url.toString(), accept = "application/json") ?: continue
+            val hits = runCatching {
+                json.parseToJsonElement(body).jsonObject["response"]?.jsonObject
+                    ?.get("sections")?.jsonArray?.firstOrNull()?.jsonObject
+                    ?.get("hits") as? JsonArray
+            }.getOrNull() ?: continue
+            val picked = pickSongUrl(hits.mapNotNull { (it as? JsonObject)?.get("result") as? JsonObject }, title, artist)
+            if (picked != null) return picked
+        }
+        return null
     }
 
     private fun get(client: OkHttpClient, url: String, accept: String = "text/html"): String? {
@@ -68,17 +74,22 @@ internal class GeniusLyricsScraper(
          * Best search result whose artist matches and whose title matches: exact first, then one
          * that starts with the other, then one that merely contains the other (min 4 letters, so a
          * short title like "Love" doesn't match any song with that word in it).
+         *
+         * Titles are compared in two forms, with and without their bracketed text, because the
+         * same song can be "Name (Other Script)" on one side and "Name (feat. X)" on the other.
          */
         fun pickSongUrl(results: List<JsonObject>, title: String, artist: String): String? {
-            val wantTitle = norm(title)
+            val wantTitles = titleForms(title)
             val wantArtist = norm(artist)
-            if (wantTitle.isEmpty()) return null
+            if (wantTitles.isEmpty()) return null
             var bestUrl: String? = null
             var bestRank = Int.MAX_VALUE
             for (r in results) {
                 val url = r["url"]?.jsonPrimitive?.contentOrNull ?: continue
-                val gotTitle = norm(r["title"]?.jsonPrimitive?.contentOrNull.orEmpty())
-                if (gotTitle.isEmpty() || gotTitle.contains("translation")) continue
+                val rawTitle = r["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val gotTitles = titleForms(rawTitle) +
+                    titleForms(r["title_with_featured"]?.jsonPrimitive?.contentOrNull.orEmpty())
+                if (gotTitles.isEmpty() || gotTitles.any { it.contains("translation") }) continue
                 val gotArtist = norm(
                     r["primary_artist"]?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull.orEmpty() +
                         " " + r["artist_names"]?.jsonPrimitive?.contentOrNull.orEmpty(),
@@ -86,24 +97,35 @@ internal class GeniusLyricsScraper(
                 val artistOk = wantArtist.isEmpty() || gotArtist.contains(wantArtist) ||
                     wantArtist.split(' ').any { it.length >= 3 && gotArtist.contains(it) }
                 if (!artistOk) continue
-                val rank = when {
-                    gotTitle == wantTitle -> 0
-                    gotTitle.startsWith(wantTitle) || wantTitle.startsWith(gotTitle) && gotTitle.length >= 3 -> 1
-                    minOf(gotTitle.length, wantTitle.length) >= 4 &&
-                        (gotTitle.contains(wantTitle) || wantTitle.contains(gotTitle)) -> 2
-                    else -> continue
-                }
+                val rank = wantTitles.minOf { w -> gotTitles.minOf { g -> titleRank(w, g) } }
                 if (rank < bestRank) {
                     bestRank = rank
                     bestUrl = url
                 }
             }
-            return bestUrl
+            return bestUrl.takeIf { bestRank < NO_MATCH }
         }
 
+        private const val NO_MATCH = 99
+
+        /** 0 = exact, 1 = starts with, 2 = contains, [NO_MATCH] = different. */
+        private fun titleRank(want: String, got: String): Int = when {
+            want.isEmpty() || got.isEmpty() -> NO_MATCH
+            got == want -> 0
+            got.startsWith(want) || (want.startsWith(got) && got.length >= 3) -> 1
+            minOf(got.length, want.length) >= 4 && (got.contains(want) || want.contains(got)) -> 2
+            else -> NO_MATCH
+        }
+
+        /** Title without bracketed text, and with it kept (brackets dropped). */
+        private fun titleForms(title: String): List<String> = listOf(
+            norm(title.replace(Regex("""\([^)]*\)|\[[^]]*]"""), " ")),
+            norm(title),
+        ).filter { it.isNotEmpty() }.distinct()
+
         private fun norm(s: String): String = s.lowercase()
-            .replace(Regex("""\([^)]*\)|\[[^]]*]"""), " ")
-            .replace(Regex("""[^\p{L}\p{N} ]"""), " ")
+            // Keep letters, combining marks (Burmese, Thai, ... vowels and tones) and digits.
+            .replace(Regex("""[^\p{L}\p{M}\p{N} ]"""), " ")
             .replace(Regex("""\s+"""), " ")
             .trim()
 

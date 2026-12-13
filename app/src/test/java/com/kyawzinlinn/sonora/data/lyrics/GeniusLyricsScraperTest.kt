@@ -51,4 +51,19 @@ class GeniusLyricsScraperTest {
         assertEquals("https://genius.com/live", GeniusLyricsScraper.pickSongUrl(results, "Big Hit", "Some Artist"))
         assertNull(GeniusLyricsScraper.pickSongUrl(results, "Hit", "Some Artist"))
     }
+
+    @Test
+    fun `romanized name in brackets and other scripts still match`() {
+        val results = Json.parseToJsonElement(
+            """[{"title":"အစားထိုး (A Sar Htoe)","url":"https://genius.com/burmese","primary_artist":{"name":"Bunny Phyoe"},"artist_names":"Bunny Phyoe (Ft. Myet Myet)"}]""",
+        ).let { (it as kotlinx.serialization.json.JsonArray).map { e -> e.jsonObject } }
+        assertEquals(
+            "https://genius.com/burmese",
+            GeniusLyricsScraper.pickSongUrl(results, "A Sar Htoe", "Bunny Phyoe"),
+        )
+        assertEquals(
+            "https://genius.com/burmese",
+            GeniusLyricsScraper.pickSongUrl(results, "အစားထိုး", "Bunny Phyoe"),
+        )
+    }
 }
