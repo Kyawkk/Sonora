@@ -805,17 +805,31 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         if (!visitorData.isNullOrBlank()) {
             requestBuilder.header("X-Goog-Visitor-Id", visitorData)
         }
-        if (authenticated) {
-            session?.authHeaders(origin)?.forEach { (name, value) -> requestBuilder.header(name, value) }
+        // The session only ever goes to music.youtube.com over HTTPS, and a signed request never
+        // follows a redirect, so the cookies cannot be handed to another host.
+        var signed = false
+        if (authenticated && session != null) {
+            val target = url.toHttpUrl()
+            if (target.isHttps && target.host == "music.youtube.com") {
+                session.authHeaders(origin)?.let { headers ->
+                    headers.forEach { (name, value) -> requestBuilder.header(name, value) }
+                    signed = true
+                }
+            }
         }
 
-        val responseText = executeRequest(requestBuilder.build())
+        val responseText = executeRequest(requestBuilder.build(), signed)
         return json.parseToJsonElement(responseText) as? JsonObject
             ?: throw IOException("Unexpected response format")
     }
 
-    private fun executeRequest(request: Request): String {
-        okHttpClient.newCall(request).execute().use { response ->
+    private val noRedirectClient by lazy {
+        okHttpClient.newBuilder().followRedirects(false).followSslRedirects(false).build()
+    }
+
+    private fun executeRequest(request: Request, signed: Boolean = false): String {
+        (if (signed) noRedirectClient else okHttpClient).newCall(request).execute().use { response ->
+            if (signed && response.code == 401) session?.onUnauthorized()
             if (response.code == 429) throw RateLimitedException()
             if (!response.isSuccessful) {
                 val message = runCatching { response.body?.string().orEmpty() }.getOrDefault("")

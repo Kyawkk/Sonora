@@ -102,6 +102,10 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { trackPlaybackLauncher.playRadio(station.toPlaybackTrack()) }
     }
 
+    /** The signed-in YouTube Music account, shown at the top right of Home. */
+    val accountState: StateFlow<com.kyawzinlinn.sonora.data.account.AccountState> =
+        session?.state ?: MutableStateFlow(com.kyawzinlinn.sonora.data.account.AccountState())
+
     private val _uiState = MutableStateFlow<HomeUiState>(HomeUiState.Loading)
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 

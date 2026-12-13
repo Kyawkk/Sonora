@@ -424,4 +424,5 @@
     <string name="settings_account_close">ปิด</string>
     <string name="home_account_history">เล่นล่าสุดในบัญชีของคุณ</string>
     <string name="home_account_liked">เพลงที่คุณถูกใจ</string>
+    <string name="settings_account_expired">เซสชัน YouTube Music ของคุณสิ้นสุดแล้ว ลงชื่อเข้าใช้อีกครั้งเพื่อดูบัญชีของคุณในหน้าหลัก</string>
 </resources>

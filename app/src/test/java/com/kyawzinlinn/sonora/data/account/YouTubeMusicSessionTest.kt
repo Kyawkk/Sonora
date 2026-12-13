@@ -26,4 +26,13 @@ class YouTubeMusicSessionTest {
         assertNull(YouTubeMusicSession.sapisid("SAPISID="))
         assertNull(YouTubeMusicSession.sapisid(""))
     }
+
+    @Test
+    fun `only the signing cookies are kept`() {
+        val kept = YouTubeMusicSession.filterCookies(
+            "PREF=f6=4; SID=a; VISITOR_INFO1_LIVE=v; SAPISID=b; YSC=y; __Secure-3PAPISID=c; NID=n",
+        )
+        assertEquals("SID=a; SAPISID=b; __Secure-3PAPISID=c", kept)
+        assertEquals("", YouTubeMusicSession.filterCookies("PREF=1; YSC=2"))
+    }
 }

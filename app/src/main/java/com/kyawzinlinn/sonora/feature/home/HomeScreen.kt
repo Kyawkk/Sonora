@@ -38,6 +38,14 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import coil3.compose.AsyncImage
+import com.kyawzinlinn.sonora.data.account.AccountState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material3.Icon
@@ -129,6 +137,7 @@ fun HomeScreen(
     onArtistClick: (String) -> Unit = {},
     onSeeAllClick: (HomeShelf) -> Unit = {},
     onGenreClick: (title: String, browseId: String?, params: String?) -> Unit = { _, _, _ -> },
+    onAccountClick: () -> Unit = {},
     onRadioClick: () -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -149,6 +158,7 @@ fun HomeScreen(
     val playbackMessage by viewModel.playbackMessage.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val radioStations by viewModel.radioStations.collectAsStateWithLifecycle()
+    val account by viewModel.accountState.collectAsStateWithLifecycle()
 
     LaunchedEffect(playbackMessage) {
         val msg = playbackMessage
@@ -234,6 +244,8 @@ fun HomeScreen(
                             onGenreClick = onGenreClick,
                             onBecauseSongClick = viewModel::playBecauseSong,
                             onRadioClick = onRadioClick,
+                            account = account,
+                            onAccountClick = onAccountClick,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -274,6 +286,8 @@ private fun HomeContent(
     onGenreClick: (title: String, browseId: String?, params: String?) -> Unit = { _, _, _ -> },
     onBecauseSongClick: (SongItem) -> Unit = {},
     onRadioClick: () -> Unit,
+    account: AccountState = AccountState(),
+    onAccountClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val fallbackTitle = stringResource(R.string.home_browse_genres)
@@ -878,6 +892,8 @@ private fun HomeContent(
         moodChips = moodChips,
         onMoodSelected = onMoodSelected,
         onTitleClick = scrollToTop,
+        account = account,
+        onAccountClick = onAccountClick,
         onStatusBarStripMeasured = { statusBarStrip = it },
         modifier = Modifier.align(Alignment.TopCenter),
     )
@@ -1140,6 +1156,8 @@ private fun HomeMotionHeader(
     moodChips: List<HomeMood>,
     onMoodSelected: (HomeMood?) -> Unit,
     onTitleClick: () -> Unit,
+    account: AccountState,
+    onAccountClick: () -> Unit,
     onStatusBarStripMeasured: (Dp) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1194,6 +1212,14 @@ private fun HomeMotionHeader(
                     onMoodSelected = onMoodSelected,
                 )
             }
+            // Top right: who is signed in. Only present while an account is signed in.
+            if (account.signedIn) {
+                HomeAccountAvatar(
+                    account = account,
+                    onClick = onAccountClick,
+                    modifier = Modifier.layoutId("home_account"),
+                )
+            }
         }
     }
 }
@@ -1222,13 +1248,16 @@ private fun HomeHeaderLayout(
 
         val titleMeasurable = measurables.first { it.layoutId == "home_title" }
         val chipsMeasurable = measurables.first { it.layoutId == "home_chips" }
+        val avatar = measurables.firstOrNull { it.layoutId == "home_account" }?.measure(Constraints())
+        // Once the chips sit beside the title, keep them clear of the account picture.
+        val avatarReserve = if (avatar != null) avatar.width + marginStart else 0
         val title = titleMeasurable.measure(Constraints())
         val scale = androidx.compose.ui.util.lerp(1f, HomeTitleCollapsedScale, eased)
         val scaledTitleWidth = title.width * scale
 
         // Chips start under the title and slide up beside it as the header collapses.
         val chipsX = androidx.compose.ui.util.lerp(0f, marginStart + scaledTitleWidth + chipGap, eased).roundToInt()
-        val chipsWidth = (width - chipsX).coerceAtLeast(0)
+        val chipsWidth = (width - chipsX - (avatarReserve * eased).roundToInt()).coerceAtLeast(0)
         val chips = chipsMeasurable.measure(Constraints(minWidth = chipsWidth, maxWidth = chipsWidth))
 
         val titleCenter = androidx.compose.ui.util.lerp(gap + title.height / 2f, height / 2f, eased)
@@ -1245,6 +1274,41 @@ private fun HomeHeaderLayout(
                 transformOrigin = TransformOrigin(0f, 0.5f)
             }
             chips.place(chipsX, chipsY.roundToInt())
+            avatar?.place(width - marginStart - avatar.width, (titleCenter - avatar.height / 2f).roundToInt())
+        }
+    }
+}
+
+/** The signed-in account's picture (or a placeholder) at the top right of Home. */
+@Composable
+private fun HomeAccountAvatar(
+    account: AccountState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = stringResource(R.string.settings_summary_account_in, account.name ?: account.handle.orEmpty())
+    Box(
+        modifier = modifier
+            .size(40.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primaryContainer)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!account.avatarUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = account.avatarUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Rounded.AccountCircle,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
         }
     }
 }

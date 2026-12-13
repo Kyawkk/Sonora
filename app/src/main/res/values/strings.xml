@@ -426,4 +426,5 @@
     <string name="settings_account_close">Close</string>
     <string name="home_account_history">Recently played on your account</string>
     <string name="home_account_liked">Your liked music</string>
+    <string name="settings_account_expired">Your YouTube Music session ended. Sign in again to see your account on Home.</string>
 </resources>

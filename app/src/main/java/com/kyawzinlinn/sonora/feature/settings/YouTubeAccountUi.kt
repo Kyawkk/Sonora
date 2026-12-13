@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebStorage
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -31,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,6 +51,10 @@ import coil3.compose.AsyncImage
 import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
 import com.kyawzinlinn.sonora.data.account.AccountState
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.WindowManager
 
 /** Settings page: sign in to / out of YouTube Music, with an honest note about what that means. */
 @Composable
@@ -112,6 +120,13 @@ internal fun AccountPage(
                 Text(stringResource(R.string.settings_account_signout))
             }
         } else {
+            if (account.expired) {
+                Text(
+                    text = stringResource(R.string.settings_account_expired),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
             Text(
                 text = stringResource(R.string.settings_account_intro),
                 style = MaterialTheme.typography.bodyLarge,
@@ -155,6 +170,13 @@ internal fun YouTubeSignInScreen(
     var finished by remember { mutableStateOf(false) }
     BackHandler(onBack = onClose)
 
+    // Keep the sign-in page out of screenshots, screen recordings and the recent-apps preview.
+    val activity = LocalContext.current.findActivity()
+    DisposableEffect(activity) {
+        activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -188,10 +210,17 @@ internal fun YouTubeSignInScreen(
                 WebView(context).apply {
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     // Google refuses sign-in inside an embedded WebView; present a normal mobile browser.
                     settings.userAgentString = settings.userAgentString.replace("; wv", "").replace("Version/4.0 ", "")
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     webViewClient = object : WebViewClient() {
+                        // Only Google / YouTube pages over HTTPS may load; everything else is blocked.
+                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+                            !isAllowedSignInUrl(request.url.scheme, request.url.host)
+
                         override fun onPageFinished(view: WebView, url: String?) {
                             if (finished || url == null) return
                             if (runCatching { Uri.parse(url).host }.getOrNull() != "music.youtube.com") return
@@ -221,4 +250,19 @@ private fun wipeWebData() {
     CookieManager.getInstance().removeAllCookies(null)
     CookieManager.getInstance().flush()
     WebStorage.getInstance().deleteAllData()
+}
+
+private val SIGN_IN_HOSTS = Regex(
+    """^(?:.+\.)?(?:google\.(?:com|co\.[a-z]{2}|com\.[a-z]{2}|[a-z]{2,3})|youtube\.com|gstatic\.com|""" +
+        """googleusercontent\.com|googleapis\.com|ggpht\.com)$""",
+)
+
+/** Google sign-in may move between Google domains, but never to another site or over plain HTTP. */
+internal fun isAllowedSignInUrl(scheme: String?, host: String?): Boolean =
+    scheme == "https" && host != null && SIGN_IN_HOSTS.matches(host.lowercase())
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

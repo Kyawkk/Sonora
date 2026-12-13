@@ -424,4 +424,5 @@
     <string name="settings_account_close">关闭</string>
     <string name="home_account_history">你的账号最近播放</string>
     <string name="home_account_liked">你喜欢的音乐</string>
+    <string name="settings_account_expired">你的 YouTube Music 会话已失效。请重新登录，以便在首页查看你的账号。</string>
 </resources>

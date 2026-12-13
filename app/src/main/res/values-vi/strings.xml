@@ -424,4 +424,5 @@
     <string name="settings_account_close">Đóng</string>
     <string name="home_account_history">Phát gần đây trên tài khoản của bạn</string>
     <string name="home_account_liked">Nhạc bạn đã thích</string>
+    <string name="settings_account_expired">Phiên YouTube Music của bạn đã hết hạn. Hãy đăng nhập lại để xem tài khoản trên Trang chủ.</string>
 </resources>

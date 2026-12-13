@@ -442,6 +442,7 @@ fun SonoraAppShell(
                                         ),
                                     )
                                 },
+                                onAccountClick = { navigateToTopLevel(TopLevelDestination.SETTINGS) },
                                 onRadioClick = {
                                     navController.navigate(SonoraRoute.RadioStations)
                                 },

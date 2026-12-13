@@ -424,4 +424,5 @@
     <string name="settings_account_close">ပိတ်ရန်</string>
     <string name="home_account_history">သင့်အကောင့်တွင် မကြာသေးမီက ဖွင့်ထားသည်များ</string>
     <string name="home_account_liked">သင်နှစ်သက်ထားသော သီချင်းများ</string>
+    <string name="settings_account_expired">သင့် YouTube Music session ပြီးဆုံးသွားပါပြီ။ Home တွင် သင့်အကောင့်ကို ကြည့်ရန် ထပ်မံဝင်ရောက်ပါ။</string>
 </resources>
