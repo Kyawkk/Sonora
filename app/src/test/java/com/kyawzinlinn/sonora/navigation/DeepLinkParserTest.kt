@@ -95,4 +95,28 @@ class DeepLinkParserTest {
             DeepLinkParser.parseUri("https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RDAMVMdQw4w9WgXcQ"),
         )
     }
+
+    @Test
+    fun parseUri_sharedMusicPlaylistWithTracking_returnsOpenPlaylist() {
+        val result = DeepLinkParser.parseUri("https://music.youtube.com/playlist?list=PLabc123XYZ_-9&si=tracking123")
+        assertEquals(ParsedExternalIntent.OpenPlaylist("PLabc123XYZ_-9"), result)
+    }
+
+    @Test
+    fun parseUri_watchWithPlaylist_opensPlaylistFromThatSong() {
+        val result = DeepLinkParser.parseUri("https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=PLabc123XYZ_-9")
+        assertEquals(ParsedExternalIntent.OpenPlaylist("PLabc123XYZ_-9", startVideoId = "dQw4w9WgXcQ"), result)
+    }
+
+    @Test
+    fun parseUri_watchWithAutoMix_playsSingleVideo() {
+        val result = DeepLinkParser.parseUri("https://music.youtube.com/watch?v=dQw4w9WgXcQ&list=RDAMVMdQw4w9WgXcQ")
+        assertEquals(ParsedExternalIntent.PlayVideo("dQw4w9WgXcQ"), result)
+    }
+
+    @Test
+    fun parseSharedText_playlistMessage_returnsOpenPlaylist() {
+        val result = DeepLinkParser.parseSharedText("Listen to this https://music.youtube.com/playlist?list=PLabc123XYZ_-9 now")
+        assertEquals(ParsedExternalIntent.OpenPlaylist("PLabc123XYZ_-9"), result)
+    }
 }

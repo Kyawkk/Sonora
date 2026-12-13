@@ -109,7 +109,9 @@ class AppViewModel @Inject constructor(
 
         when (parsed) {
             is ParsedExternalIntent.OpenPlaylist -> {
+                // Open the playlist page and start playing it right away.
                 _pendingPlaylistRoute.value = parsed.playlistId
+                playSharedPlaylist(parsed.playlistId, parsed.startVideoId)
             }
             is ParsedExternalIntent.OpenArtist -> {
                 _pendingArtistRoute.value = parsed.artistId
@@ -123,6 +125,20 @@ class AppViewModel @Inject constructor(
                     }
                 }
             }
+        }
+    }
+
+    private fun playSharedPlaylist(playlistId: String, startVideoId: String?) {
+        val repo = discoveryRepository ?: return
+        val launcher = trackPlaybackLauncher ?: return
+        viewModelScope.launch {
+            val detail = (repo.getPlaylistDetail(playlistId) as? AppResult.Success)?.data ?: return@launch
+            if (detail.songs.isEmpty()) return@launch
+            val start = startVideoId
+                ?.let { id -> detail.songs.indexOfFirst { it.id == id } }
+                ?.takeIf { it >= 0 }
+                ?: 0
+            launcher.playPlaylistSongs(detail.songs, start)
         }
     }
 

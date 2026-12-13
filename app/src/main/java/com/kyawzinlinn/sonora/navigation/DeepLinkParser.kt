@@ -4,7 +4,8 @@ import java.net.URI
 
 sealed interface ParsedExternalIntent {
     data class PlayVideo(val videoId: String) : ParsedExternalIntent
-    data class OpenPlaylist(val playlistId: String) : ParsedExternalIntent
+    /** [startVideoId]: a song inside the playlist the link points at (watch?v=…&list=…). */
+    data class OpenPlaylist(val playlistId: String, val startVideoId: String? = null) : ParsedExternalIntent
     data class OpenArtist(val artistId: String) : ParsedExternalIntent
 }
 
@@ -51,6 +52,11 @@ object DeepLinkParser {
             val videoId = queryParams["v"]
 
             if (!videoId.isNullOrBlank() && VIDEO_ID_REGEX.matches(videoId)) {
+                // A real playlist link with a song in it: play that playlist from that song.
+                // Auto-generated mixes (RD…) have no browsable page, so those play as a single song + radio.
+                if (!listId.isNullOrBlank() && PLAYLIST_ID_REGEX.matches(listId) && !listId.startsWith("RD")) {
+                    return ParsedExternalIntent.OpenPlaylist(listId, startVideoId = videoId)
+                }
                 return ParsedExternalIntent.PlayVideo(videoId)
             }
             if (!listId.isNullOrBlank() && PLAYLIST_ID_REGEX.matches(listId)) {
