@@ -171,28 +171,10 @@ class TrackPlaybackLauncher @Inject constructor(
             var remainingAhead = (latestSnapshot.queue.size - 1 - latestSnapshot.currentIndex).coerceAtLeast(0)
             val queuedIds = latestSnapshot.queue.map { it.id }.toMutableSet()
 
-            while (remainingAhead < 3 && nextPendingIndex < pendingSourceQueue.size) {
-                val candidate = pendingSourceQueue[nextPendingIndex++]
-                publishUpcoming()
-                if (candidate.id in queuedIds) continue
-                val nextRes = resolveTrackOfflineFirst(candidate, activeQuality)
-                if (nextRes is AppResult.Success) {
-                    playbackController.addToQueue(nextRes.data)
-                    queuedIds.add(candidate.id)
-                    remainingAhead++
-                }
-            }
-
-            if (autoplayRadio &&
-                remainingAhead == 0 &&
-                nextPendingIndex >= pendingSourceQueue.size &&
-                lastAutoRadioSeedId != latestTrack.id
-            ) {
-                lastAutoRadioSeedId = latestTrack.id
-                val query = "${latestTrack.title} ${latestTrack.artist}".trim()
-                val related = (discoveryRepository.search(query) as? AppResult.Success)?.data?.songs.orEmpty()
-                for (candidate in related) {
-                    if (remainingAhead >= 3) break
+            suspend fun loadWaitingSongs() {
+                while (remainingAhead < 3 && nextPendingIndex < pendingSourceQueue.size) {
+                    val candidate = pendingSourceQueue[nextPendingIndex++]
+                    publishUpcoming()
                     if (candidate.id in queuedIds) continue
                     val nextRes = resolveTrackOfflineFirst(candidate, activeQuality)
                     if (nextRes is AppResult.Success) {
@@ -200,6 +182,26 @@ class TrackPlaybackLauncher @Inject constructor(
                         queuedIds.add(candidate.id)
                         remainingAhead++
                     }
+                }
+            }
+            loadWaitingSongs()
+
+            // Nothing left to play: continue with YouTube Music's real "Up next" list for this song
+            // (the same list the YouTube Music app shows). The whole list goes into Up next at once,
+            // so the queue screen shows it right away; songs get their stream URLs as they come up.
+            if (autoplayRadio &&
+                remainingAhead == 0 &&
+                nextPendingIndex >= pendingSourceQueue.size &&
+                lastAutoRadioSeedId != latestTrack.id
+            ) {
+                lastAutoRadioSeedId = latestTrack.id
+                val upNext = (discoveryRepository.getRadio(latestTrack.id) as? AppResult.Success)?.data.orEmpty()
+                val known = (pendingSourceQueue.map { it.id } + queuedIds).toSet()
+                val fresh = upNext.filter { it.id !in known }
+                if (fresh.isNotEmpty()) {
+                    pendingSourceQueue = pendingSourceQueue + fresh
+                    publishUpcoming()
+                    loadWaitingSongs()
                 }
             }
         }
