@@ -42,9 +42,13 @@ object DeepLinkParser {
         if ((scheme == "https" || scheme == "http") && host in ALLOWED_YT_HOSTS) {
             if (host == "youtu.be") {
                 val id = uri.path.orEmpty().trim('/').substringBefore('/')
-                return id.takeIf { VIDEO_ID_REGEX.matches(it) }?.let {
-                    ParsedExternalIntent.PlayVideo(it)
+                if (!VIDEO_ID_REGEX.matches(id)) return null
+                // youtu.be/<song>?list=PL… is how the YouTube app shares a song inside a playlist.
+                val shortListId = parseQueryParams(uri.rawQuery)["list"]
+                if (!shortListId.isNullOrBlank() && PLAYLIST_ID_REGEX.matches(shortListId) && !shortListId.startsWith("RD")) {
+                    return ParsedExternalIntent.OpenPlaylist(shortListId, startVideoId = id)
                 }
+                return ParsedExternalIntent.PlayVideo(id)
             }
 
             val queryParams = parseQueryParams(uri.rawQuery)

@@ -49,6 +49,13 @@ interface MusicDiscoveryRepository {
 
     /** YouTube Music's endless radio for a song (its "RDAMVM" mix), seed song excluded or first. */
     suspend fun getRadio(videoId: String): AppResult<List<SongItem>> = AppResult.Success(emptyList())
+
+    /**
+     * The playable queue of any playlist through the player's "next" endpoint. Works for regular
+     * YouTube playlists and mixes that have no YouTube Music page. [videoId] picks the start song.
+     */
+    suspend fun getPlaylistQueue(playlistId: String, videoId: String? = null): AppResult<List<SongItem>> =
+        AppResult.Success(emptyList())
     suspend fun resolveStreamUrl(
         videoId: String,
         quality: AudioQualityConfig = AudioQualityConfig.HIGH,

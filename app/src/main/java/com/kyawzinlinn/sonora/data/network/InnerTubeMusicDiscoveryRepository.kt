@@ -148,6 +148,23 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         InnerTubeParser.parseRadio(postInnerTube("next", body))
     }
 
+    override suspend fun getPlaylistQueue(playlistId: String, videoId: String?): AppResult<List<SongItem>> = safeCall {
+        val body = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", "WEB_REMIX")
+                    put("clientVersion", webRemixVersion)
+                    put("hl", clientHl)
+                    put("gl", clientGl)
+                }
+            }
+            put("playlistId", playlistId)
+            if (!videoId.isNullOrBlank()) put("videoId", videoId)
+            put("enablePersistentPlaylistPanel", true)
+        }
+        InnerTubeParser.parseRadio(postInnerTube("next", body))
+    }
+
     override suspend fun getMoodsAndGenres(): AppResult<List<BrowseCategorySection>> = safeCall {
         val root = postInnerTube("browse", webRemixContext(browseId = "FEmusic_moods_and_genres"))
         InnerTubeParser.parseMoodsAndGenres(root)

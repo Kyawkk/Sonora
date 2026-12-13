@@ -132,13 +132,18 @@ class AppViewModel @Inject constructor(
         val repo = discoveryRepository ?: return
         val launcher = trackPlaybackLauncher ?: return
         viewModelScope.launch {
-            val detail = (repo.getPlaylistDetail(playlistId) as? AppResult.Success)?.data ?: return@launch
-            if (detail.songs.isEmpty()) return@launch
+            // YouTube Music playlists have a page with the full track list. Regular YouTube
+            // playlists and mixes often don't, so fall back to the player's own queue for them.
+            var songs = (repo.getPlaylistDetail(playlistId) as? AppResult.Success)?.data?.songs.orEmpty()
+            if (songs.isEmpty()) {
+                songs = (repo.getPlaylistQueue(playlistId, startVideoId) as? AppResult.Success)?.data.orEmpty()
+            }
+            if (songs.isEmpty()) return@launch
             val start = startVideoId
-                ?.let { id -> detail.songs.indexOfFirst { it.id == id } }
+                ?.let { id -> songs.indexOfFirst { it.id == id } }
                 ?.takeIf { it >= 0 }
                 ?: 0
-            launcher.playPlaylistSongs(detail.songs, start)
+            launcher.playPlaylistSongs(songs, start)
         }
     }
 
