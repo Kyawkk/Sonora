@@ -299,6 +299,33 @@ internal object InnerTubeParser {
                 ?: panel["title"]?.extractRunsText()
         }?.trim()?.takeIf { it.isNotEmpty() }
 
+    /** Lyrics page id (MPLYt…) from a song's `next` answer, or null when it has no lyrics tab. */
+    fun parseLyricsBrowseId(root: JsonObject): String? =
+        collectObjectsByKey(root, "browseEndpoint").firstNotNullOfOrNull { endpoint ->
+            endpoint["browseId"]?.asStringOrNull()?.takeIf { it.startsWith("MPLYt") }
+        }
+
+    /** Plain lyrics text and its "Source: …" credit from a lyrics page. */
+    fun parsePlainLyrics(root: JsonObject): Pair<String, String?>? {
+        val shelf = collectObjectsByKey(root, "musicDescriptionShelfRenderer").firstOrNull() ?: return null
+        val text = shelf["description"]?.extractRunsText()?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val source = shelf["footer"]?.extractRunsText()?.trim()?.takeIf { it.isNotEmpty() }
+        return text to source
+    }
+
+    /** Timed lyrics (start time in ms, line text) from the mobile client's lyrics page. */
+    fun parseTimedLyrics(root: JsonObject): List<Pair<Long, String>> {
+        val data = collectObjectsByKey(root, "lyricsData").firstNotNullOfOrNull { it["timedLyricsData"]?.asArrayOrNull() }
+            ?: return emptyList()
+        return data.mapNotNull { element ->
+            val line = element.asObjectOrNull() ?: return@mapNotNull null
+            val text = line["lyricLine"]?.asStringOrNull()?.trim().orEmpty()
+            val start = line["cueRange"]?.asObjectOrNull()?.get("startTimeMilliseconds")?.asLongOrNull()
+                ?: return@mapNotNull null
+            (start to text).takeIf { text.isNotEmpty() }
+        }.sortedBy { it.first }
+    }
+
     /** Songs of a regular YouTube playlist page (WEB client browse: playlistVideoRenderer rows). */
     fun parseWebPlaylistSongs(root: JsonObject): List<SongItem> =
         collectObjectsByKey(root, "playlistVideoRenderer").mapNotNull { item ->

@@ -98,7 +98,7 @@ class LyricsOverlayController @Inject constructor(
                 if (track == null) {
                     null
                 } else {
-                    val res = lyricsRepository.fetchLyrics(track.title, track.artist, track.durationMs)
+                    val res = lyricsRepository.fetchLyrics(track.title, track.artist, track.durationMs, track.id)
                     (res as? AppResult.Success)?.data?.takeIf { it.isSynced }?.syncedLines
                 }
             }

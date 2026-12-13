@@ -36,6 +36,9 @@ interface MusicDiscoveryRepository {
         continuation: String? = null,
     ): AppResult<PaginatedSearchResults> = AppResult.Success(PaginatedSearchResults())
     suspend fun getSearchSuggestions(query: String): AppResult<List<String>>
+    /** Lyrics YouTube Music has for this exact song; null inside Success when it has none. */
+    suspend fun getTrackLyrics(videoId: String): AppResult<YouTubeLyrics?> = AppResult.Success(null)
+
     /** Remembers the song a shared playlist link starts at, so its page can load the queue. */
     fun rememberPlaylistStart(playlistId: String, videoId: String) {}
 
@@ -118,3 +121,10 @@ interface RadioRepository {
     fun observeStations(): Flow<List<RadioStation>>
     suspend fun toggleLike(stationId: String)
 }
+
+/** Lyrics from YouTube Music: [timedLines] (start ms, text) is empty when only plain text exists. */
+data class YouTubeLyrics(
+    val plainText: String,
+    val timedLines: List<Pair<Long, String>>,
+    val source: String?,
+)

@@ -2,6 +2,7 @@ package com.kyawzinlinn.sonora.data.lyrics
 
 import com.kyawzinlinn.sonora.domain.model.AppError
 import com.kyawzinlinn.sonora.domain.model.AppResult
+import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -28,6 +29,7 @@ interface LyricsRepository {
         title: String,
         artist: String,
         durationMs: Long = 0L,
+        videoId: String? = null,
     ): AppResult<TrackLyrics?>
 }
 
@@ -35,6 +37,7 @@ interface LyricsRepository {
 class LrclibLyricsRepository @Inject constructor(
     private val okHttpClient: OkHttpClient,
     private val json: Json,
+    private val discovery: MusicDiscoveryRepository? = null,
 ) : LyricsRepository {
 
     private val genius = GeniusLyricsScraper(okHttpClient, json)
@@ -48,6 +51,7 @@ class LrclibLyricsRepository @Inject constructor(
         title: String,
         artist: String,
         durationMs: Long,
+        videoId: String?,
     ): AppResult<TrackLyrics?> {
         val cleanArtist = cleanArtist(artist)
         val cleanTitle = cleanTitle(title, cleanArtist)
@@ -55,7 +59,8 @@ class LrclibLyricsRepository @Inject constructor(
             return AppResult.Success(null)
         }
 
-        val cacheKey = "${cleanArtist.lowercase()}::${cleanTitle.lowercase()}::${durationMs / 1_000}"
+        val ytId = videoId?.takeIf { YOUTUBE_ID.matches(it) }
+        val cacheKey = "${cleanArtist.lowercase()}::${cleanTitle.lowercase()}::${durationMs / 1_000}::${ytId.orEmpty()}"
         synchronized(cache) {
             if (cache.containsKey(cacheKey)) {
                 return AppResult.Success(cache[cacheKey])
@@ -65,6 +70,18 @@ class LrclibLyricsRepository @Inject constructor(
         return withContext(Dispatchers.IO) {
             try {
                 val lookup = Lookup(durationMs)
+
+                // 0. YouTube Music's own lyrics for this exact song (right song, no guessing).
+                val ytm = ytId?.let { id -> (discovery?.getTrackLyrics(id) as? AppResult.Success)?.data }
+                if (ytm != null && ytm.timedLines.isNotEmpty()) {
+                    val found = TrackLyrics(
+                        plainText = ytm.plainText,
+                        syncedLines = ytm.timedLines.map { (ms, text) -> LyricsLine(ms, text) },
+                        source = "YouTube Music",
+                    )
+                    synchronized(cache) { cache[cacheKey] = found }
+                    return@withContext AppResult.Success(found)
+                }
 
                 // 1. Exact match on title + artist (+ duration). Best chance of correct timing.
                 if (cleanArtist.isNotEmpty()) {
@@ -95,7 +112,12 @@ class LrclibLyricsRepository @Inject constructor(
                     return@withContext AppResult.Success(found)
                 }
 
-                // No timed lyrics anywhere: fall back to plain lyrics.
+                // No timed lyrics anywhere: plain lyrics, YouTube Music's first (it is this exact song).
+                if (ytm != null && ytm.plainText.isNotBlank()) {
+                    val found = TrackLyrics(ytm.plainText, emptyList(), "YouTube Music")
+                    synchronized(cache) { cache[cacheKey] = found }
+                    return@withContext AppResult.Success(found)
+                }
                 lookup.bestPlain()?.let { return@withContext lookup.finish(cacheKey, it, synced = false) }
 
                 // Last resort: untimed lyrics from genius.com (unofficial, may stop working).
@@ -281,6 +303,7 @@ class LrclibLyricsRepository @Inject constructor(
 
     private companion object {
         const val MAX_CACHE_ENTRIES = 50
+        val YOUTUBE_ID = Regex("""[A-Za-z0-9_-]{11}""")
         const val MAX_DURATION_DIFF_SEC = 10.0
     }
 }

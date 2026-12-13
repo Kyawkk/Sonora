@@ -130,7 +130,7 @@ class PlaybackViewModel @Inject constructor(
                 if (track == null) {
                     _lyricsState.value = LyricsUiState.Empty
                 } else {
-                    loadLyricsFor(track.title, track.artist, track.durationMs)
+                    loadLyricsFor(track.title, track.artist, track.durationMs, track.id)
                 }
             }
             .launchIn(viewModelScope)
@@ -193,14 +193,14 @@ class PlaybackViewModel @Inject constructor(
     fun retryLyrics() {
         val track = snapshot.value.currentTrack ?: return
         viewModelScope.launch {
-            loadLyricsFor(track.title, track.artist, track.durationMs)
+            loadLyricsFor(track.title, track.artist, track.durationMs, track.id)
         }
     }
 
-    private suspend fun loadLyricsFor(title: String, artist: String, durationMs: Long) {
+    private suspend fun loadLyricsFor(title: String, artist: String, durationMs: Long, videoId: String? = null) {
         val repo = lyricsRepository ?: return
         _lyricsState.value = LyricsUiState.Loading
-        when (val res = repo.fetchLyrics(title, artist, durationMs)) {
+        when (val res = repo.fetchLyrics(title, artist, durationMs, videoId)) {
             is AppResult.Success -> {
                 val lyrics = res.data
                 _lyricsState.value = if (lyrics == null) {

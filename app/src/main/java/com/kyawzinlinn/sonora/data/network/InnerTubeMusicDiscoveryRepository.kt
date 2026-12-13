@@ -13,6 +13,7 @@ import com.kyawzinlinn.sonora.domain.repository.BrowseCategorySection
 import com.kyawzinlinn.sonora.domain.repository.CategoryPage
 import com.kyawzinlinn.sonora.domain.repository.HomeFeed
 import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
+import com.kyawzinlinn.sonora.domain.repository.YouTubeLyrics
 import com.kyawzinlinn.sonora.domain.repository.PaginatedSearchResults
 import com.kyawzinlinn.sonora.domain.repository.SearchFilter
 import com.kyawzinlinn.sonora.playback.StreamHeadersHolder
@@ -164,6 +165,58 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
             put("enablePersistentPlaylistPanel", true)
         }
         return postInnerTube("next", body)
+    }
+
+    override suspend fun getTrackLyrics(videoId: String): AppResult<YouTubeLyrics?> = safeCall {
+        val next = postInnerTube(
+            "next",
+            buildJsonObject {
+                putJsonObject("context") {
+                    putJsonObject("client") {
+                        put("clientName", "WEB_REMIX")
+                        put("clientVersion", webRemixVersion)
+                        put("hl", clientHl)
+                        put("gl", clientGl)
+                    }
+                }
+                put("videoId", videoId)
+            },
+        )
+        val lyricsId = InnerTubeParser.parseLyricsBrowseId(next) ?: return@safeCall null
+
+        // Timed lyrics are only offered to the mobile client; failure just means "no timing".
+        val timed = runCatching {
+            val root = postInnerTube(
+                "browse",
+                buildJsonObject {
+                    putJsonObject("context") {
+                        putJsonObject("client") {
+                            put("clientName", "ANDROID_MUSIC")
+                            put("clientVersion", "7.21.50")
+                            put("hl", clientHl)
+                            put("gl", clientGl)
+                        }
+                    }
+                    put("browseId", lyricsId)
+                },
+                userAgentOverride = "com.google.android.apps.youtube.music/7.21.50 (Linux; U; Android 11) gzip",
+            )
+            InnerTubeParser.parseTimedLyrics(root)
+        }.getOrDefault(emptyList())
+
+        val plain = runCatching {
+            InnerTubeParser.parsePlainLyrics(postInnerTube("browse", webRemixContext(browseId = lyricsId)))
+        }.getOrNull()
+
+        when {
+            timed.isNotEmpty() -> YouTubeLyrics(
+                plainText = plain?.first ?: timed.joinToString("\n") { it.second },
+                timedLines = timed,
+                source = plain?.second,
+            )
+            plain != null -> YouTubeLyrics(plain.first, emptyList(), plain.second)
+            else -> null
+        }
     }
 
     private val sharedSongs = java.util.concurrent.ConcurrentHashMap<String, List<SongItem>>()
