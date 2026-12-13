@@ -36,6 +36,10 @@ interface MusicDiscoveryRepository {
         continuation: String? = null,
     ): AppResult<PaginatedSearchResults> = AppResult.Success(PaginatedSearchResults())
     suspend fun getSearchSuggestions(query: String): AppResult<List<String>>
+    /** Saved playlists, subscribed artists, liked songs and history of the signed-in account. */
+    suspend fun getAccountLibrary(): AppResult<com.kyawzinlinn.sonora.domain.model.AccountLibrary> =
+        AppResult.Success(com.kyawzinlinn.sonora.domain.model.AccountLibrary())
+
     /** Name and picture of the signed-in YouTube Music account (null when signed out). */
     suspend fun getAccountProfile(): AppResult<com.kyawzinlinn.sonora.domain.model.AccountProfile?> =
         AppResult.Success(null)

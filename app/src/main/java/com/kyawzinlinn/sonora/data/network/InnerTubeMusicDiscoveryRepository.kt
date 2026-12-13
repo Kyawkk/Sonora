@@ -200,6 +200,45 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         return postInnerTube("next", body)
     }
 
+    override suspend fun getAccountLibrary(): AppResult<com.kyawzinlinn.sonora.domain.model.AccountLibrary> = safeCall {
+        if (session?.isSignedIn != true) return@safeCall com.kyawzinlinn.sonora.domain.model.AccountLibrary()
+        coroutineScope {
+            val playlists = async {
+                runCatching {
+                    InnerTubeParser.parseLibraryPlaylists(
+                        postInnerTube("browse", webRemixContext(browseId = "FEmusic_liked_playlists")),
+                    )
+                }
+            }
+            val artists = async {
+                runCatching {
+                    InnerTubeParser.parseLibraryArtists(
+                        postInnerTube("browse", webRemixContext(browseId = "FEmusic_library_corpus_artists")),
+                    )
+                }
+            }
+            val liked = async {
+                runCatching { (getPlaylistDetail("LM") as? AppResult.Success)?.data?.songs.orEmpty() }
+            }
+            val history = async {
+                runCatching {
+                    InnerTubeParser.parseHomeFeed(
+                        postInnerTube("browse", webRemixContext(browseId = "FEmusic_history")),
+                    ).shelves.flatMap { it.songs }.distinctBy { it.id }
+                }
+            }
+            val results = listOf(playlists.await(), artists.await(), liked.await(), history.await())
+            // Every part failed (offline, signed out remotely): report it so the saved copy is kept.
+            if (results.all { it.isFailure }) throw (results.first().exceptionOrNull() ?: IOException("Account library failed"))
+            com.kyawzinlinn.sonora.domain.model.AccountLibrary(
+                playlists = playlists.await().getOrDefault(emptyList()),
+                artists = artists.await().getOrDefault(emptyList()),
+                likedSongs = liked.await().getOrDefault(emptyList()),
+                history = history.await().getOrDefault(emptyList()),
+            )
+        }
+    }
+
     override suspend fun getAccountProfile(): AppResult<com.kyawzinlinn.sonora.domain.model.AccountProfile?> = safeCall {
         if (session?.isSignedIn != true) return@safeCall null
         val root = postInnerTube(

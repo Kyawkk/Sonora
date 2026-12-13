@@ -8,6 +8,7 @@
 <full-backup-content>
     <!-- The encrypted YouTube Music session is bound to this phone's keystore; never back it up. -->
     <exclude domain="sharedpref" path="sonora_secure.xml"/>
+    <exclude domain="file" path="account_library.json"/>
     <!--
    <include domain="sharedpref" path="."/>
    <exclude domain="sharedpref" path="device.xml"/>

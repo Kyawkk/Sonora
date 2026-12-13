@@ -299,6 +299,30 @@ internal object InnerTubeParser {
                 ?: panel["title"]?.extractRunsText()
         }?.trim()?.takeIf { it.isNotEmpty() }
 
+    /** Playlists saved in the account's library (the "Playlists" grid), without likes and episodes. */
+    fun parseLibraryPlaylists(root: JsonObject): List<PlaylistSummary> =
+        collectObjectsByKey(root, "musicTwoRowItemRenderer")
+            .mapNotNull { parseTwoRowPlaylistOrAlbum(it) }
+            .map { it.copy(id = it.id.removePrefix("VL")) }
+            .filter { it.id != "LM" && it.id != "SE" && it.id.isNotBlank() }
+            .distinctBy { it.id }
+
+    /** Artists the account subscribes to (rows of the library's artists page). */
+    fun parseLibraryArtists(root: JsonObject): List<ArtistSummary> =
+        collectObjectsByKey(root, "musicResponsiveListItemRenderer").mapNotNull { item ->
+            val id = item["navigationEndpoint"]?.asObjectOrNull()?.get("browseEndpoint")?.asObjectOrNull()
+                ?.get("browseId")?.asStringOrNull()
+                ?: return@mapNotNull null
+            if (!id.startsWith("UC")) return@mapNotNull null
+            val name = extractFlexColumnText(item, 0) ?: return@mapNotNull null
+            ArtistSummary(
+                id = id,
+                name = name,
+                artworkUrl = extractThumbnailUrl(item),
+                subscriberCount = extractFlexColumnText(item, 1),
+            )
+        }.distinctBy { it.id }
+
     /** Name, handle and picture of the signed-in account from the account menu answer. */
     fun parseAccountProfile(root: JsonObject): com.kyawzinlinn.sonora.domain.model.AccountProfile? {
         val header = collectObjectsByKey(root, "activeAccountHeaderRenderer").firstOrNull() ?: return null

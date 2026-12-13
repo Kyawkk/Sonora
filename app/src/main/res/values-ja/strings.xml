@@ -425,4 +425,5 @@
     <string name="home_account_history">アカウントで最近再生</string>
     <string name="home_account_liked">高く評価した曲</string>
     <string name="settings_account_expired">YouTube Music のセッションが終了しました。ホームでアカウントを表示するには、もう一度ログインしてください。</string>
+    <string name="library_from_account">YouTube Music アカウントから</string>
 </resources>

@@ -13,6 +13,8 @@ data class LibraryPlaylist(
     val isLiked: Boolean = false,
     val isPinned: Boolean = false,
     val folderId: String? = null,
+    /** Saved in the signed-in YouTube Music account, not stored on this phone. */
+    val fromAccount: Boolean = false,
 )
 
 data class LibraryFolder(
@@ -25,6 +27,8 @@ data class FavoriteArtist(
     val name: String,
     val artworkUrl: String? = null,
     val subscriberCount: String? = null,
+    /** Subscribed to in the signed-in YouTube Music account, not stored on this phone. */
+    val fromAccount: Boolean = false,
 )
 
 data class DownloadItem(

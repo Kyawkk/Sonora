@@ -56,7 +56,13 @@ class LibraryViewModel @Inject constructor(
     private val downloadRepository: DownloadRepository,
     private val localAudioRepository: LocalAudioRepository,
     private val trackPlaybackLauncher: TrackPlaybackLauncher,
+    private val accountLibrary: com.kyawzinlinn.sonora.data.account.AccountLibraryRepository? = null,
 ) : ViewModel() {
+
+    init {
+        // Pull the signed-in account's library in the background (no-op when signed out).
+        viewModelScope.launch { accountLibrary?.refresh() }
+    }
 
     private val selectedTab = MutableStateFlow(LibraryTab.PLAYLISTS)
     private val query = MutableStateFlow("")
@@ -70,18 +76,20 @@ class LibraryViewModel @Inject constructor(
         localAudioRepository.observeLocalTracks(),
         libraryRepository.observeListeningHistory(),
         query,
+        accountLibrary?.library ?: kotlinx.coroutines.flow.flowOf(com.kyawzinlinn.sonora.domain.model.AccountLibrary()),
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val q = values[7] as String
+        val account = values[8] as com.kyawzinlinn.sonora.domain.model.AccountLibrary
         @Suppress("UNCHECKED_CAST")
         LibraryUiState(
             selectedTab = values[0] as LibraryTab,
-            playlists = values[1] as List<LibraryPlaylist>,
-            favoriteArtists = values[2] as List<FavoriteArtist>,
-            likedSongs = (values[3] as List<SongItem>).filter { it.matchesQuery(q) },
+            playlists = LibraryMerge.playlists(values[1] as List<LibraryPlaylist>, account.playlists),
+            favoriteArtists = LibraryMerge.artists(values[2] as List<FavoriteArtist>, account.artists),
+            likedSongs = LibraryMerge.songs(values[3] as List<SongItem>, account.likedSongs).filter { it.matchesQuery(q) },
             downloads = (values[4] as List<DownloadItem>).filter { it.song.matchesQuery(q) },
             localTracks = (values[5] as List<LocalTrack>).filter { it.toSongItem().matchesQuery(q) },
-            history = (values[6] as List<SongItem>).filter { it.matchesQuery(q) },
+            history = LibraryMerge.songs(values[6] as List<SongItem>, account.history).filter { it.matchesQuery(q) },
             query = q,
         )
     }.stateIn(

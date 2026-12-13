@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoGraph
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
@@ -276,24 +277,28 @@ fun LibraryScreen(
                                             onClick = { onPlaylistClick(playlist.id) },
                                             modifier = Modifier.weight(1f),
                                         )
-                                        IconButton(onClick = { viewModel.togglePinPlaylist(playlist) }) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.PushPin,
-                                                contentDescription = stringResource(
-                                                    if (playlist.isPinned) R.string.action_unpin else R.string.action_pin,
-                                                ),
-                                                tint = if (playlist.isPinned) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
-                                            )
-                                        }
-                                        IconButton(onClick = { viewModel.deletePlaylist(playlist.id) }) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.DeleteOutline,
-                                                contentDescription = stringResource(R.string.action_delete),
-                                            )
+                                        if (playlist.fromAccount) {
+                                            AccountBadge()
+                                        } else {
+                                            IconButton(onClick = { viewModel.togglePinPlaylist(playlist) }) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.PushPin,
+                                                    contentDescription = stringResource(
+                                                        if (playlist.isPinned) R.string.action_unpin else R.string.action_pin,
+                                                    ),
+                                                    tint = if (playlist.isPinned) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    },
+                                                )
+                                            }
+                                            IconButton(onClick = { viewModel.deletePlaylist(playlist.id) }) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.DeleteOutline,
+                                                    contentDescription = stringResource(R.string.action_delete),
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -354,12 +359,16 @@ fun LibraryScreen(
                                                 )
                                             }
                                         }
-                                        IconButton(onClick = { viewModel.toggleFavoriteArtist(artist) }) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Favorite,
-                                                contentDescription = stringResource(R.string.action_unlike),
-                                                tint = MaterialTheme.colorScheme.secondary,
-                                            )
+                                        if (artist.fromAccount) {
+                                            AccountBadge()
+                                        } else {
+                                            IconButton(onClick = { viewModel.toggleFavoriteArtist(artist) }) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Favorite,
+                                                    contentDescription = stringResource(R.string.action_unlike),
+                                                    tint = MaterialTheme.colorScheme.secondary,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -685,4 +694,15 @@ private fun SmartMixRow(
             )
         }
     }
+}
+
+/** Marks an item that comes from the signed-in YouTube Music account rather than this phone. */
+@Composable
+private fun AccountBadge() {
+    Icon(
+        imageVector = Icons.Rounded.AccountCircle,
+        contentDescription = stringResource(R.string.library_from_account),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = SonoraSpacing.md),
+    )
 }
