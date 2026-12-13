@@ -37,6 +37,8 @@ class LrclibLyricsRepository @Inject constructor(
     private val json: Json,
 ) : LyricsRepository {
 
+    private val genius = GeniusLyricsScraper(okHttpClient, json)
+
     private val cache = object : LinkedHashMap<String, TrackLyrics?>(MAX_CACHE_ENTRIES, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TrackLyrics?>?): Boolean =
             size > MAX_CACHE_ENTRIES
@@ -95,6 +97,15 @@ class LrclibLyricsRepository @Inject constructor(
 
                 // No timed lyrics anywhere: fall back to plain lyrics.
                 lookup.bestPlain()?.let { return@withContext lookup.finish(cacheKey, it, synced = false) }
+
+                // Last resort: untimed lyrics from genius.com (unofficial, may stop working).
+                if (cleanArtist.isNotEmpty()) {
+                    genius.fetch(cleanTitle, cleanArtist)?.let { text ->
+                        val found = TrackLyrics(plainText = text, syncedLines = emptyList(), source = "genius.com")
+                        synchronized(cache) { cache[cacheKey] = found }
+                        return@withContext AppResult.Success(found)
+                    }
+                }
 
                 if (!lookup.anyRequestSucceeded) {
                     AppResult.Failure(AppError.NetworkFailure())
