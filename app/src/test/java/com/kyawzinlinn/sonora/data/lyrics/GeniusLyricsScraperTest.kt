@@ -39,4 +39,16 @@ class GeniusLyricsScraperTest {
         assertEquals("https://genius.com/b", GeniusLyricsScraper.pickSongUrl(results, "My Song", "Some Artist"))
         assertNull(GeniusLyricsScraper.pickSongUrl(results, "Unrelated", "Nobody"))
     }
+
+    @Test
+    fun `contains matches work but exact matches win`() {
+        val results = Json.parseToJsonElement(
+            """[{"title":"My Song Remix","url":"https://genius.com/remix","primary_artist":{"name":"Some Artist"}},
+               {"title":"My Song","url":"https://genius.com/exact","primary_artist":{"name":"Some Artist"}},
+               {"title":"Big Hit Live Version","url":"https://genius.com/live","primary_artist":{"name":"Some Artist"}}]""",
+        ).let { (it as kotlinx.serialization.json.JsonArray).map { e -> e.jsonObject } }
+        assertEquals("https://genius.com/exact", GeniusLyricsScraper.pickSongUrl(results, "My Song", "Some Artist"))
+        assertEquals("https://genius.com/live", GeniusLyricsScraper.pickSongUrl(results, "Big Hit", "Some Artist"))
+        assertNull(GeniusLyricsScraper.pickSongUrl(results, "Hit", "Some Artist"))
+    }
 }

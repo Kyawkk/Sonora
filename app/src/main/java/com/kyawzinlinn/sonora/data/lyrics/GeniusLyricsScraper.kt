@@ -64,23 +64,41 @@ internal class GeniusLyricsScraper(
     }
 
     internal companion object {
-        /** First search result whose title and artist really match, so a wrong song is never shown. */
+        /**
+         * Best search result whose artist matches and whose title matches: exact first, then one
+         * that starts with the other, then one that merely contains the other (min 4 letters, so a
+         * short title like "Love" doesn't match any song with that word in it).
+         */
         fun pickSongUrl(results: List<JsonObject>, title: String, artist: String): String? {
             val wantTitle = norm(title)
             val wantArtist = norm(artist)
             if (wantTitle.isEmpty()) return null
-            return results.firstNotNullOfOrNull { r ->
-                val url = r["url"]?.jsonPrimitive?.contentOrNull ?: return@firstNotNullOfOrNull null
+            var bestUrl: String? = null
+            var bestRank = Int.MAX_VALUE
+            for (r in results) {
+                val url = r["url"]?.jsonPrimitive?.contentOrNull ?: continue
                 val gotTitle = norm(r["title"]?.jsonPrimitive?.contentOrNull.orEmpty())
+                if (gotTitle.isEmpty() || gotTitle.contains("translation")) continue
                 val gotArtist = norm(
                     r["primary_artist"]?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull.orEmpty() +
                         " " + r["artist_names"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                 )
-                val titleOk = gotTitle == wantTitle || gotTitle.startsWith(wantTitle) || (wantTitle.startsWith(gotTitle) && gotTitle.length >= 3)
                 val artistOk = wantArtist.isEmpty() || gotArtist.contains(wantArtist) ||
                     wantArtist.split(' ').any { it.length >= 3 && gotArtist.contains(it) }
-                url.takeIf { titleOk && artistOk && !gotTitle.contains("translation") }
+                if (!artistOk) continue
+                val rank = when {
+                    gotTitle == wantTitle -> 0
+                    gotTitle.startsWith(wantTitle) || wantTitle.startsWith(gotTitle) && gotTitle.length >= 3 -> 1
+                    minOf(gotTitle.length, wantTitle.length) >= 4 &&
+                        (gotTitle.contains(wantTitle) || wantTitle.contains(gotTitle)) -> 2
+                    else -> continue
+                }
+                if (rank < bestRank) {
+                    bestRank = rank
+                    bestUrl = url
+                }
             }
+            return bestUrl
         }
 
         private fun norm(s: String): String = s.lowercase()
