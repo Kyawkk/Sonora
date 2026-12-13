@@ -291,6 +291,14 @@ internal object InnerTubeParser {
             )
         }.distinctBy { it.id }
 
+    /** Title of the playlist shown in the player's "next" panel, e.g. a regular YouTube playlist. */
+    fun parsePlaylistPanelTitle(root: JsonObject): String? =
+        collectObjectsByKey(root, "playlistPanelRenderer").firstOrNull()?.let { panel ->
+            panel["title"]?.asStringOrNull()
+                ?: panel["titleText"]?.extractRunsText()
+                ?: panel["title"]?.extractRunsText()
+        }?.trim()?.takeIf { it.isNotEmpty() }
+
     /** A two-row card that links to an artist channel (UC…), e.g. in "Fans might also like". */
     private fun parseTwoRowArtist(renderer: JsonObject): ArtistSummary? {
         val browseId = renderer["navigationEndpoint"]?.asObjectOrNull()

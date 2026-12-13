@@ -148,7 +148,8 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         InnerTubeParser.parseRadio(postInnerTube("next", body))
     }
 
-    override suspend fun getPlaylistQueue(playlistId: String, videoId: String?): AppResult<List<SongItem>> = safeCall {
+    /** The player's "next" panel for a playlist: its songs in order (regular YouTube playlists included). */
+    private fun fetchPlaylistPanel(playlistId: String, videoId: String?): JsonObject {
         val body = buildJsonObject {
             putJsonObject("context") {
                 putJsonObject("client") {
@@ -162,7 +163,11 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
             if (!videoId.isNullOrBlank()) put("videoId", videoId)
             put("enablePersistentPlaylistPanel", true)
         }
-        InnerTubeParser.parseRadio(postInnerTube("next", body))
+        return postInnerTube("next", body)
+    }
+
+    override suspend fun getPlaylistQueue(playlistId: String, videoId: String?): AppResult<List<SongItem>> = safeCall {
+        InnerTubeParser.parseRadio(fetchPlaylistPanel(playlistId, videoId))
     }
 
     override suspend fun getMoodsAndGenres(): AppResult<List<BrowseCategorySection>> = safeCall {
@@ -336,10 +341,32 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         } else {
             "VL$normalized"
         }
-        return safeCall {
+        val primary = safeCall {
             val root = postInnerTube("browse", webRemixContext(browseId = browseId))
             InnerTubeParser.parsePlaylistDetail(normalized, root)
         }
+        if ((primary as? AppResult.Success)?.data?.songs?.isNotEmpty() == true) return primary
+        if (normalized.startsWith("MPREb")) return primary
+
+        // A regular YouTube playlist (or a mix) often has no YouTube Music page: the browse
+        // answer is empty. The player's queue for it still lists every song, so build the page
+        // from that instead of showing an empty "Playlist".
+        val listId = normalized.removePrefix("VL")
+        val panel = runCatching { fetchPlaylistPanel(listId, null) }.getOrNull() ?: return primary
+        val songs = InnerTubeParser.parseRadio(panel)
+        if (songs.isEmpty()) return primary
+        val title = (primary as? AppResult.Success)?.data?.title
+            ?.takeIf { it != AppText.get(R.string.fallback_playlist) }
+            ?: InnerTubeParser.parsePlaylistPanelTitle(panel)
+            ?: AppText.get(R.string.fallback_playlist)
+        return AppResult.Success(
+            PlaylistDetail(
+                id = normalized,
+                title = title,
+                artworkUrl = songs.firstOrNull()?.artworkUrl,
+                songs = songs,
+            ),
+        )
     }
 
     override suspend fun getArtistDetail(artistId: String): AppResult<ArtistDetail> {
