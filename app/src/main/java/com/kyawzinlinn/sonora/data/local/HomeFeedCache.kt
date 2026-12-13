@@ -30,6 +30,14 @@ class HomeFeedCache @Inject constructor(
     private val feedFile: File get() = File(dir, "feed.json")
     private val sectionsFile: File get() = File(dir, "moods_genres.json")
 
+    /** Forgets the saved Home, e.g. after signing in or out, so another account's picks never linger. */
+    suspend fun clear() = withContext(Dispatchers.IO) {
+        runCatching {
+            feedFile.delete()
+            sectionsFile.delete()
+        }
+    }
+
     suspend fun loadFeed(): HomeFeed? = read(feedFile) { json.decodeFromString(HomeFeed.serializer(), it) }
 
     suspend fun saveFeed(feed: HomeFeed) = write(feedFile) { json.encodeToString(HomeFeed.serializer(), feed) }

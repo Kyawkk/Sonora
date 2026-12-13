@@ -412,4 +412,14 @@
     <string name="settings_genius_lyrics">เนื้อเพลงสำรองจาก Genius</string>
     <string name="settings_genius_lyrics_desc">หากไม่มีเนื้อเพลงจากแหล่งอื่น จะดึงข้อความจาก Genius ไม่เป็นทางการจึงปิดได้</string>
     <string name="lyrics_search_web">ค้นหาเนื้อเพลงบนเว็บ</string>
+    <string name="settings_group_account">บัญชี YouTube Music</string>
+    <string name="settings_summary_account_out">ยังไม่ได้ลงชื่อเข้าใช้</string>
+    <string name="settings_summary_account_in">ลงชื่อเข้าใช้เป็น %1$s</string>
+    <string name="settings_account_intro">ลงชื่อเข้าใช้เพื่อดูคำแนะนำ YouTube Music ของคุณเองในหน้าหลัก เช่น ฟังอีกครั้งและมิกซ์ที่สร้างให้คุณ</string>
+    <string name="settings_account_warning">ไม่เป็นทางการ: Sonora ลงชื่อเข้าใช้ผ่านหน้าเว็บ YouTube Music และเก็บเซสชันแบบเข้ารหัสไว้ในอุปกรณ์นี้ Sonora ไม่เห็นรหัสผ่านของคุณ ฟีเจอร์นี้อาจหยุดทำงานหรือขัดกับข้อกำหนดของ YouTube จะปิดอยู่จนกว่าคุณจะลงชื่อเข้าใช้ และออกจากระบบได้ทุกเมื่อ</string>
+    <string name="settings_account_signin">ลงชื่อเข้าใช้ด้วย Google</string>
+    <string name="settings_account_signout">ออกจากระบบ</string>
+    <string name="settings_account_signin_title">ลงชื่อเข้าใช้</string>
+    <string name="settings_account_failed">การลงชื่อเข้าใช้ไม่เสร็จสมบูรณ์ ลองอีกครั้ง</string>
+    <string name="settings_account_close">ปิด</string>
 </resources>

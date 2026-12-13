@@ -55,7 +55,34 @@ class SettingsViewModel @Inject constructor(
     private val searchHistoryRepository: SearchHistoryRepository? = null,
     private val clientLocale: InnerTubeClientLocale? = null,
     private val updateRepository: UpdateRepository? = null,
+    private val session: com.kyawzinlinn.sonora.data.account.YouTubeMusicSession? = null,
+    private val discoveryRepository: com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository? = null,
 ) : ViewModel() {
+
+    /** Who is signed in to YouTube Music (nobody unless the user chose to). */
+    val accountState: StateFlow<com.kyawzinlinn.sonora.data.account.AccountState> =
+        (session?.state ?: flowOf(com.kyawzinlinn.sonora.data.account.AccountState()))
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5_000),
+                initialValue = session?.state?.value ?: com.kyawzinlinn.sonora.data.account.AccountState(),
+            )
+
+    /** Called with the cookies from the sign-in page; true when they hold a usable session. */
+    fun onYouTubeSignedIn(cookies: String): Boolean {
+        val account = session ?: return false
+        if (!account.signIn(cookies)) return false
+        viewModelScope.launch {
+            val profile = (discoveryRepository?.getAccountProfile() as? com.kyawzinlinn.sonora.domain.model.AppResult.Success)?.data
+            if (profile != null) account.setProfile(profile.name, profile.handle, profile.avatarUrl)
+        }
+        return true
+    }
+
+    fun onYouTubeSignOut() {
+        session?.signOut()
+    }
+
 
     /** Installed version, available releases and the result of the last check. */
     val updateState: StateFlow<UpdateState> = (updateRepository?.state ?: flowOf(UpdateState()))

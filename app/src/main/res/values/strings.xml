@@ -414,4 +414,14 @@
     <string name="settings_genius_lyrics">Genius lyrics fallback</string>
     <string name="settings_genius_lyrics_desc">If no other source has lyrics, read plain text from Genius. Unofficial, so you can turn it off.</string>
     <string name="lyrics_search_web">Search lyrics on the web</string>
+    <string name="settings_group_account">YouTube Music account</string>
+    <string name="settings_summary_account_out">Not signed in</string>
+    <string name="settings_summary_account_in">Signed in as %1$s</string>
+    <string name="settings_account_intro">Sign in to see your own YouTube Music picks on Home, such as Listen again and mixes made for you.</string>
+    <string name="settings_account_warning">Unofficial: Sonora signs in through the YouTube Music web page and keeps the session encrypted on this device. Sonora never sees your password. This may stop working or go against YouTube terms. It stays off until you sign in, and you can sign out at any time.</string>
+    <string name="settings_account_signin">Sign in with Google</string>
+    <string name="settings_account_signout">Sign out</string>
+    <string name="settings_account_signin_title">Sign in</string>
+    <string name="settings_account_failed">Sign-in did not finish. Try again.</string>
+    <string name="settings_account_close">Close</string>
 </resources>

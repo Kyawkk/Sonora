@@ -44,6 +44,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
     private val json: Json,
     private val streamHeadersHolder: StreamHeadersHolder? = null,
     private val clientLocale: InnerTubeClientLocale? = null,
+    private val session: com.kyawzinlinn.sonora.data.account.YouTubeMusicSession? = null,
 ) : MusicDiscoveryRepository {
 
     /** Listener's language / region, so YouTube Music returns local charts, moods and picks. */
@@ -165,6 +166,24 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
             put("enablePersistentPlaylistPanel", true)
         }
         return postInnerTube("next", body)
+    }
+
+    override suspend fun getAccountProfile(): AppResult<com.kyawzinlinn.sonora.domain.model.AccountProfile?> = safeCall {
+        if (session?.isSignedIn != true) return@safeCall null
+        val root = postInnerTube(
+            "account/account_menu",
+            buildJsonObject {
+                putJsonObject("context") {
+                    putJsonObject("client") {
+                        put("clientName", "WEB_REMIX")
+                        put("clientVersion", webRemixVersion)
+                        put("hl", clientHl)
+                        put("gl", clientGl)
+                    }
+                }
+            },
+        )
+        InnerTubeParser.parseAccountProfile(root)
     }
 
     override suspend fun getTrackLyrics(videoId: String): AppResult<YouTubeLyrics?> = safeCall {
@@ -694,6 +713,8 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
             payload = body,
             origin = "https://music.youtube.com",
             userAgent = userAgentOverride,
+            // Signed-in requests are only for the normal web client, never the mobile-client calls.
+            authenticated = userAgentOverride == null,
         )
         return try {
             post(payload)
@@ -738,6 +759,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         origin: String,
         userAgent: String? = null,
         visitorData: String? = null,
+        authenticated: Boolean = false,
     ): JsonObject {
         val requestBuilder = Request.Builder()
             .url(url)
@@ -750,6 +772,9 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         }
         if (!visitorData.isNullOrBlank()) {
             requestBuilder.header("X-Goog-Visitor-Id", visitorData)
+        }
+        if (authenticated) {
+            session?.authHeaders(origin)?.forEach { (name, value) -> requestBuilder.header(name, value) }
         }
 
         val responseText = executeRequest(requestBuilder.build())

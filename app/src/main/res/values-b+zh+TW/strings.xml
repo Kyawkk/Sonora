@@ -412,4 +412,14 @@
     <string name="settings_genius_lyrics">Genius 歌詞備援</string>
     <string name="settings_genius_lyrics_desc">其他來源都沒有歌詞時，從 Genius 讀取純文字。非官方方式，可關閉。</string>
     <string name="lyrics_search_web">在網路上搜尋歌詞</string>
+    <string name="settings_group_account">YouTube Music 帳號</string>
+    <string name="settings_summary_account_out">尚未登入</string>
+    <string name="settings_summary_account_in">已登入：%1$s</string>
+    <string name="settings_account_intro">登入後，可在首頁看到你自己的 YouTube Music 推薦，例如「再聽一次」和為你打造的合輯。</string>
+    <string name="settings_account_warning">非官方功能：Sonora 透過 YouTube Music 網頁登入，並將工作階段加密儲存在此裝置上。Sonora 看不到你的密碼。此功能可能失效，也可能不符合 YouTube 的條款。登入前保持關閉，你可隨時登出。</string>
+    <string name="settings_account_signin">使用 Google 登入</string>
+    <string name="settings_account_signout">登出</string>
+    <string name="settings_account_signin_title">登入</string>
+    <string name="settings_account_failed">登入未完成，請再試一次。</string>
+    <string name="settings_account_close">關閉</string>
 </resources>

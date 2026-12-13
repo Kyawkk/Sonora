@@ -299,6 +299,18 @@ internal object InnerTubeParser {
                 ?: panel["title"]?.extractRunsText()
         }?.trim()?.takeIf { it.isNotEmpty() }
 
+    /** Name, handle and picture of the signed-in account from the account menu answer. */
+    fun parseAccountProfile(root: JsonObject): com.kyawzinlinn.sonora.domain.model.AccountProfile? {
+        val header = collectObjectsByKey(root, "activeAccountHeaderRenderer").firstOrNull() ?: return null
+        val avatar = header["accountPhoto"]?.asObjectOrNull()?.get("thumbnails")?.asArrayOrNull()
+            ?.lastOrNull()?.asObjectOrNull()?.get("url")?.asStringOrNull()
+        return com.kyawzinlinn.sonora.domain.model.AccountProfile(
+            name = header["accountName"]?.extractRunsText(),
+            handle = header["channelHandle"]?.extractRunsText(),
+            avatarUrl = avatar?.let { if (it.startsWith("//")) "https:$it" else it },
+        )
+    }
+
     /** Lyrics page id (MPLYt…) from a song's `next` answer, or null when it has no lyrics tab. */
     fun parseLyricsBrowseId(root: JsonObject): String? =
         collectObjectsByKey(root, "browseEndpoint").firstNotNullOfOrNull { endpoint ->

@@ -29,6 +29,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.Button
@@ -148,7 +149,7 @@ import java.io.File
 import java.util.Locale
 
 /** The Settings home and the pages it opens. */
-internal enum class SettingsPage { ROOT, APPEARANCE, PLAYBACK, QUALITY, STORAGE, REGION, PRIVACY, DATA, UPDATES, ABOUT }
+internal enum class SettingsPage { ROOT, APPEARANCE, PLAYBACK, QUALITY, STORAGE, REGION, PRIVACY, DATA, ACCOUNT, UPDATES, ABOUT }
 
 /** Everything the settings pages can do, so the pages stay plain composables. */
 internal class SettingsActions(
@@ -161,6 +162,8 @@ internal class SettingsActions(
     val onLyricsTextPercentSelected: (Int) -> Unit = {},
     val onLyricsOverlayChanged: (Boolean) -> Unit = {},
     val onGeniusLyricsChanged: (Boolean) -> Unit = {},
+    val onYouTubeSignedIn: (String) -> Boolean = { false },
+    val onYouTubeSignOut: () -> Unit = {},
     val onNormalizeVolumeChanged: (Boolean) -> Unit = {},
     val onAutoplayRadioChanged: (Boolean) -> Unit = {},
     val onResumeLastSessionChanged: (Boolean) -> Unit = {},
@@ -204,6 +207,7 @@ fun SettingsScreen(
     val message by viewModel.message.collectAsStateWithLifecycle()
     val updateState by viewModel.updateState.collectAsStateWithLifecycle()
     val apkState by viewModel.apkState.collectAsStateWithLifecycle()
+    val accountState by viewModel.accountState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -259,6 +263,8 @@ fun SettingsScreen(
                 viewModel.onLyricsOverlayChanged(enabled)
             },
             onGeniusLyricsChanged = viewModel::onGeniusLyricsChanged,
+            onYouTubeSignedIn = viewModel::onYouTubeSignedIn,
+            onYouTubeSignOut = viewModel::onYouTubeSignOut,
             onNormalizeVolumeChanged = viewModel::onNormalizeVolumeChanged,
             onAutoplayRadioChanged = viewModel::onAutoplayRadioChanged,
             onResumeLastSessionChanged = viewModel::onResumeLastSessionChanged,
@@ -309,6 +315,7 @@ fun SettingsScreen(
         automaticRegion = viewModel.automaticRegion,
         updateState = updateState,
         apkState = apkState,
+        accountState = accountState,
         modifier = modifier,
     )
 }
@@ -323,8 +330,10 @@ internal fun SettingsContent(
     automaticRegion: String = "US",
     updateState: UpdateState = UpdateState(),
     apkState: ApkDownloadState = ApkDownloadState.Idle,
+    accountState: com.kyawzinlinn.sonora.data.account.AccountState = com.kyawzinlinn.sonora.data.account.AccountState(),
 ) {
     var page by rememberSaveable { mutableStateOf(SettingsPage.ROOT) }
+    var showSignIn by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = page != SettingsPage.ROOT) { page = SettingsPage.ROOT }
 
     val washColor = MaterialTheme.colorScheme.primary
@@ -372,12 +381,13 @@ internal fun SettingsContent(
                 downloadCount = downloads.size,
                 automaticRegion = automaticRegion,
                 updateState = updateState,
+                accountState = accountState,
                 onOpen = { page = it },
             )
             else -> SettingsSubPage(
                 title = stringResource(current.titleRes()),
                 onBack = { page = SettingsPage.ROOT },
-                grouped = current != SettingsPage.UPDATES,
+                grouped = current != SettingsPage.UPDATES && current != SettingsPage.ACCOUNT,
             ) {
                 when (current) {
                     SettingsPage.APPEARANCE -> AppearancePage(state, actions)
@@ -387,6 +397,11 @@ internal fun SettingsContent(
                     SettingsPage.REGION -> RegionPage(state, actions, automaticRegion)
                     SettingsPage.PRIVACY -> PrivacyPage(state, actions)
                     SettingsPage.DATA -> DataPage(actions)
+                    SettingsPage.ACCOUNT -> AccountPage(
+                        account = accountState,
+                        onSignIn = { showSignIn = true },
+                        onSignOut = actions.onYouTubeSignOut,
+                    )
                     SettingsPage.UPDATES -> UpdatesPage(state, actions, updateState, apkState)
                     SettingsPage.ABOUT -> AboutPage(actions, updateState.currentVersion)
                     SettingsPage.ROOT -> Unit
@@ -394,6 +409,12 @@ internal fun SettingsContent(
             }
         }
     }
+        if (showSignIn) {
+            YouTubeSignInScreen(
+                onClose = { showSignIn = false },
+                onCookies = actions.onYouTubeSignedIn,
+            )
+        }
     }
 }
 
@@ -413,6 +434,7 @@ private fun SettingsPage.titleRes(): Int = when (this) {
     SettingsPage.REGION -> R.string.settings_group_region
     SettingsPage.PRIVACY -> R.string.settings_group_privacy
     SettingsPage.DATA -> R.string.settings_data_sync_section
+    SettingsPage.ACCOUNT -> R.string.settings_group_account
     SettingsPage.UPDATES -> R.string.settings_group_updates
     SettingsPage.ABOUT -> R.string.artist_about
 }
@@ -428,6 +450,7 @@ private fun SettingsRoot(
     downloadCount: Int,
     automaticRegion: String,
     updateState: UpdateState,
+    accountState: com.kyawzinlinn.sonora.data.account.AccountState,
     onOpen: (SettingsPage) -> Unit,
 ) {
     val context = LocalContext.current
@@ -518,6 +541,16 @@ private fun SettingsRoot(
                 title = stringResource(R.string.settings_data_sync_section),
                 summary = stringResource(R.string.settings_summary_data),
                 onClick = { onOpen(SettingsPage.DATA) },
+            )
+            SettingsGroupRow(
+                icon = Icons.Rounded.AccountCircle,
+                title = stringResource(R.string.settings_group_account),
+                summary = if (accountState.signedIn) {
+                    stringResource(R.string.settings_summary_account_in, accountState.name ?: accountState.handle.orEmpty())
+                } else {
+                    stringResource(R.string.settings_summary_account_out)
+                },
+                onClick = { onOpen(SettingsPage.ACCOUNT) },
             )
             SettingsGroupRow(
                 icon = Icons.Rounded.SystemUpdate,

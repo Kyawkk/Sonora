@@ -6,6 +6,8 @@
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>
+    <!-- The encrypted YouTube Music session is bound to this phone's keystore; never back it up. -->
+    <exclude domain="sharedpref" path="sonora_secure.xml"/>
     <!--
    <include domain="sharedpref" path="."/>
    <exclude domain="sharedpref" path="device.xml"/>

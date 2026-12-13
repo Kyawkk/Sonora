@@ -412,4 +412,14 @@
     <string name="settings_genius_lyrics">Genius の歌詞（予備）</string>
     <string name="settings_genius_lyrics_desc">他に歌詞がない場合、Genius からテキストを取得します。非公式のためオフにできます。</string>
     <string name="lyrics_search_web">ウェブで歌詞を検索</string>
+    <string name="settings_group_account">YouTube Music アカウント</string>
+    <string name="settings_summary_account_out">ログインしていません</string>
+    <string name="settings_summary_account_in">%1$s としてログイン中</string>
+    <string name="settings_account_intro">ログインすると、ホームに「もう一度聴く」やあなたのためのミックスなど、あなた専用の YouTube Music のおすすめが表示されます。</string>
+    <string name="settings_account_warning">非公式機能：Sonora は YouTube Music のウェブページ経由でログインし、セッションをこの端末に暗号化して保存します。パスワードが Sonora に見えることはありません。動作しなくなる可能性や YouTube の規約に反する可能性があります。ログインするまでオフで、いつでもログアウトできます。</string>
+    <string name="settings_account_signin">Google でログイン</string>
+    <string name="settings_account_signout">ログアウト</string>
+    <string name="settings_account_signin_title">ログイン</string>
+    <string name="settings_account_failed">ログインが完了しませんでした。もう一度お試しください。</string>
+    <string name="settings_account_close">閉じる</string>
 </resources>

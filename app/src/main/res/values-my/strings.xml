@@ -412,4 +412,14 @@
     <string name="settings_genius_lyrics">Genius မှ သီချင်းစာသား အရန်</string>
     <string name="settings_genius_lyrics_desc">အခြားနေရာတွင် စာသား မတွေ့ပါက Genius မှ စာသားကို ယူပါမည်။ တရားဝင်မဟုတ်သဖြင့် ပိတ်နိုင်သည်။</string>
     <string name="lyrics_search_web">ဝဘ်တွင် သီချင်းစာသား ရှာရန်</string>
+    <string name="settings_group_account">YouTube Music အကောင့်</string>
+    <string name="settings_summary_account_out">ဝင်ရောက်ထားခြင်း မရှိပါ</string>
+    <string name="settings_summary_account_in">%1$s အဖြစ် ဝင်ရောက်ထားသည်</string>
+    <string name="settings_account_intro">သင့်ကိုယ်ပိုင် YouTube Music အကြံပြုချက်များ (ပြန်နားထောင်ရန်၊ သင့်အတွက် ဖန်တီးထားသော mix များ) ကို Home တွင် ကြည့်ရန် ဝင်ရောက်ပါ။</string>
+    <string name="settings_account_warning">တရားဝင်မဟုတ်ပါ- Sonora သည် YouTube Music ဝဘ်စာမျက်နှာမှ ဝင်ရောက်ပြီး session ကို ဤစက်ပေါ်တွင် ကုဒ်ဝှက်ထားသည်။ သင့်စကားဝှက်ကို Sonora မမြင်ရပါ။ ၎င်းသည် ရပ်သွားနိုင်ပြီး YouTube စည်းမျဉ်းများနှင့် မကိုက်ညီနိုင်ပါ။ ဝင်ရောက်မှသာ ဖွင့်ပြီး မည်သည့်အချိန်မဆို ထွက်နိုင်သည်။</string>
+    <string name="settings_account_signin">Google ဖြင့် ဝင်ရောက်ရန်</string>
+    <string name="settings_account_signout">ထွက်ရန်</string>
+    <string name="settings_account_signin_title">ဝင်ရောက်ရန်</string>
+    <string name="settings_account_failed">ဝင်ရောက်မှု မပြီးပါ။ ထပ်ကြိုးစားပါ။</string>
+    <string name="settings_account_close">ပိတ်ရန်</string>
 </resources>

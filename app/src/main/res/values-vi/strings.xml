@@ -412,4 +412,14 @@
     <string name="settings_genius_lyrics">Lời bài hát dự phòng từ Genius</string>
     <string name="settings_genius_lyrics_desc">Nếu không nguồn nào có lời, lấy văn bản thuần từ Genius. Không chính thức nên bạn có thể tắt.</string>
     <string name="lyrics_search_web">Tìm lời bài hát trên web</string>
+    <string name="settings_group_account">Tài khoản YouTube Music</string>
+    <string name="settings_summary_account_out">Chưa đăng nhập</string>
+    <string name="settings_summary_account_in">Đã đăng nhập: %1$s</string>
+    <string name="settings_account_intro">Đăng nhập để xem gợi ý YouTube Music của riêng bạn trên Trang chủ, như Nghe lại và các mix dành cho bạn.</string>
+    <string name="settings_account_warning">Không chính thức: Sonora đăng nhập qua trang web YouTube Music và lưu phiên được mã hóa trên thiết bị này. Sonora không bao giờ thấy mật khẩu của bạn. Tính năng có thể ngừng hoạt động hoặc vi phạm điều khoản của YouTube. Nó chỉ bật khi bạn đăng nhập và bạn có thể đăng xuất bất cứ lúc nào.</string>
+    <string name="settings_account_signin">Đăng nhập bằng Google</string>
+    <string name="settings_account_signout">Đăng xuất</string>
+    <string name="settings_account_signin_title">Đăng nhập</string>
+    <string name="settings_account_failed">Đăng nhập chưa hoàn tất. Hãy thử lại.</string>
+    <string name="settings_account_close">Đóng</string>
 </resources>

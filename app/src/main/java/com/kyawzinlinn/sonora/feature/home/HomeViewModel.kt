@@ -89,6 +89,7 @@ class HomeViewModel @Inject constructor(
     private val radioRepository: RadioRepository? = null,
     private val homeFeedCache: HomeFeedCache? = null,
     private val preferencesRepository: UserPreferencesRepository? = null,
+    private val session: com.kyawzinlinn.sonora.data.account.YouTubeMusicSession? = null,
 ) : ViewModel() {
 
     /** Stations for the "Live radio" row (liked stations first). */
@@ -176,6 +177,24 @@ class HomeViewModel @Inject constructor(
         }
         observeListeningSeed()
         observeContentLocale()
+        observeAccount()
+    }
+
+    /** Signing in or out means a different Home: drop the saved one and reload. */
+    private fun observeAccount() {
+        val account = session ?: return
+        viewModelScope.launch {
+            account.state
+                .map { it.signedIn }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    homeFeedCache?.clear()
+                    moodCache.clear()
+                    _browseSections.value = emptyList()
+                    refresh()
+                }
+        }
     }
 
     /** A new region or language in Settings means different charts and moods: reload Home. */

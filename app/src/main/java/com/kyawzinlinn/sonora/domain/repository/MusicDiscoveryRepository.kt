@@ -36,6 +36,10 @@ interface MusicDiscoveryRepository {
         continuation: String? = null,
     ): AppResult<PaginatedSearchResults> = AppResult.Success(PaginatedSearchResults())
     suspend fun getSearchSuggestions(query: String): AppResult<List<String>>
+    /** Name and picture of the signed-in YouTube Music account (null when signed out). */
+    suspend fun getAccountProfile(): AppResult<com.kyawzinlinn.sonora.domain.model.AccountProfile?> =
+        AppResult.Success(null)
+
     /** Lyrics YouTube Music has for this exact song; null inside Success when it has none. */
     suspend fun getTrackLyrics(videoId: String): AppResult<YouTubeLyrics?> = AppResult.Success(null)
 

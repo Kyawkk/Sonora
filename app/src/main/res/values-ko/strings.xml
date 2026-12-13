@@ -412,4 +412,14 @@
     <string name="settings_genius_lyrics">Genius 가사 대체</string>
     <string name="settings_genius_lyrics_desc">다른 곳에 가사가 없으면 Genius에서 일반 텍스트를 가져옵니다. 비공식 방식이므로 끌 수 있습니다.</string>
     <string name="lyrics_search_web">웹에서 가사 검색</string>
+    <string name="settings_group_account">YouTube Music 계정</string>
+    <string name="settings_summary_account_out">로그인하지 않음</string>
+    <string name="settings_summary_account_in">%1$s(으)로 로그인됨</string>
+    <string name="settings_account_intro">로그인하면 홈에서 다시 듣기, 나를 위한 믹스 같은 내 YouTube Music 추천을 볼 수 있습니다.</string>
+    <string name="settings_account_warning">비공식 기능: Sonora는 YouTube Music 웹 페이지로 로그인하고 세션을 이 기기에 암호화하여 저장합니다. Sonora는 비밀번호를 볼 수 없습니다. 작동이 중단되거나 YouTube 약관에 어긋날 수 있습니다. 로그인하기 전에는 꺼져 있으며 언제든 로그아웃할 수 있습니다.</string>
+    <string name="settings_account_signin">Google로 로그인</string>
+    <string name="settings_account_signout">로그아웃</string>
+    <string name="settings_account_signin_title">로그인</string>
+    <string name="settings_account_failed">로그인이 완료되지 않았습니다. 다시 시도하세요.</string>
+    <string name="settings_account_close">닫기</string>
 </resources>
