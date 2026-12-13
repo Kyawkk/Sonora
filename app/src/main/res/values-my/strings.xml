@@ -409,4 +409,7 @@
     <string name="settings_updates_download_failed">ဒေါင်းလုဒ် မအောင်မြင်ပါ။ အင်တာနက်စစ်ပြီး ထပ်ကြိုးစားပါ။</string>
     <string name="settings_about_developer">ဖန်တီးသူ</string>
     <string name="settings_github_website">ဝက်ဘ်ဆိုက် ကုဒ်</string>
+    <string name="settings_genius_lyrics">Genius မှ သီချင်းစာသား အရန်</string>
+    <string name="settings_genius_lyrics_desc">အခြားနေရာတွင် စာသား မတွေ့ပါက Genius မှ စာသားကို ယူပါမည်။ တရားဝင်မဟုတ်သဖြင့် ပိတ်နိုင်သည်။</string>
+    <string name="lyrics_search_web">ဝဘ်တွင် သီချင်းစာသား ရှာရန်</string>
 </resources>

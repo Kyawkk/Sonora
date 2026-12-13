@@ -1,6 +1,7 @@
 package com.kyawzinlinn.sonora.data.lyrics
 
 import com.kyawzinlinn.sonora.domain.model.AppError
+import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
 import com.kyawzinlinn.sonora.domain.model.AppResult
 import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
 import dagger.Binds
@@ -9,6 +10,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -38,6 +40,7 @@ class LrclibLyricsRepository @Inject constructor(
     private val okHttpClient: OkHttpClient,
     private val json: Json,
     private val discovery: MusicDiscoveryRepository? = null,
+    private val preferences: UserPreferencesRepository? = null,
 ) : LyricsRepository {
 
     private val genius = GeniusLyricsScraper(okHttpClient, json)
@@ -121,7 +124,8 @@ class LrclibLyricsRepository @Inject constructor(
                 lookup.bestPlain()?.let { return@withContext lookup.finish(cacheKey, it, synced = false) }
 
                 // Last resort: untimed lyrics from genius.com (unofficial, may stop working).
-                if (cleanArtist.isNotEmpty()) {
+                val geniusOn = preferences?.preferences?.first()?.geniusLyricsEnabled ?: true
+                if (geniusOn && cleanArtist.isNotEmpty()) {
                     genius.fetch(cleanTitle, cleanArtist)?.let { text ->
                         val found = TrackLyrics(plainText = text, syncedLines = emptyList(), source = "genius.com")
                         synchronized(cache) { cache[cacheKey] = found }

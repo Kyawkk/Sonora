@@ -470,6 +470,7 @@ fun NowPlayingScreen(
                                         positionFlow = positionFlow,
                                         onSeekTo = onSeekTo,
                                         onRetry = onRetryLyrics,
+                                searchQuery = snapshot.currentTrack?.takeIf { !it.isLiveStream }?.let { "${it.title} ${it.artist} lyrics" },
                                         onShareLyric = { lines, index ->
                                             shareLyricRequest = lines to index
                                         },
@@ -514,6 +515,7 @@ fun NowPlayingScreen(
                                 positionFlow = positionFlow,
                                 onSeekTo = onSeekTo,
                                 onRetry = onRetryLyrics,
+                                searchQuery = snapshot.currentTrack?.takeIf { !it.isLiveStream }?.let { "${it.title} ${it.artist} lyrics" },
                                 onShareLyric = { lines, index ->
                                     shareLyricRequest = lines to index
                                 },
@@ -618,6 +620,7 @@ fun NowPlayingScreen(
                         positionFlow = positionFlow,
                         onSeekTo = onSeekTo,
                         onRetry = onRetryLyrics,
+                                searchQuery = snapshot.currentTrack?.takeIf { !it.isLiveStream }?.let { "${it.title} ${it.artist} lyrics" },
                         onShareLyric = { lines, index -> shareLyricRequest = lines to index },
                         fullScreen = true,
                         accentColor = accentColor,

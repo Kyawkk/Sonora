@@ -411,4 +411,7 @@
     <string name="settings_developer_name" translatable="false">Kyaw Zin Linn</string>
     <string name="settings_developer_subtitle" translatable="false">github.com/Kyawkk</string>
     <string name="settings_github_website_subtitle" translatable="false">github.com/Kyawkk/sonora-landing</string>
+    <string name="settings_genius_lyrics">Genius lyrics fallback</string>
+    <string name="settings_genius_lyrics_desc">If no other source has lyrics, read plain text from Genius. Unofficial, so you can turn it off.</string>
+    <string name="lyrics_search_web">Search lyrics on the web</string>
 </resources>

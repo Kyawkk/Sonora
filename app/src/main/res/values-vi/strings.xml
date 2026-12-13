@@ -409,4 +409,7 @@
     <string name="settings_updates_download_failed">Tải xuống thất bại. Kiểm tra kết nối và thử lại.</string>
     <string name="settings_about_developer">Nhà phát triển</string>
     <string name="settings_github_website">Mã nguồn trang web</string>
+    <string name="settings_genius_lyrics">Lời bài hát dự phòng từ Genius</string>
+    <string name="settings_genius_lyrics_desc">Nếu không nguồn nào có lời, lấy văn bản thuần từ Genius. Không chính thức nên bạn có thể tắt.</string>
+    <string name="lyrics_search_web">Tìm lời bài hát trên web</string>
 </resources>

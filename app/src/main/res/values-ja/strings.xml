@@ -409,4 +409,7 @@
     <string name="settings_updates_download_failed">ダウンロードに失敗しました。接続を確認してもう一度お試しください。</string>
     <string name="settings_about_developer">開発者</string>
     <string name="settings_github_website">ウェブサイトのソース</string>
+    <string name="settings_genius_lyrics">Genius の歌詞（予備）</string>
+    <string name="settings_genius_lyrics_desc">他に歌詞がない場合、Genius からテキストを取得します。非公式のためオフにできます。</string>
+    <string name="lyrics_search_web">ウェブで歌詞を検索</string>
 </resources>

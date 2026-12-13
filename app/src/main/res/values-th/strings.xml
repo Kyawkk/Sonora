@@ -409,4 +409,7 @@
     <string name="settings_updates_download_failed">ดาวน์โหลดไม่สำเร็จ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</string>
     <string name="settings_about_developer">นักพัฒนา</string>
     <string name="settings_github_website">ซอร์สโค้ดเว็บไซต์</string>
+    <string name="settings_genius_lyrics">เนื้อเพลงสำรองจาก Genius</string>
+    <string name="settings_genius_lyrics_desc">หากไม่มีเนื้อเพลงจากแหล่งอื่น จะดึงข้อความจาก Genius ไม่เป็นทางการจึงปิดได้</string>
+    <string name="lyrics_search_web">ค้นหาเนื้อเพลงบนเว็บ</string>
 </resources>

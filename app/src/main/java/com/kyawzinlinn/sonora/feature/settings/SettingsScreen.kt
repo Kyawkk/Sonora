@@ -160,6 +160,7 @@ internal class SettingsActions(
     val onCrossfadeSecondsSelected: (Int) -> Unit = {},
     val onLyricsTextPercentSelected: (Int) -> Unit = {},
     val onLyricsOverlayChanged: (Boolean) -> Unit = {},
+    val onGeniusLyricsChanged: (Boolean) -> Unit = {},
     val onNormalizeVolumeChanged: (Boolean) -> Unit = {},
     val onAutoplayRadioChanged: (Boolean) -> Unit = {},
     val onResumeLastSessionChanged: (Boolean) -> Unit = {},
@@ -257,6 +258,7 @@ fun SettingsScreen(
                 if (enabled && !android.provider.Settings.canDrawOverlays(context)) openOverlayPermission(context)
                 viewModel.onLyricsOverlayChanged(enabled)
             },
+            onGeniusLyricsChanged = viewModel::onGeniusLyricsChanged,
             onNormalizeVolumeChanged = viewModel::onNormalizeVolumeChanged,
             onAutoplayRadioChanged = viewModel::onAutoplayRadioChanged,
             onResumeLastSessionChanged = viewModel::onResumeLastSessionChanged,
@@ -613,6 +615,12 @@ private fun ColumnScope.PlaybackPage(state: AppPreferences, actions: SettingsAct
         ),
         selected = state.lyricsTextPercent,
         onSelect = actions.onLyricsTextPercentSelected,
+    )
+    SettingsSwitchRow(
+        title = stringResource(R.string.settings_genius_lyrics),
+        subtitle = stringResource(R.string.settings_genius_lyrics_desc),
+        checked = state.geniusLyricsEnabled,
+        onCheckedChange = actions.onGeniusLyricsChanged,
     )
     SettingsSwitchRow(
         title = stringResource(R.string.settings_lyrics_overlay),

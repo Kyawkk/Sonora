@@ -227,6 +227,10 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { preferencesRepository.setPauseHistory(enabled) }
     }
 
+    fun onGeniusLyricsChanged(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setGeniusLyricsEnabled(enabled) }
+    }
+
     fun onLyricsOverlayChanged(enabled: Boolean) {
         viewModelScope.launch { preferencesRepository.setLyricsOverlayEnabled(enabled) }
     }

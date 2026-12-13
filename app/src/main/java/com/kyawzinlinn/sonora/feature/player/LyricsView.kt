@@ -129,13 +129,24 @@ fun LyricsPane(
     onExpand: (() -> Unit)? = null,
     /** Highlight colour for the current line (the artwork accent); defaults to the theme primary. */
     accentColor: Color = Color.Unspecified,
+    /** Web search text ("title artist lyrics") offered when no lyrics were found. */
+    searchQuery: String? = null,
 ) {
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     when (uiState) {
         LyricsUiState.Loading -> LoadingState(modifier = modifier)
         LyricsUiState.Empty -> EmptyState(
             title = stringResource(R.string.lyrics_title),
             subtitle = stringResource(R.string.lyrics_unavailable),
             icon = Icons.Rounded.Lyrics,
+            actionLabel = searchQuery?.let { stringResource(R.string.lyrics_search_web) },
+            onAction = searchQuery?.let { q ->
+                {
+                    runCatching {
+                        uriHandler.openUri("https://www.google.com/search?q=" + java.net.URLEncoder.encode(q, "UTF-8"))
+                    }
+                }
+            },
             modifier = modifier,
         )
         is LyricsUiState.Error -> ErrorState(

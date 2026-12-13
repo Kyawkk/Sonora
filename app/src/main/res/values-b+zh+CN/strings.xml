@@ -409,4 +409,7 @@
     <string name="settings_updates_download_failed">下载失败，请检查网络后重试。</string>
     <string name="settings_about_developer">开发者</string>
     <string name="settings_github_website">网站源码</string>
+    <string name="settings_genius_lyrics">Genius 歌词备选</string>
+    <string name="settings_genius_lyrics_desc">其他来源都没有歌词时，从 Genius 读取纯文本。非官方方式，可关闭。</string>
+    <string name="lyrics_search_web">在网上搜索歌词</string>
 </resources>

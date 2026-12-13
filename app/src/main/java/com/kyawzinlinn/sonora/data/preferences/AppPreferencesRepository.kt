@@ -55,6 +55,8 @@ data class AppPreferences(
     val lyricsTextPercent: Int = 100,
     /** Floating lyrics bar over other apps (needs the overlay permission). */
     val lyricsOverlayEnabled: Boolean = false,
+    /** Last-resort plain lyrics read from Genius (unofficial). */
+    val geniusLyricsEnabled: Boolean = true,
     /** Look for a newer Sonora release on GitHub once a day. */
     val autoCheckUpdates: Boolean = true,
     /** Epoch millis of the last successful update check (0 = never). */
@@ -85,6 +87,7 @@ interface UserPreferencesRepository {
     suspend fun setResumeLastSession(enabled: Boolean) {}
     suspend fun setLyricsTextPercent(percent: Int) {}
     suspend fun setLyricsOverlayEnabled(enabled: Boolean) {}
+    suspend fun setGeniusLyricsEnabled(enabled: Boolean) {}
     suspend fun setAutoCheckUpdates(enabled: Boolean) {}
     suspend fun setLastUpdateCheckMs(timeMs: Long) {}
     suspend fun setSkippedUpdateVersion(version: String?) {}
@@ -115,6 +118,7 @@ class AppPreferencesRepository @Inject constructor(
         val LYRICS_TEXT_PERCENT = intPreferencesKey("lyrics_text_percent")
         val RESUME_LAST_SESSION = booleanPreferencesKey("resume_last_session")
         val LYRICS_OVERLAY = booleanPreferencesKey("lyrics_overlay")
+        val GENIUS_LYRICS = booleanPreferencesKey("genius_lyrics")
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check_ms")
         val SKIPPED_UPDATE = stringPreferencesKey("skipped_update_version")
@@ -150,6 +154,7 @@ class AppPreferencesRepository @Inject constructor(
             resumeLastSession = prefs[Keys.RESUME_LAST_SESSION] ?: true,
             lyricsTextPercent = (prefs[Keys.LYRICS_TEXT_PERCENT] ?: 100).coerceIn(85, 150),
             lyricsOverlayEnabled = prefs[Keys.LYRICS_OVERLAY] ?: false,
+            geniusLyricsEnabled = prefs[Keys.GENIUS_LYRICS] ?: true,
             autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK] ?: 0L,
             skippedUpdateVersion = prefs[Keys.SKIPPED_UPDATE]?.takeIf { it.isNotBlank() },
@@ -230,6 +235,10 @@ class AppPreferencesRepository @Inject constructor(
 
     override suspend fun setLyricsOverlayEnabled(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.LYRICS_OVERLAY] = enabled }
+    }
+
+    override suspend fun setGeniusLyricsEnabled(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.GENIUS_LYRICS] = enabled }
     }
 
     override suspend fun setAutoCheckUpdates(enabled: Boolean) {
