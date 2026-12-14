@@ -63,7 +63,7 @@ class SpotifyCsvImporter (
         )
     }
 
-    internal fun parseSpotifyCsv(csvContent: String): List<CsvTrackRow> {
+    fun parseSpotifyCsv(csvContent: String): List<CsvTrackRow> {
         val lines = csvContent
             .replace("\r\n", "\n")
             .replace("\r", "\n")
