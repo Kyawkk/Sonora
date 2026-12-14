@@ -18,6 +18,8 @@ kotlin {
                 implementation(project(":ui"))
                 implementation(compose.desktop.currentOs)
                 implementation(libs.kotlinx.coroutines.swing)
+                // Shows Sonora in the system media controls (Control Center, Windows media flyout, MPRIS).
+                implementation(libs.nucleus.media.control)
             }
         }
     }
@@ -32,6 +34,12 @@ compose.desktop {
             packageVersion = "1.0.0"
             description = "Sonora music player"
             vendor = "Kyaw Zin Linn"
+            macOS {
+                // Needed for the macOS Now Playing widget and media keys.
+                infoPlist {
+                    extraKeysRawXml = "<key>LSApplicationCategoryType</key><string>public.app-category.music</string>"
+                }
+            }
         }
     }
 }

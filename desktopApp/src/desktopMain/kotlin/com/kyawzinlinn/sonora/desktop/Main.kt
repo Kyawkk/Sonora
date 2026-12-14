@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.desktop
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -17,6 +18,10 @@ fun main() {
             state = rememberWindowState(size = DpSize(1100.dp, 760.dp)),
         ) {
             SonoraApp()
+            DisposableEffect(Unit) {
+                val session = DesktopMediaSession.start()
+                onDispose { session.stop() }
+            }
         }
     }
 }
