@@ -55,6 +55,12 @@ class AvPlayerAudioEngine : AudioEngine {
     private var endedReported = false
     private var errorReported = false
     private var loadStartedMs = 0L
+
+    /**
+     * The song's real length from the stream link's own `dur=` value (YouTube states it there). Some
+     * streams make AVPlayer report double that length, so the song would play on in silence and never end.
+     */
+    private var declaredDurationMs = 0L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     init {
@@ -106,6 +112,11 @@ class AvPlayerAudioEngine : AudioEngine {
             reportEnded()
             return
         }
+        // AVPlayer overstated the length and keeps "playing" silence after the real end.
+        if (declaredDurationMs > 0L && duration == declaredDurationMs && position >= declaredDurationMs - 300L) {
+            reportEnded()
+            return
+        }
         // The player stopped by itself although playback was wanted (the stream ended, even when its
         // length was unknown or wrong): treat it as the end of the song after a short grace period.
         if (player.timeControlStatus == AVPlayerTimeControlStatusPaused && position > 1_000L) {
@@ -133,6 +144,8 @@ class AvPlayerAudioEngine : AudioEngine {
         endedReported = false
         errorReported = false
         loadStartedMs = currentTimeMillis()
+        declaredDurationMs = Regex("[?&]dur=([0-9]+(?:\\.[0-9]+)?)").find(uri)
+            ?.groupValues?.get(1)?.toDoubleOrNull()?.let { (it * 1000).toLong() } ?: 0L
         wantsPlaying = autoPlay
         val options: Map<Any?, *> = if (headers.isEmpty()) {
             emptyMap<Any?, Any?>()
@@ -220,7 +233,15 @@ class AvPlayerAudioEngine : AudioEngine {
             // Only the item's own value: reading the asset's duration blocks the main thread while a
             // large or slow file is still loading.
             val seconds = CMTimeGetSeconds(item.duration)
-            return if (seconds.isNaN() || seconds.isInfinite() || seconds < 0.0) 0L else (seconds * 1000).toLong()
+            val itemMs = if (seconds.isNaN() || seconds.isInfinite() || seconds < 0.0) 0L else (seconds * 1000).toLong()
+            val declared = declaredDurationMs
+            return when {
+                declared <= 0L -> itemMs
+                itemMs <= 0L -> declared
+                // Trust the stream's declared length when AVPlayer disagrees by more than a few percent.
+                kotlin.math.abs(itemMs - declared) * 100 > declared * 3 -> declared
+                else -> itemMs
+            }
         }
 
     override fun release() {
