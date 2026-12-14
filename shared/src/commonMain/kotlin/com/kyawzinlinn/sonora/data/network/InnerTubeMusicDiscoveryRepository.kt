@@ -267,7 +267,7 @@ class InnerTubeMusicDiscoveryRepository(
                 )
             }.getOrNull() ?: break
             val before = songs.size
-            InnerTubeParser.parseWebPlaylistSongs(next).forEach { songs.putIfAbsent(it.id, it) }
+            InnerTubeParser.parseWebPlaylistSongs(next).forEach { if (it.id !in songs) songs[it.id] = it }
             if (songs.size == before) break
             token = InnerTubeParser.parseWebContinuationToken(next)
             pages++
