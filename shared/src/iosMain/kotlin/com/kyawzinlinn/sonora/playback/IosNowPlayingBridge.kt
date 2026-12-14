@@ -15,10 +15,13 @@ import platform.UIKit.UIImage
 import com.kyawzinlinn.sonora.playback.model.PlaybackSnapshot
 import kotlinx.coroutines.launch
 import platform.MediaPlayer.MPMediaItemPropertyArtist
+import platform.MediaPlayer.MPChangePlaybackPositionCommandEvent
 import platform.MediaPlayer.MPMediaItemPropertyPlaybackDuration
 import platform.MediaPlayer.MPMediaItemPropertyTitle
 import platform.MediaPlayer.MPNowPlayingInfoCenter
 import platform.MediaPlayer.MPNowPlayingInfoPropertyElapsedPlaybackTime
+import kotlin.math.abs
+import com.kyawzinlinn.sonora.common.currentTimeMillis
 import platform.MediaPlayer.MPNowPlayingInfoPropertyPlaybackRate
 import platform.MediaPlayer.MPRemoteCommandCenter
 import platform.MediaPlayer.MPRemoteCommandHandlerStatusSuccess
@@ -40,6 +43,10 @@ class IosNowPlayingBridge(private val controller: PlaybackController) {
         url.replace(Regex("=w\\d+-h\\d+[^&]*$"), "=w800-h800-l90-rj")
             .replace(Regex("=s\\d+[^&]*$"), "=s800")
 
+    /** The length the player reports for the current song; shown on the lock screen like in the app. */
+    private var effectiveDurationMs = 0L
+    private var effectiveForTrackId: String? = null
+
     private fun publish(snapshot: PlaybackSnapshot) {
         val track = snapshot.currentTrack
         val center = MPNowPlayingInfoCenter.defaultCenter()
@@ -50,7 +57,7 @@ class IosNowPlayingBridge(private val controller: PlaybackController) {
         val info = mutableMapOf<Any?, Any?>(
             MPMediaItemPropertyTitle to track.title,
             MPMediaItemPropertyArtist to track.artist,
-            MPMediaItemPropertyPlaybackDuration to track.durationMs / 1000.0,
+            MPMediaItemPropertyPlaybackDuration to (if (effectiveForTrackId == track.id && effectiveDurationMs > 0L) effectiveDurationMs else track.durationMs) / 1000.0,
             MPNowPlayingInfoPropertyPlaybackRate to if (snapshot.isPlaying) 1.0 else 0.0,
         )
         artwork?.let { info[MPMediaItemPropertyArtwork] = it }
@@ -111,13 +118,39 @@ class IosNowPlayingBridge(private val controller: PlaybackController) {
                 publish(snapshot)
             }
         }
+        commands.changePlaybackPositionCommand.addTargetWithHandler { event ->
+            val seek = event as? MPChangePlaybackPositionCommandEvent
+            if (seek != null) controller.seekTo((seek.positionTime * 1000).toLong())
+            MPRemoteCommandHandlerStatusSuccess
+        }
         scope.launch {
+            // The lock screen uses the same length and position as the Now Playing screen. iOS moves the
+            // time on by itself while playing, so only changes (a seek, a new length) are sent.
+            var lastPos = 0L
+            var lastAt = 0L
             controller.positionFlow.collect { position ->
                 val center = MPNowPlayingInfoCenter.defaultCenter()
                 val info = center.nowPlayingInfo ?: return@collect
-                center.nowPlayingInfo = info + mapOf<Any?, Any?>(
-                    MPNowPlayingInfoPropertyElapsedPlaybackTime to position.positionMs / 1000.0,
-                )
+                val now = currentTimeMillis()
+                val playing = lastSnapshot?.isPlaying == true
+                val expected = lastPos + if (playing) now - lastAt else 0L
+                val jumped = abs(position.positionMs - expected) > 1_500L
+                val trackId = lastSnapshot?.currentTrack?.id
+                val lengthChanged = position.durationMs > 0L &&
+                    (position.durationMs != effectiveDurationMs || trackId != effectiveForTrackId)
+                if (jumped || lengthChanged || now - lastAt > 10_000L) {
+                    val update = mutableMapOf<Any?, Any?>(
+                        MPNowPlayingInfoPropertyElapsedPlaybackTime to position.positionMs / 1000.0,
+                    )
+                    if (position.durationMs > 0L) {
+                        update[MPMediaItemPropertyPlaybackDuration] = position.durationMs / 1000.0
+                        effectiveDurationMs = position.durationMs
+                        effectiveForTrackId = trackId
+                    }
+                    center.nowPlayingInfo = info + update
+                    lastPos = position.positionMs
+                    lastAt = now
+                }
             }
         }
     }
