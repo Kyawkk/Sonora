@@ -9,6 +9,8 @@ import com.kyawzinlinn.sonora.domain.repository.DownloadItem
 /** Things the player does through the operating system. Each app provides its own. */
 class PlayerPlatformActions(
     val openCastSettings: () -> Unit = {},
+    val castSupported: Boolean = false,
+    val equalizerSupported: Boolean = false,
     val shareTrack: (id: String, title: String, artist: String) -> Unit = { _, _, _ -> },
     /** The link shown/copied for a song. */
     val trackLink: (id: String) -> String = { "https://music.youtube.com/watch?v=$it" },
@@ -44,7 +46,26 @@ class ShareLyricCardParams(
 )
 
 /** The playback options sheet and lyric share card are Android-specific for now. */
-val LocalPlaybackOptionsSheet = compositionLocalOf<@Composable (PlaybackOptionsParams) -> Unit> { {} }
+val LocalPlaybackOptionsSheet = compositionLocalOf<@Composable (PlaybackOptionsParams) -> Unit> {
+    { p ->
+        DefaultPlaybackOptionsSheet(
+            song = p.song,
+            playbackSpeed = p.playbackSpeed,
+            sleepTimerRemainingMs = p.sleepTimerRemainingMs,
+            sleepTimerEndOfSong = p.sleepTimerEndOfSong,
+            onSetPlaybackSpeed = p.onSetPlaybackSpeed,
+            onSetSleepTimer = p.onSetSleepTimer,
+            onSetSleepTimerEndOfSong = p.onSetSleepTimerEndOfSong,
+            onCancelSleepTimer = p.onCancelSleepTimer,
+            onCast = p.onCast,
+            onOpenEqualizer = p.onOpenEqualizer,
+            onGoToArtist = p.onGoToArtist,
+            onDismiss = p.onDismiss,
+            downloadItem = p.downloadItem,
+            onDownload = p.onDownload,
+        )
+    }
+}
 val LocalShareLyricCardSheet = compositionLocalOf<@Composable (ShareLyricCardParams) -> Unit> { {} }
 
 @Composable

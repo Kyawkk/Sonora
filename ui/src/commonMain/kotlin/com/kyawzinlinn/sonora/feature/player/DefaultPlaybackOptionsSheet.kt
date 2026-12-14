@@ -7,9 +7,35 @@ import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.ui.graphics.graphicsLayer
 import com.kyawzinlinn.sonora.data.local.entity.DownloadStatus
 import com.kyawzinlinn.sonora.domain.repository.DownloadItem
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import org.jetbrains.compose.resources.stringResource
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.ui.components.LocalToaster
+import com.kyawzinlinn.sonora.ui.components.PlatformBackHandler
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_add_to_playlist
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_copy_link
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_download
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_go_to_artist
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_share
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_start_radio
+import com.kyawzinlinn.sonora.core.designsystem.resources.download_status_completed
+import com.kyawzinlinn.sonora.core.designsystem.resources.download_status_downloading
+import com.kyawzinlinn.sonora.core.designsystem.resources.equalizer_title
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_cast_output
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_playback_speed
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_sleep_add_five
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_sleep_cancel
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_sleep_minutes
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_sleep_stops_after_song
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_sleep_stops_in
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_sleep_timer
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_sleep_timer_end_of_song
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_sleep_timer_off
+import com.kyawzinlinn.sonora.core.designsystem.resources.track_action_added_to_playlist
+import com.kyawzinlinn.sonora.core.designsystem.resources.track_action_playing_next
+import com.kyawzinlinn.sonora.core.designsystem.resources.track_action_radio_started
 import androidx.compose.animation.AnimatedVisibility
-import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -30,7 +56,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,7 +67,6 @@ import com.kyawzinlinn.sonora.ui.components.PlaylistPickerPage
 import com.kyawzinlinn.sonora.ui.components.SongHeader
 import com.kyawzinlinn.sonora.ui.components.TrackActionEvent
 import com.kyawzinlinn.sonora.ui.components.TrackActionsViewModel
-import com.kyawzinlinn.sonora.ui.components.copyTrackLink
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -73,14 +97,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraPillTab
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
 import com.kyawzinlinn.sonora.ui.components.SonoraGlassSheet
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -97,7 +118,7 @@ private enum class OptionsPage { Options, Playlists }
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun AndroidPlaybackOptionsSheet(
+fun DefaultPlaybackOptionsSheet(
     song: SongItem,
     playbackSpeed: Float,
     sleepTimerRemainingMs: Long?,
@@ -113,7 +134,6 @@ fun AndroidPlaybackOptionsSheet(
     downloadItem: DownloadItem? = null,
     onDownload: () -> Unit = {},
 ) {
-    val context = LocalContext.current
     val actions: TrackActionsViewModel? =
         if (LocalInspectionMode.current) null else koinViewModel<TrackActionsViewModel>()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -123,15 +143,22 @@ fun AndroidPlaybackOptionsSheet(
     val isLocal = song.id.startsWith("local:")
     val canShare = !isLocal && !song.isLive
 
+    val toast = LocalToaster.current
+    val msgPlayingNext = stringResource(Res.string.track_action_playing_next)
+    val msgRadioStarted = stringResource(Res.string.track_action_radio_started)
+    val msgAddedTemplate = stringResource(Res.string.track_action_added_to_playlist)
+    val msgLinkCopied = stringResource(Res.string.track_action_link_copied)
+    val platform = LocalPlayerPlatformActions.current
+    val clipboard = LocalClipboardManager.current
     val onResult: (TrackActionEvent) -> Unit = { event ->
         val message = when (event) {
-            TrackActionEvent.PlayingNext -> context.getString(R.string.track_action_playing_next)
-            TrackActionEvent.RadioStarted -> context.getString(R.string.track_action_radio_started)
+            TrackActionEvent.PlayingNext -> msgPlayingNext
+            TrackActionEvent.RadioStarted -> msgRadioStarted
             is TrackActionEvent.AddedToPlaylist ->
-                context.getString(R.string.track_action_added_to_playlist, event.playlistTitle)
+                msgAddedTemplate.replace(Regex("%(1\\$)?s"), event.playlistTitle)
             is TrackActionEvent.Error -> event.message
         }
-        Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
+        toast(message)
     }
 
     // Slide the sheet away first, then act (so navigation and system screens open after it).
@@ -146,7 +173,7 @@ fun AndroidPlaybackOptionsSheet(
         SongHeader(song)
 
         if (page == OptionsPage.Playlists && actions != null) {
-            BackHandler { page = OptionsPage.Options }
+            PlatformBackHandler { page = OptionsPage.Options }
             val playlists by actions.customPlaylists.collectAsStateWithLifecycle()
             PlaylistPickerPage(
                 playlists = playlists,
@@ -166,15 +193,19 @@ fun AndroidPlaybackOptionsSheet(
                     .padding(horizontal = SonoraSpacing.sm, vertical = SonoraSpacing.xs),
                 horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xxs),
             ) {
-                OptionTile(Icons.Rounded.Cast, stringResource(R.string.player_cast_output)) { closeThen(onCast) }
+                if (platform.castSupported) {
+                    OptionTile(Icons.Rounded.Cast, stringResource(Res.string.player_cast_output)) { closeThen(onCast) }
+                }
                 if (canShare) {
-                    OptionTile(Icons.Rounded.Share, stringResource(R.string.action_share)) {
-                        closeThen { ShareUtils.shareTrack(context, song.id, song.title, song.artist) }
+                    OptionTile(Icons.Rounded.Share, stringResource(Res.string.action_share)) {
+                        closeThen { platform.shareTrack(song.id, song.title, song.artist) }
                     }
                 }
-                OptionTile(Icons.Rounded.GraphicEq, stringResource(R.string.equalizer_title)) { closeThen(onOpenEqualizer) }
+                if (platform.equalizerSupported) {
+                    OptionTile(Icons.Rounded.GraphicEq, stringResource(Res.string.equalizer_title)) { closeThen(onOpenEqualizer) }
+                }
                 if (!song.isLive && actions != null) {
-                    OptionTile(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.action_add_to_playlist)) {
+                    OptionTile(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(Res.string.action_add_to_playlist)) {
                         page = OptionsPage.Playlists
                     }
                 }
@@ -185,27 +216,30 @@ fun AndroidPlaybackOptionsSheet(
                     OptionTile(
                         icon = if (done) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
                         label = when {
-                            done -> stringResource(R.string.download_status_completed)
+                            done -> stringResource(Res.string.download_status_completed)
                             busy -> stringResource(
-                                R.string.download_status_downloading,
+                                Res.string.download_status_downloading,
                                 (downloadItem?.progressPercent ?: 0).coerceIn(0, 100),
                             )
-                            else -> stringResource(R.string.action_download)
+                            else -> stringResource(Res.string.action_download)
                         },
                         enabled = !busy && !done,
                     ) { closeThen(onDownload) }
                 }
                 if (!song.isLive && !isLocal && actions != null) {
-                    OptionTile(Icons.Rounded.Radio, stringResource(R.string.action_start_radio)) {
+                    OptionTile(Icons.Rounded.Radio, stringResource(Res.string.action_start_radio)) {
                         closeThen { actions.startRadio(song, onResult) }
                     }
                 }
                 if (onGoToArtist != null) {
-                    OptionTile(Icons.Rounded.Person, stringResource(R.string.action_go_to_artist)) { closeThen(onGoToArtist) }
+                    OptionTile(Icons.Rounded.Person, stringResource(Res.string.action_go_to_artist)) { closeThen(onGoToArtist) }
                 }
                 if (canShare) {
-                    OptionTile(Icons.Rounded.Link, stringResource(R.string.action_copy_link)) {
-                        closeThen { copyTrackLink(context, song) }
+                    OptionTile(Icons.Rounded.Link, stringResource(Res.string.action_copy_link)) {
+                        closeThen {
+                            clipboard.setText(AnnotatedString(platform.trackLink(song.id)))
+                            toast(msgLinkCopied)
+                        }
                     }
                 }
             }
@@ -219,7 +253,7 @@ fun AndroidPlaybackOptionsSheet(
             if (!song.isLive) {
                 SectionHeading(
                     icon = { Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                    title = stringResource(R.string.player_playback_speed),
+                    title = stringResource(Res.string.player_playback_speed),
                     value = formatSpeed(playbackSpeed),
                 )
                 var sliderValue by remember(playbackSpeed) { mutableFloatStateOf(playbackSpeed) }
@@ -256,11 +290,11 @@ fun AndroidPlaybackOptionsSheet(
             val timerActive = sleepTimerRemainingMs != null || sleepTimerEndOfSong
             SectionHeading(
                 icon = { Icon(Icons.Rounded.Timer, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                title = stringResource(R.string.player_sleep_timer),
+                title = stringResource(Res.string.player_sleep_timer),
                 value = when {
                     sleepTimerRemainingMs != null -> formatDurationMs(sleepTimerRemainingMs)
-                    sleepTimerEndOfSong -> stringResource(R.string.player_sleep_timer_end_of_song)
-                    else -> stringResource(R.string.player_sleep_timer_off)
+                    sleepTimerEndOfSong -> stringResource(Res.string.player_sleep_timer_end_of_song)
+                    else -> stringResource(Res.string.player_sleep_timer_off)
                 },
             )
             AnimatedVisibility(visible = timerActive) {
@@ -273,9 +307,9 @@ fun AndroidPlaybackOptionsSheet(
                 ) {
                     Text(
                         text = if (sleepTimerRemainingMs != null) {
-                            stringResource(R.string.player_sleep_stops_in, formatDurationMs(sleepTimerRemainingMs))
+                            stringResource(Res.string.player_sleep_stops_in, formatDurationMs(sleepTimerRemainingMs))
                         } else {
-                            stringResource(R.string.player_sleep_stops_after_song)
+                            stringResource(Res.string.player_sleep_stops_after_song)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -283,11 +317,11 @@ fun AndroidPlaybackOptionsSheet(
                     )
                     if (sleepTimerRemainingMs != null) {
                         FilledTonalButton(onClick = { onSetSleepTimer(sleepTimerRemainingMs + FIVE_MINUTES_MS) }) {
-                            Text(stringResource(R.string.player_sleep_add_five))
+                            Text(stringResource(Res.string.player_sleep_add_five))
                         }
                     }
                     TextButton(onClick = onCancelSleepTimer) {
-                        Text(stringResource(R.string.player_sleep_cancel))
+                        Text(stringResource(Res.string.player_sleep_cancel))
                     }
                 }
             }
@@ -300,13 +334,13 @@ fun AndroidPlaybackOptionsSheet(
             ) {
                 SleepPresetMinutes.forEach { minutes ->
                     SonoraPillTab(
-                        label = stringResource(R.string.player_sleep_minutes, minutes),
+                        label = stringResource(Res.string.player_sleep_minutes, minutes),
                         selected = false,
                         onClick = { onSetSleepTimer(minutes * 60_000L) },
                     )
                 }
                 SonoraPillTab(
-                    label = stringResource(R.string.player_sleep_timer_end_of_song),
+                    label = stringResource(Res.string.player_sleep_timer_end_of_song),
                     selected = sleepTimerEndOfSong,
                     onClick = onSetSleepTimerEndOfSong,
                 )
@@ -374,24 +408,4 @@ private fun SectionHeading(
             color = MaterialTheme.colorScheme.primary,
         )
     }
-}
-
-/** Plugs the Android options sheet into the shared player through [LocalPlaybackOptionsSheet]. */
-val AndroidPlaybackOptionsSheetSlot: @Composable (PlaybackOptionsParams) -> Unit = { p ->
-    AndroidPlaybackOptionsSheet(
-        song = p.song,
-        playbackSpeed = p.playbackSpeed,
-        sleepTimerRemainingMs = p.sleepTimerRemainingMs,
-        sleepTimerEndOfSong = p.sleepTimerEndOfSong,
-        onSetPlaybackSpeed = p.onSetPlaybackSpeed,
-        onSetSleepTimer = p.onSetSleepTimer,
-        onSetSleepTimerEndOfSong = p.onSetSleepTimerEndOfSong,
-        onCancelSleepTimer = p.onCancelSleepTimer,
-        onCast = p.onCast,
-        onOpenEqualizer = p.onOpenEqualizer,
-        onGoToArtist = p.onGoToArtist,
-        onDismiss = p.onDismiss,
-        downloadItem = p.downloadItem,
-        onDownload = p.onDownload,
-    )
 }

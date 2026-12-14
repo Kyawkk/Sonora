@@ -114,6 +114,8 @@ class MainActivity : ComponentActivity() {
                     },
                     com.kyawzinlinn.sonora.feature.player.LocalPlayerPlatformActions provides androidx.compose.runtime.remember {
                         com.kyawzinlinn.sonora.feature.player.PlayerPlatformActions(
+                            castSupported = true,
+                            equalizerSupported = true,
                             openCastSettings = {
                                 val intent = android.content.Intent(android.provider.Settings.ACTION_CAST_SETTINGS)
                                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -127,7 +129,6 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                     },
-                    com.kyawzinlinn.sonora.feature.player.LocalPlaybackOptionsSheet provides com.kyawzinlinn.sonora.feature.player.AndroidPlaybackOptionsSheetSlot,
                     com.kyawzinlinn.sonora.feature.player.LocalShareLyricCardSheet provides com.kyawzinlinn.sonora.feature.player.AndroidShareLyricCardSheetSlot,
                 ) {
                 androidx.compose.foundation.layout.Box(
