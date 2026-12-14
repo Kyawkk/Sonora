@@ -1,5 +1,9 @@
 package com.kyawzinlinn.sonora.feature.detail
 
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_back
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.Spring
@@ -53,7 +57,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -62,12 +66,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import com.kyawzinlinn.sonora.ui.components.LocalMiniPlayerBottomPadding
-import androidx.constraintlayout.compose.CurveFit
-import androidx.constraintlayout.compose.Dimension
-import androidx.constraintlayout.compose.ExperimentalMotionApi
-import androidx.constraintlayout.compose.MotionLayout
-import androidx.constraintlayout.compose.MotionScene
-import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
 import androidx.compose.runtime.CompositionLocalProvider
@@ -291,7 +289,6 @@ private fun DetailMotionScaffoldContent(
     }
 }
 
-@OptIn(ExperimentalMotionApi::class)
 @Composable
 private fun DetailMotionHeader(
     sharedKey: String?,
@@ -311,107 +308,13 @@ private fun DetailMotionHeader(
     val headerHeight = lerp(expandedHeight, collapsedHeight, progress)
     val hasSubtitle = !subtitle.isNullOrBlank()
     val accent = LocalDetailAccentColor.current.takeOrElse { MaterialTheme.colorScheme.primary }
-    val motionScene = remember(hasSubtitle, artworkSize) {
-        MotionScene {
-            val backBtn = createRefFor("back_btn")
-            val avatar = createRefFor("avatar")
-            val titleRef = createRefFor("detail_title")
-            val subtitleRef = createRefFor("detail_subtitle")
-            val actionsRef = createRefFor("detail_actions")
-
-            val startSet = constraintSet {
-                constrain(backBtn) {
-                    top.linkTo(parent.top, margin = 8.dp)
-                    start.linkTo(parent.start, margin = 4.dp)
-                }
-                constrain(avatar) {
-                    top.linkTo(parent.top, margin = 16.dp)
-                    start.linkTo(parent.start)
-                    end.linkTo(parent.end)
-                    width = Dimension.value(artworkSize)
-                    height = Dimension.value(artworkSize)
-                }
-                constrain(titleRef) {
-                    top.linkTo(avatar.bottom, margin = 16.dp)
-                    start.linkTo(parent.start, margin = 24.dp)
-                    end.linkTo(parent.end, margin = 24.dp)
-                    width = Dimension.fillToConstraints
-                }
-                constrain(subtitleRef) {
-                    top.linkTo(titleRef.bottom, margin = 4.dp)
-                    start.linkTo(parent.start, margin = 24.dp)
-                    end.linkTo(parent.end, margin = 24.dp)
-                    width = Dimension.fillToConstraints
-                }
-                constrain(actionsRef) {
-                    top.linkTo(
-                        if (hasSubtitle) subtitleRef.bottom else titleRef.bottom,
-                        margin = 14.dp,
-                    )
-                    start.linkTo(parent.start, margin = 16.dp)
-                    end.linkTo(parent.end, margin = 16.dp)
-                    width = Dimension.fillToConstraints
-                }
-            }
-
-            val endSet = constraintSet {
-                constrain(backBtn) {
-                    top.linkTo(parent.top)
-                    bottom.linkTo(parent.bottom)
-                    start.linkTo(parent.start, margin = 4.dp)
-                }
-                constrain(avatar) {
-                    top.linkTo(parent.top)
-                    bottom.linkTo(parent.bottom)
-                    start.linkTo(backBtn.end, margin = 2.dp)
-                    width = Dimension.value(38.dp)
-                    height = Dimension.value(38.dp)
-                }
-                constrain(actionsRef) {
-                    top.linkTo(parent.top)
-                    bottom.linkTo(parent.bottom)
-                    end.linkTo(parent.end, margin = 12.dp)
-                }
-                constrain(titleRef) {
-                    top.linkTo(parent.top)
-                    bottom.linkTo(parent.bottom)
-                    start.linkTo(avatar.end, margin = 10.dp)
-                    end.linkTo(actionsRef.start, margin = 8.dp)
-                    width = Dimension.fillToConstraints
-                }
-                constrain(subtitleRef) {
-                    top.linkTo(titleRef.bottom)
-                    start.linkTo(titleRef.start)
-                    end.linkTo(titleRef.end)
-                    width = Dimension.fillToConstraints
-                }
-            }
-
-            defaultTransition(startSet, endSet) {
-                keyPositions(avatar) {
-                    frame(45) {
-                        percentX = 0.25f
-                        percentY = 0.22f
-                        curveFit = CurveFit.Spline
-                    }
-                }
-                keyPositions(actionsRef) {
-                    frame(50) {
-                        percentX = 0.80f
-                        percentY = 0.35f
-                        curveFit = CurveFit.Spline
-                    }
-                }
-            }
-        }
-    }
-
     val titleSize = lerp(28.sp, 17.sp, progress)
     val subtitleAlpha = (1f - progress * 2.4f).coerceIn(0f, 1f)
 
-    MotionLayout(
-        motionScene = motionScene,
+    DetailHeaderLayout(
         progress = progress,
+        hasSubtitle = hasSubtitle,
+        artworkSize = artworkSize,
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
@@ -423,7 +326,7 @@ private fun DetailMotionHeader(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = stringResource(R.string.action_back),
+                contentDescription = stringResource(Res.string.action_back),
             )
         }
 
@@ -534,7 +437,7 @@ fun DetailTwoPaneScaffold(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back),
+                            contentDescription = stringResource(Res.string.action_back),
                         )
                     }
                     Spacer(Modifier.height(SonoraSpacing.xs))
@@ -675,6 +578,74 @@ fun DetailHandoffLoading(
                     ShimmerBox(progress = progress, modifier = Modifier.fillMaxWidth(0.35f).height(12.dp))
                 }
             }
+        }
+    }
+}
+
+/**
+ * Lays out the detail header and morphs it between its expanded state (big artwork, centred title,
+ * buttons below) and its collapsed bar (back, small artwork, title, buttons) as [progress] goes 0→1.
+ * Children are tagged with layoutId: back_btn, avatar, detail_title, detail_subtitle, detail_actions.
+ */
+@Composable
+private fun DetailHeaderLayout(
+    progress: Float,
+    hasSubtitle: Boolean,
+    artworkSize: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Layout(content = content, modifier = modifier) { measurables, constraints ->
+        val p = progress.coerceIn(0f, 1f)
+        val w = constraints.maxWidth
+        val h = constraints.maxHeight
+        fun lerpInt(a: Int, b: Int) = (a + (b - a) * p).toInt()
+        fun find(id: String) = measurables.first { it.layoutId == id }
+
+        val loose = Constraints()
+        val back = find("back_btn").measure(loose)
+        val backX = 4.dp.roundToPx()
+
+        val bigArt = artworkSize.roundToPx()
+        val smallArt = 38.dp.roundToPx()
+        val art = lerpInt(bigArt, smallArt)
+        val avatar = find("avatar").measure(Constraints.fixed(art, art))
+        val avatarEndX = backX + back.width + 2.dp.roundToPx()
+
+        val startActionsW = w - 32.dp.roundToPx()
+        val actionsMaxW = lerpInt(startActionsW, w / 2)
+        val actionsMinW = lerpInt(startActionsW, 0)
+        val actions = find("detail_actions").measure(
+            Constraints(minWidth = actionsMinW.coerceAtMost(actionsMaxW), maxWidth = actionsMaxW),
+        )
+
+        val titleStartW = w - 48.dp.roundToPx()
+        val titleEndX = avatarEndX + smallArt + 10.dp.roundToPx()
+        val titleEndW = (w - 12.dp.roundToPx() - actions.width - 8.dp.roundToPx() - titleEndX).coerceAtLeast(0)
+        val titleW = lerpInt(titleStartW, titleEndW)
+        val title = find("detail_title").measure(Constraints(minWidth = titleW, maxWidth = titleW))
+        val subtitle = find("detail_subtitle").measure(Constraints(minWidth = titleW, maxWidth = titleW))
+
+        layout(w, h) {
+            back.placeRelative(backX, lerpInt(8.dp.roundToPx(), (h - back.height) / 2))
+            avatar.placeRelative(
+                lerpInt((w - bigArt) / 2, avatarEndX),
+                lerpInt(16.dp.roundToPx(), (h - art) / 2),
+            )
+            val titleStartY = 16.dp.roundToPx() + bigArt + 16.dp.roundToPx()
+            val titleY = lerpInt(titleStartY, (h - title.height) / 2)
+            val titleX = lerpInt(24.dp.roundToPx(), titleEndX)
+            title.placeRelative(titleX, titleY)
+            subtitle.placeRelative(titleX, titleY + title.height + 4.dp.roundToPx())
+            val belowTitle = if (hasSubtitle) {
+                titleStartY + title.height + 4.dp.roundToPx() + subtitle.height
+            } else {
+                titleStartY + title.height
+            }
+            actions.placeRelative(
+                lerpInt(16.dp.roundToPx(), w - 12.dp.roundToPx() - actions.width),
+                lerpInt(belowTitle + 14.dp.roundToPx(), (h - actions.height) / 2),
+            )
         }
     }
 }

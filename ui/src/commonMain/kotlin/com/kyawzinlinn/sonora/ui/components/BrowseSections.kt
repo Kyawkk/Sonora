@@ -1,7 +1,11 @@
 package com.kyawzinlinn.sonora.ui.components
 
-import androidx.compose.ui.res.stringResource
-import com.kyawzinlinn.sonora.R
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.dp
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_see_all
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -33,7 +37,6 @@ import com.kyawzinlinn.sonora.ui.components.contentColumn
 import com.kyawzinlinn.sonora.ui.components.carouselPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.animateColorAsState
 import com.kyawzinlinn.sonora.ui.motion.LocalArtworkHandoff
 import com.kyawzinlinn.sonora.ui.motion.PendingArtwork
@@ -58,7 +61,7 @@ fun LazyListScope.browseSectionItems(
         item(key = "${key}_hdr", contentType = "section_header") {
             SectionHeader(
                 title = section.title,
-                actionLabel = if (canSeeAll) stringResource(R.string.action_see_all) else null,
+                actionLabel = if (canSeeAll) stringResource(Res.string.action_see_all) else null,
                 onActionClick = if (canSeeAll) {
                     { onSeeAllClick?.invoke(section) }
                 } else {
@@ -223,8 +226,8 @@ fun BrowseSongCard(
  */
 @Composable
 fun rememberTrackColumns(): Int {
-    val widthDp = LocalConfiguration.current.screenWidthDp
-    return if (widthDp >= 720) 2 else 1
+    val widthDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    return if (widthDp >= 720.dp) 2 else 1
 }
 
 /**

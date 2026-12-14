@@ -1,5 +1,13 @@
 package com.kyawzinlinn.sonora.feature.detail
 
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_back
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_download_all
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_play_all
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_retry
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_see_all
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_shuffle
+import com.kyawzinlinn.sonora.core.designsystem.resources.category_title
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,10 +46,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.DetailLoadingSkeleton
 import com.kyawzinlinn.sonora.core.designsystem.component.ErrorState
 import com.kyawzinlinn.sonora.core.designsystem.component.SectionHeader
@@ -114,7 +121,7 @@ fun CategoryDetailScreen(
                         IconButton(onClick = onBackClick) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = stringResource(R.string.action_back),
+                                contentDescription = stringResource(Res.string.action_back),
                             )
                         }
                     },
@@ -124,9 +131,9 @@ fun CategoryDetailScreen(
             when (val state = uiState) {
                 CategoryDetailUiState.Loading -> DetailLoadingSkeleton()
                 is CategoryDetailUiState.Error -> ErrorState(
-                    title = stringResource(R.string.category_title),
+                    title = stringResource(Res.string.category_title),
                     message = state.message,
-                    retryLabel = stringResource(R.string.action_retry),
+                    retryLabel = stringResource(Res.string.action_retry),
                     onRetry = viewModel::load,
                 )
                 is CategoryDetailUiState.Content -> {
@@ -183,7 +190,7 @@ fun CategoryDetailScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.PlayArrow,
-                                            contentDescription = stringResource(R.string.action_play_all),
+                                            contentDescription = stringResource(Res.string.action_play_all),
                                         )
                                     }
                                     FilledTonalIconButton(
@@ -196,7 +203,7 @@ fun CategoryDetailScreen(
                                             } else {
                                                 Icons.Rounded.DownloadForOffline
                                             },
-                                            contentDescription = stringResource(R.string.action_download_all),
+                                            contentDescription = stringResource(Res.string.action_download_all),
                                         )
                                     }
                                 }
@@ -224,7 +231,7 @@ fun CategoryDetailScreen(
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Text(
-                                            text = stringResource(R.string.action_play_all),
+                                            text = stringResource(Res.string.action_play_all),
                                             maxLines = 1,
                                             modifier = Modifier.padding(start = 4.dp),
                                         )
@@ -240,7 +247,7 @@ fun CategoryDetailScreen(
                                             modifier = Modifier.size(18.dp),
                                         )
                                         Text(
-                                            text = stringResource(R.string.action_shuffle),
+                                            text = stringResource(Res.string.action_shuffle),
                                             maxLines = 1,
                                             modifier = Modifier.padding(start = 4.dp),
                                         )
@@ -256,7 +263,7 @@ fun CategoryDetailScreen(
                                             } else {
                                                 Icons.Rounded.DownloadForOffline
                                             },
-                                            contentDescription = stringResource(R.string.action_download_all),
+                                            contentDescription = stringResource(Res.string.action_download_all),
                                             modifier = Modifier.size(20.dp),
                                         )
                                     }
@@ -269,7 +276,7 @@ fun CategoryDetailScreen(
                             item(key = "${section.id}_hdr", contentType = "section_header") {
                                 SectionHeader(
                                     title = section.title.ifBlank { state.title },
-                                    actionLabel = if (hasMore) stringResource(R.string.action_see_all) else null,
+                                    actionLabel = if (hasMore) stringResource(Res.string.action_see_all) else null,
                                     onActionClick = if (hasMore) {
                                         { onSeeAllClick(section) }
                                     } else {

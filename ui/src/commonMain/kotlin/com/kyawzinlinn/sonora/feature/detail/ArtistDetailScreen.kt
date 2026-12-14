@@ -1,5 +1,21 @@
 package com.kyawzinlinn.sonora.feature.detail
 
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_back
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_play_all
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_retry
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_see_all
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_show_less
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_show_more
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_shuffle
+import com.kyawzinlinn.sonora.core.designsystem.resources.artist_about
+import com.kyawzinlinn.sonora.core.designsystem.resources.artist_albums
+import com.kyawzinlinn.sonora.core.designsystem.resources.artist_follow
+import com.kyawzinlinn.sonora.core.designsystem.resources.artist_following
+import com.kyawzinlinn.sonora.core.designsystem.resources.artist_radio
+import com.kyawzinlinn.sonora.core.designsystem.resources.artist_singles
+import com.kyawzinlinn.sonora.core.designsystem.resources.artist_top_songs
+import com.kyawzinlinn.sonora.core.designsystem.resources.search_section_artists
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -37,10 +53,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.DetailLoadingSkeleton
 import com.kyawzinlinn.sonora.core.designsystem.component.ErrorState
 import com.kyawzinlinn.sonora.core.designsystem.component.SectionHeader
@@ -129,7 +144,7 @@ fun ArtistDetailScreen(
                         IconButton(onClick = onBackClick) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = stringResource(R.string.action_back),
+                                contentDescription = stringResource(Res.string.action_back),
                             )
                         }
                     },
@@ -164,9 +179,9 @@ fun ArtistDetailScreen(
                             DetailLoadingSkeleton(circularArtwork = true)
                         }
                         is ArtistDetailUiState.Error -> ErrorState(
-                            title = stringResource(R.string.search_section_artists),
+                            title = stringResource(Res.string.search_section_artists),
                             message = state.message,
-                            retryLabel = stringResource(R.string.action_retry),
+                            retryLabel = stringResource(Res.string.action_retry),
                             onRetry = viewModel::load,
                         )
                         is ArtistDetailUiState.Content -> {
@@ -189,8 +204,8 @@ fun ArtistDetailScreen(
                                     item(key = "top_songs_header") {
                                         val allSongsId = detail.allSongsPlaylistId
                                         SectionHeader(
-                                            title = stringResource(R.string.artist_top_songs),
-                                            actionLabel = if (allSongsId != null) stringResource(R.string.action_see_all) else null,
+                                            title = stringResource(Res.string.artist_top_songs),
+                                            actionLabel = if (allSongsId != null) stringResource(Res.string.action_see_all) else null,
                                             onActionClick = allSongsId?.let { id -> { onPlaylistClick(id) } },
                                             modifier = Modifier.contentColumn(),
                                         )
@@ -236,7 +251,7 @@ fun ArtistDetailScreen(
                                                 ) {
                                                     Text(
                                                         stringResource(
-                                                            if (showAllTopSongs) R.string.action_show_less else R.string.action_show_more,
+                                                            if (showAllTopSongs) Res.string.action_show_less else Res.string.action_show_more,
                                                         ),
                                                     )
                                                 }
@@ -263,7 +278,7 @@ fun ArtistDetailScreen(
                                 } else {
                                     if (detail.albums.isNotEmpty()) {
                                         item(key = "albums_header") {
-                                            SectionHeader(title = stringResource(R.string.artist_albums), modifier = Modifier.contentColumn())
+                                            SectionHeader(title = stringResource(Res.string.artist_albums), modifier = Modifier.contentColumn())
                                         }
                                         item(key = "albums_row") {
                                             LazyRow(
@@ -285,7 +300,7 @@ fun ArtistDetailScreen(
 
                                     if (detail.singles.isNotEmpty()) {
                                         item(key = "singles_header") {
-                                            SectionHeader(title = stringResource(R.string.artist_singles), modifier = Modifier.contentColumn())
+                                            SectionHeader(title = stringResource(Res.string.artist_singles), modifier = Modifier.contentColumn())
                                         }
                                         item(key = "singles_row") {
                                             LazyRow(
@@ -384,7 +399,7 @@ private fun ArtistAboutSection(
             .contentColumn()
             .fillMaxWidth(),
     ) {
-        SectionHeader(title = stringResource(R.string.artist_about))
+        SectionHeader(title = stringResource(Res.string.artist_about))
         Column(
             modifier = Modifier
                 .padding(horizontal = SonoraSpacing.md)
@@ -411,7 +426,7 @@ private fun ArtistAboutSection(
                     onClick = { expanded = !expanded },
                     contentPadding = PaddingValues(0.dp),
                 ) {
-                    Text(stringResource(if (expanded) R.string.action_show_less else R.string.action_show_more))
+                    Text(stringResource(if (expanded) Res.string.action_show_less else Res.string.action_show_more))
                 }
             }
         }
@@ -432,7 +447,7 @@ private fun ArtistHeaderActions(
     val accent = LocalDetailAccentColor.current.takeOrElse { MaterialTheme.colorScheme.primary }
     val onAccent = contrastingContentColor(accent)
     val followIcon = if (isFollowing) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder
-    val followLabel = stringResource(if (isFollowing) R.string.artist_following else R.string.artist_follow)
+    val followLabel = stringResource(if (isFollowing) Res.string.artist_following else Res.string.artist_follow)
 
     if (collapsed) {
         Row(horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xxs)) {
@@ -452,7 +467,7 @@ private fun ArtistHeaderActions(
                 enabled = canPlay,
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent, contentColor = onAccent),
             ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.action_play_all))
+                Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(Res.string.action_play_all))
             }
         }
         return
@@ -484,14 +499,14 @@ private fun ArtistHeaderActions(
             enabled = canPlay,
             modifier = Modifier.size(44.dp),
         ) {
-            Icon(Icons.Rounded.Radio, contentDescription = stringResource(R.string.artist_radio))
+            Icon(Icons.Rounded.Radio, contentDescription = stringResource(Res.string.artist_radio))
         }
         FilledTonalIconButton(
             onClick = onShuffle,
             enabled = canPlay,
             modifier = Modifier.size(44.dp),
         ) {
-            Icon(Icons.Rounded.Shuffle, contentDescription = stringResource(R.string.action_shuffle))
+            Icon(Icons.Rounded.Shuffle, contentDescription = stringResource(Res.string.action_shuffle))
         }
         FilledIconButton(
             onClick = onPlay,
@@ -501,7 +516,7 @@ private fun ArtistHeaderActions(
         ) {
             Icon(
                 Icons.Rounded.PlayArrow,
-                contentDescription = stringResource(R.string.action_play_all),
+                contentDescription = stringResource(Res.string.action_play_all),
                 modifier = Modifier.size(30.dp),
             )
         }

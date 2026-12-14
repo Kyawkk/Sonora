@@ -1,5 +1,21 @@
 package com.kyawzinlinn.sonora.feature.detail
 
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_back
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_cancel
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_download_all
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_play_all
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_retry
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_save_playlist
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_saved_playlist
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_shuffle
+import com.kyawzinlinn.sonora.core.designsystem.resources.playlist_rename
+import com.kyawzinlinn.sonora.core.designsystem.resources.playlist_sort_tracks
+import com.kyawzinlinn.sonora.core.designsystem.resources.search_section_playlists
+import com.kyawzinlinn.sonora.core.designsystem.resources.sort_artist
+import com.kyawzinlinn.sonora.core.designsystem.resources.sort_default
+import com.kyawzinlinn.sonora.core.designsystem.resources.sort_duration
+import com.kyawzinlinn.sonora.core.designsystem.resources.sort_title
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -50,10 +66,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.DetailLoadingSkeleton
 import com.kyawzinlinn.sonora.core.designsystem.component.ErrorState
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraAnimatedListItem
@@ -133,7 +148,7 @@ fun PlaylistDetailScreen(
                         IconButton(onClick = onBackClick) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = stringResource(R.string.action_back),
+                                contentDescription = stringResource(Res.string.action_back),
                             )
                         }
                     },
@@ -168,9 +183,9 @@ fun PlaylistDetailScreen(
                             DetailLoadingSkeleton()
                         }
                         is PlaylistDetailUiState.Error -> ErrorState(
-                            title = stringResource(R.string.search_section_playlists),
+                            title = stringResource(Res.string.search_section_playlists),
                             message = state.message,
-                            retryLabel = stringResource(R.string.action_retry),
+                            retryLabel = stringResource(Res.string.action_retry),
                             onRetry = viewModel::load,
                         )
                         is PlaylistDetailUiState.Content -> {
@@ -241,9 +256,9 @@ fun PlaylistDetailScreen(
                                                 },
                                                 contentDescription = stringResource(
                                                     if (isPlaylistSaved) {
-                                                        R.string.action_saved_playlist
+                                                        Res.string.action_saved_playlist
                                                     } else {
-                                                        R.string.action_save_playlist
+                                                        Res.string.action_save_playlist
                                                     },
                                                 ),
                                                 tint = if (isPlaylistSaved) accent else MaterialTheme.colorScheme.onSurface,
@@ -263,7 +278,7 @@ fun PlaylistDetailScreen(
                                                 } else {
                                                     Icons.Rounded.DownloadForOffline
                                                 },
-                                                contentDescription = stringResource(R.string.action_download_all),
+                                                contentDescription = stringResource(Res.string.action_download_all),
                                                 tint = if (allDownloaded) accent else LocalContentColor.current,
                                             )
                                         }
@@ -282,7 +297,7 @@ fun PlaylistDetailScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.PlayArrow,
-                                                contentDescription = stringResource(R.string.action_play_all),
+                                                contentDescription = stringResource(Res.string.action_play_all),
                                                 modifier = Modifier.size(size * 0.58f),
                                             )
                                         }
@@ -311,7 +326,7 @@ fun PlaylistDetailScreen(
                                                 IconButton(onClick = { sortMenuExpanded = true }) {
                                                     Icon(
                                                         imageVector = Icons.AutoMirrored.Rounded.Sort,
-                                                        contentDescription = stringResource(R.string.playlist_sort_tracks),
+                                                        contentDescription = stringResource(Res.string.playlist_sort_tracks),
                                                     )
                                                 }
                                                 DropdownMenu(
@@ -338,7 +353,7 @@ fun PlaylistDetailScreen(
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.Rounded.Edit,
-                                                        contentDescription = stringResource(R.string.playlist_rename),
+                                                        contentDescription = stringResource(Res.string.playlist_rename),
                                                     )
                                                 }
                                             }
@@ -351,7 +366,7 @@ fun PlaylistDetailScreen(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Shuffle,
-                                                    contentDescription = stringResource(R.string.action_shuffle),
+                                                    contentDescription = stringResource(Res.string.action_shuffle),
                                                 )
                                             }
                                             Spacer(modifier = Modifier.width(SonoraSpacing.sm))
@@ -438,7 +453,7 @@ fun PlaylistDetailScreen(
         if (showRenameDialog) {
             AlertDialog(
                 onDismissRequest = { showRenameDialog = false },
-                title = { Text(stringResource(R.string.playlist_rename)) },
+                title = { Text(stringResource(Res.string.playlist_rename)) },
                 text = {
                     OutlinedTextField(
                         value = renameText,
@@ -453,12 +468,12 @@ fun PlaylistDetailScreen(
                             showRenameDialog = false
                         },
                     ) {
-                        Text(stringResource(R.string.action_save_playlist))
+                        Text(stringResource(Res.string.action_save_playlist))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showRenameDialog = false }) {
-                        Text(stringResource(R.string.action_cancel))
+                        Text(stringResource(Res.string.action_cancel))
                     }
                 },
             )
@@ -477,8 +492,8 @@ private fun playlistMetaLine(songs: List<SongItem>): String {
 
 @androidx.annotation.StringRes
 private fun PlaylistSortOrder.labelRes(): Int = when (this) {
-    PlaylistSortOrder.DEFAULT -> R.string.sort_default
-    PlaylistSortOrder.TITLE -> R.string.sort_title
-    PlaylistSortOrder.ARTIST -> R.string.sort_artist
-    PlaylistSortOrder.DURATION -> R.string.sort_duration
+    PlaylistSortOrder.DEFAULT -> Res.string.sort_default
+    PlaylistSortOrder.TITLE -> Res.string.sort_title
+    PlaylistSortOrder.ARTIST -> Res.string.sort_artist
+    PlaylistSortOrder.DURATION -> Res.string.sort_duration
 }
