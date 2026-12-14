@@ -145,8 +145,7 @@ class ChunkedResourceLoader(
 
     private fun ByteArray.toNSData(): NSData =
         if (isEmpty()) NSData() else usePinned { NSData.create(bytes = it.addressOf(0), length = size.toULong()) }
-
-    private companion object {
-        const val CHUNK_BYTES = 1_048_576L
-    }
 }
+
+/** Bytes per request (a companion object isn't allowed inside an Objective-C subclass). */
+private const val CHUNK_BYTES = 1_048_576L

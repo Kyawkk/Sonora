@@ -29,7 +29,7 @@ import platform.AVFoundation.pause
 import platform.AVFoundation.play
 import platform.AVFoundation.rate
 import platform.AVFoundation.replaceCurrentItemWithPlayerItem
-import platform.AVFoundation.resourceLoader
+import platform.AVFoundation.AVAssetResourceLoader
 import platform.AVFoundation.seekToTime
 import platform.AVFoundation.setRate
 import platform.CoreMedia.CMTimeGetSeconds
@@ -37,6 +37,7 @@ import platform.CoreMedia.CMTimeMakeWithSeconds
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSURL
+import platform.Foundation.valueForKey
 import platform.darwin.NSEC_PER_SEC
 import platform.darwin.dispatch_get_main_queue
 
@@ -163,7 +164,9 @@ class AvPlayerAudioEngine : AudioEngine {
             chunkLoader = loader
             val privateUrl = NSURL.URLWithString("sonoraloader://stream/audio.m4a")!!
             AVURLAsset.URLAssetWithURL(privateUrl, emptyMap<Any?, Any?>()).also {
-                it.resourceLoader.setDelegate(loader, queue = dispatch_get_main_queue())
+                // Read through key-value coding: the Kotlin binding for this property isn't generated.
+                (it.valueForKey("resourceLoader") as? AVAssetResourceLoader)
+                    ?.setDelegate(loader, queue = dispatch_get_main_queue())
             }
         } else {
             AVURLAsset.URLAssetWithURL(url, options)
