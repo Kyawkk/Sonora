@@ -43,5 +43,5 @@ fun desktopPlatformModule(): Module = module {
 
 /** Starts Koin for the desktop app; [extra] modules add playback and anything platform-specific. */
 fun startSonoraKoinDesktop(vararg extra: Module): Koin = startKoin {
-    modules(sharedDataModule, desktopPlatformModule(), sharedViewModelModule, *extra)
+    modules(sharedDataModule, desktopPlatformModule(), desktopPlaybackModule(), sharedViewModelModule, *extra)
 }.koin

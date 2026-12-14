@@ -47,7 +47,10 @@ kotlin {
             api(libs.androidx.sqlite.bundled)
         }
         val desktopMain by getting {
-            dependencies { implementation(libs.ktor.client.java) }
+            dependencies {
+                implementation(libs.ktor.client.java)
+                implementation(libs.vlcj)
+            }
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)

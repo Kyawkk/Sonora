@@ -39,5 +39,5 @@ fun iosPlatformModule(): Module = module {
 
 /** Called from Swift at launch; [extra] modules add playback and anything platform-specific. */
 fun startSonoraKoinIos(vararg extra: Module): Koin = startKoin {
-    modules(sharedDataModule, iosPlatformModule(), sharedViewModelModule, *extra)
+    modules(sharedDataModule, iosPlatformModule(), iosPlaybackModule(), sharedViewModelModule, *extra)
 }.koin
