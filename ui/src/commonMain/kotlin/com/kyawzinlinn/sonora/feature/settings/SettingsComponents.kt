@@ -1,45 +1,22 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package com.kyawzinlinn.sonora.feature.settings
 
-import com.kyawzinlinn.sonora.ui.components.UpdateDownloadAction
-import com.kyawzinlinn.sonora.data.update.ApkDownloadState
-import android.app.Activity
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.content.ContextWrapper
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.text.format.Formatter
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,17 +36,24 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
@@ -77,7 +61,10 @@ import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -87,23 +74,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Dp
-import com.kyawzinlinn.sonora.ui.components.sonoraFrostedGlass
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
-import com.kyawzinlinn.sonora.ui.components.SonoraGlassSheet
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -114,21 +84,46 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kyawzinlinn.sonora.R
-import com.kyawzinlinn.sonora.common.AppLocale
 import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraAnimatedListItem
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraPillTab
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_back
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_cancel
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_clear_all
+import com.kyawzinlinn.sonora.core.designsystem.resources.download_status_cancelled
+import com.kyawzinlinn.sonora.core.designsystem.resources.download_status_completed
+import com.kyawzinlinn.sonora.core.designsystem.resources.download_status_downloading
+import com.kyawzinlinn.sonora.core.designsystem.resources.download_status_failed
+import com.kyawzinlinn.sonora.core.designsystem.resources.download_status_queued
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_audio_quality_high
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_audio_quality_low
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_audio_quality_medium
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_automatic_value
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_device_language
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_downloaded_tracks_title
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_no_downloads
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_remove_download
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_summary_storage
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraMotion
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraShapes
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
@@ -136,20 +131,20 @@ import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraTheme
 import com.kyawzinlinn.sonora.core.designsystem.theme.ThemeModeConfig
 import com.kyawzinlinn.sonora.data.local.entity.DownloadStatus
 import com.kyawzinlinn.sonora.data.preferences.AppPreferences
-import com.kyawzinlinn.sonora.data.update.ReleaseInfo
-import com.kyawzinlinn.sonora.data.update.ReleaseNotesFormatter
-import com.kyawzinlinn.sonora.data.update.Semver
-import com.kyawzinlinn.sonora.data.update.UpdateState
 import com.kyawzinlinn.sonora.domain.model.AudioQualityConfig
 import com.kyawzinlinn.sonora.domain.repository.DownloadItem
 import com.kyawzinlinn.sonora.ui.components.LocalMiniPlayerBottomPadding
+import com.kyawzinlinn.sonora.ui.components.PlatformBackHandler
+import com.kyawzinlinn.sonora.ui.components.SonoraGlassSheet
+import com.kyawzinlinn.sonora.ui.components.sonoraFrostedGlass
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
-import java.io.File
-import java.util.Locale
+import org.jetbrains.compose.resources.stringResource
 
 /** Centred, width-limited scrolling column that clears the mini player. */
 @Composable
-internal fun SettingsScrollColumn(
+fun SettingsScrollColumn(
     modifier: Modifier = Modifier,
     scrollState: ScrollState = rememberScrollState(),
     topPadding: Dp = 0.dp,
@@ -175,7 +170,7 @@ internal fun SettingsScrollColumn(
 }
 
 @Composable
-internal fun SettingsSubPage(
+fun SettingsSubPage(
     title: String,
     onBack: () -> Unit,
     grouped: Boolean = true,
@@ -221,7 +216,7 @@ internal fun SettingsSubPage(
             IconButton(onClick = onBack) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(R.string.action_back),
+                    contentDescription = stringResource(Res.string.action_back),
                 )
             }
             Spacer(modifier = Modifier.width(SonoraSpacing.xs))
@@ -239,7 +234,7 @@ internal fun SettingsSubPage(
 
 /** Rounded container that groups a few rows on the Settings home. */
 @Composable
-internal fun SettingsGroupCard(content: @Composable ColumnScope.() -> Unit) {
+fun SettingsGroupCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         shape = SonoraShapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f),
@@ -253,7 +248,7 @@ internal fun SettingsGroupCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-internal fun SettingsGroupRow(
+fun SettingsGroupRow(
     icon: ImageVector,
     title: String,
     summary: String,
@@ -306,7 +301,7 @@ internal fun SettingsGroupRow(
 }
 
 @Composable
-internal fun SettingsNavRow(
+fun SettingsNavRow(
     title: String,
     onClick: () -> Unit,
     subtitle: String? = null,
@@ -345,7 +340,7 @@ internal fun SettingsNavRow(
 }
 
 @Composable
-internal fun SettingsSwitchRow(
+fun SettingsSwitchRow(
     title: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
@@ -381,7 +376,7 @@ internal fun SettingsSwitchRow(
 
 /** A titled row of pill chips for picking one value. */
 @Composable
-internal fun <T> ChoiceRow(
+fun <T> ChoiceRow(
     title: String,
     options: List<Pair<T, String>>,
     selected: T,
@@ -422,7 +417,7 @@ internal fun <T> ChoiceRow(
 }
 
 @Composable
-internal fun FooterNote(text: String) {
+fun FooterNote(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodySmall,
@@ -432,7 +427,7 @@ internal fun FooterNote(text: String) {
 }
 
 @Composable
-internal fun ConfirmDialog(
+fun ConfirmDialog(
     title: String,
     text: String,
     confirmLabel: String,
@@ -444,13 +439,13 @@ internal fun ConfirmDialog(
         title = { Text(title) },
         text = { Text(text) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(confirmLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
     )
 }
 
 /** Region / language picker in the app's frosted sheet; tapping an option picks it. */
 @Composable
-internal fun OptionPickerDialog(
+fun OptionPickerDialog(
     title: String,
     options: List<String?>,
     selected: String?,
@@ -505,14 +500,13 @@ internal fun OptionPickerDialog(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun DownloadsSheet(
+fun DownloadsSheet(
     downloads: List<DownloadItem>,
     storageStats: StorageStats,
     onRemoveDownload: (String) -> Unit,
     onClearAll: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
     SonoraGlassSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
@@ -527,15 +521,15 @@ internal fun DownloadsSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.settings_downloaded_tracks_title),
+                        text = stringResource(Res.string.settings_downloaded_tracks_title),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
                         text = stringResource(
-                            R.string.settings_summary_storage,
+                            Res.string.settings_summary_storage,
                             downloads.size,
-                            storageStats.formattedDownloads(context),
+                            storageStats.formattedDownloads(),
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -543,14 +537,14 @@ internal fun DownloadsSheet(
                 }
                 if (downloads.isNotEmpty()) {
                     TextButton(onClick = onClearAll) {
-                        Text(stringResource(R.string.action_clear_all))
+                        Text(stringResource(Res.string.action_clear_all))
                     }
                 }
             }
             Spacer(modifier = Modifier.height(SonoraSpacing.sm))
             if (downloads.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.settings_no_downloads),
+                    text = stringResource(Res.string.settings_no_downloads),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = SonoraSpacing.lg),
@@ -574,8 +568,7 @@ internal fun DownloadsSheet(
 }
 
 @Composable
-internal fun DownloadRow(item: DownloadItem, onRemove: () -> Unit) {
-    val context = LocalContext.current
+fun DownloadRow(item: DownloadItem, onRemove: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -597,18 +590,18 @@ internal fun DownloadRow(item: DownloadItem, onRemove: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             val size = remember(item.localFilePath, item.status) {
-                item.localFilePath?.let { File(it).takeIf(File::exists)?.length() } ?: 0L
+                item.localFilePath?.let { fileSizeBytes(it) } ?: 0L
             }
             val statusText = when (item.status) {
-                DownloadStatus.QUEUED -> stringResource(R.string.download_status_queued)
-                DownloadStatus.DOWNLOADING -> stringResource(R.string.download_status_downloading, item.progressPercent)
+                DownloadStatus.QUEUED -> stringResource(Res.string.download_status_queued)
+                DownloadStatus.DOWNLOADING -> stringResource(Res.string.download_status_downloading, item.progressPercent)
                 DownloadStatus.COMPLETED -> if (size > 0L) {
-                    "${item.song.artist} • ${Formatter.formatShortFileSize(context, size)}"
+                    "${item.song.artist} • ${formatShortFileSize(size)}"
                 } else {
-                    "${item.song.artist} • ${stringResource(R.string.download_status_completed)}"
+                    "${item.song.artist} • ${stringResource(Res.string.download_status_completed)}"
                 }
-                DownloadStatus.FAILED -> "${item.song.artist} • ${stringResource(R.string.download_status_failed)}"
-                DownloadStatus.CANCELLED -> "${item.song.artist} • ${stringResource(R.string.download_status_cancelled)}"
+                DownloadStatus.FAILED -> "${item.song.artist} • ${stringResource(Res.string.download_status_failed)}"
+                DownloadStatus.CANCELLED -> "${item.song.artist} • ${stringResource(Res.string.download_status_cancelled)}"
             }
             Text(
                 text = statusText,
@@ -628,7 +621,7 @@ internal fun DownloadRow(item: DownloadItem, onRemove: () -> Unit) {
         IconButton(onClick = onRemove) {
             Icon(
                 imageVector = Icons.Rounded.DeleteOutline,
-                contentDescription = stringResource(R.string.settings_remove_download),
+                contentDescription = stringResource(Res.string.settings_remove_download),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -640,47 +633,42 @@ internal fun DownloadRow(item: DownloadItem, onRemove: () -> Unit) {
 // ---------------------------------------------------------------------------------------------
 
 @Composable
-internal fun qualityLabel(quality: AudioQualityConfig): String = stringResource(
+fun qualityLabel(quality: AudioQualityConfig): String = stringResource(
     when (quality) {
-        AudioQualityConfig.LOW -> R.string.settings_audio_quality_low
-        AudioQualityConfig.MEDIUM -> R.string.settings_audio_quality_medium
-        AudioQualityConfig.HIGH -> R.string.settings_audio_quality_high
+        AudioQualityConfig.LOW -> Res.string.settings_audio_quality_low
+        AudioQualityConfig.MEDIUM -> Res.string.settings_audio_quality_medium
+        AudioQualityConfig.HIGH -> Res.string.settings_audio_quality_high
     },
 )
 
 /** "Automatic (Vietnam)" or the country's name in the device language. */
 @Composable
-internal fun regionLabel(region: String?, automaticRegion: String): String =
+fun regionLabel(region: String?, automaticRegion: String): String =
     if (region == null) {
-        stringResource(R.string.settings_automatic_value, countryName(automaticRegion))
+        stringResource(Res.string.settings_automatic_value, countryName(automaticRegion))
     } else {
         countryName(region)
     }
 
 /** "Device language" or the language's own name ("한국어", "Tiếng Việt"). */
 @Composable
-internal fun languageLabel(language: String?): String =
+fun languageLabel(language: String?): String =
     if (language == null) {
-        stringResource(R.string.settings_device_language)
+        stringResource(Res.string.settings_device_language)
     } else {
-        val locale = Locale.forLanguageTag(language)
-        locale.getDisplayName(locale).replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
+        platformLanguageName(language)
     }
 
-internal fun countryName(code: String): String =
-    runCatching { Locale.Builder().setRegion(code).build().displayCountry }
-        .getOrNull()
-        ?.takeIf { it.isNotBlank() }
-        ?: code
+fun countryName(code: String): String = platformCountryName(code).takeIf { it.isNotBlank() } ?: code
 
 /** Regions offered in Settings (YouTube Music "gl" codes). */
-internal val CONTENT_REGIONS = listOf(
+val CONTENT_REGIONS = listOf(
     "US", "GB", "CA", "AU", "IN", "KR", "JP", "VN", "TH", "MM", "ID", "PH", "MY", "SG",
     "TW", "HK", "BR", "MX", "ES", "FR", "DE", "IT", "NL", "TR", "SA", "AE", "NG", "ZA",
 )
 
 /** Languages offered in Settings (YouTube Music "hl" codes). */
-internal val CONTENT_LANGUAGES = listOf(
+val CONTENT_LANGUAGES = listOf(
     "en", "en-GB", "ko", "ja", "vi", "th", "my", "hi", "id", "ms", "fil",
     "zh-CN", "zh-TW", "es", "pt-BR", "fr", "de", "it", "tr", "ar",
 )

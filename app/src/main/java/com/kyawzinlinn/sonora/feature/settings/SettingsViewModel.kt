@@ -36,15 +36,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
 
-data class StorageStats(
-    val downloadedBytes: Long = 0L,
-    val cacheBytes: Long = 0L,
-    val downloadCount: Int = 0,
-) {
-    fun formattedDownloads(context: Context): String = Formatter.formatShortFileSize(context, downloadedBytes)
-    fun formattedCache(context: Context): String = Formatter.formatShortFileSize(context, cacheBytes)
-}
-
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val preferencesRepository: UserPreferencesRepository,
