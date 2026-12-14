@@ -19,6 +19,8 @@ android {
 }
 
 dependencies {
+    // Playback models (PlaybackTrack, PlaybackSnapshot…) now live in :shared.
+    api(project(":shared"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
     api(libs.androidx.media3.exoplayer)
