@@ -5,9 +5,9 @@ import platform.Foundation.NSDocumentDirectory
 import platform.Foundation.NSFileManager
 import platform.Foundation.NSUserDomainMask
 
-/** `<Documents>/<name>.preferences_pb` */
+/** The app's Documents folder. */
 @OptIn(ExperimentalForeignApi::class)
-fun iosPreferencesPath(name: String): String {
+fun iosDocumentsDirectory(): String {
     val documents = NSFileManager.defaultManager.URLForDirectory(
         directory = NSDocumentDirectory,
         inDomain = NSUserDomainMask,
@@ -15,5 +15,8 @@ fun iosPreferencesPath(name: String): String {
         create = false,
         error = null,
     )
-    return requireNotNull(documents?.path) + "/$name.preferences_pb"
+    return requireNotNull(documents?.path)
 }
+
+/** `<Documents>/<name>.preferences_pb` */
+fun iosPreferencesPath(name: String): String = iosDocumentsDirectory() + "/$name.preferences_pb"
