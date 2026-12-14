@@ -86,7 +86,7 @@ class EnginePlaybackController(
             val snap = _snapshot.value
             if (snap.queue.isEmpty()) {
                 playTrack(track)
-                return
+                return@withLock
             }
             _snapshot.value = snap.copy(queue = snap.queue + track)
             rebuildShuffleOrder(keepFirst = snap.currentIndex)
@@ -98,7 +98,7 @@ class EnginePlaybackController(
             val snap = _snapshot.value
             if (snap.queue.isEmpty()) {
                 playTrack(track)
-                return
+                return@withLock
             }
             val queue = snap.queue.toMutableList().apply { add(snap.currentIndex + 1, track) }
             _snapshot.value = snap.copy(queue = queue)
@@ -109,7 +109,7 @@ class EnginePlaybackController(
     override fun removeFromQueue(index: Int) {
         lock.withLock {
             val snap = _snapshot.value
-            if (index !in snap.queue.indices) return
+            if (index !in snap.queue.indices) return@withLock
             val queue = snap.queue.toMutableList().apply { removeAt(index) }
             when {
                 queue.isEmpty() -> {
@@ -142,7 +142,7 @@ class EnginePlaybackController(
     override fun moveQueueItem(fromIndex: Int, toIndex: Int) {
         lock.withLock {
             val snap = _snapshot.value
-            if (fromIndex !in snap.queue.indices || toIndex !in snap.queue.indices || fromIndex == toIndex) return
+            if (fromIndex !in snap.queue.indices || toIndex !in snap.queue.indices || fromIndex == toIndex) return@withLock
             val queue = snap.queue.toMutableList()
             val moved = queue.removeAt(fromIndex)
             queue.add(toIndex, moved)
@@ -160,7 +160,7 @@ class EnginePlaybackController(
     override fun skipToQueueItem(index: Int) {
         lock.withLock {
             val snap = _snapshot.value
-            if (index !in snap.queue.indices) return
+            if (index !in snap.queue.indices) return@withLock
             _snapshot.value = snap.copy(currentIndex = index, error = null)
             loadCurrent(autoPlay = true, startPositionMs = 0L)
         }
@@ -177,7 +177,7 @@ class EnginePlaybackController(
     override fun play() {
         lock.withLock {
             val snap = _snapshot.value
-            if (snap.currentTrack == null) return
+            if (snap.currentTrack == null) return@withLock
             if (snap.status == PlaybackStatus.ENDED || snap.status == PlaybackStatus.ERROR) {
                 _snapshot.value = snap.copy(error = null)
                 loadCurrent(autoPlay = true, startPositionMs = 0L)
@@ -201,7 +201,7 @@ class EnginePlaybackController(
 
     override fun skipToNext() {
         lock.withLock {
-            val next = nextIndex(auto = false) ?: return
+            val next = nextIndex(auto = false) ?: return@withLock
             _snapshot.value = _snapshot.value.copy(currentIndex = next, error = null)
             loadCurrent(autoPlay = true, startPositionMs = 0L)
         }
@@ -211,7 +211,7 @@ class EnginePlaybackController(
         lock.withLock {
             if (engine.positionMs > RESTART_THRESHOLD_MS) {
                 engine.seekTo(0L)
-                return
+                return@withLock
             }
             val previous = previousIndex()
             if (previous == null) {
