@@ -31,6 +31,25 @@ fun SharedText.stringRes(): Int = when (this) {
     SharedText.MSG_ADDED_TO_QUEUE -> R.string.msg_added_to_queue
     SharedText.MSG_IMPORTED_LOCAL -> R.string.msg_imported_local
     SharedText.MSG_FOUND_LOCAL -> R.string.msg_found_local
+    SharedText.ERROR_CSV_NO_ROWS -> R.string.error_csv_no_rows
+    SharedText.ERROR_PLAYLIST_NAME_REQUIRED -> R.string.error_playlist_name_required
+    SharedText.MSG_ALL_DOWNLOADED -> R.string.msg_all_downloaded
+    SharedText.MSG_COULDNT_REFRESH -> R.string.msg_couldnt_refresh
+    SharedText.MSG_IMPORTED_TRACKS -> R.string.msg_imported_tracks
+    SharedText.MSG_PLAYING_ARTIST_RADIO -> R.string.msg_playing_artist_radio
+    SharedText.MSG_PLAYING_RADIO -> R.string.msg_playing_radio
+    SharedText.MSG_QUEUED_N_DOWNLOADS -> R.string.msg_queued_n_downloads
+    SharedText.MSG_RENAMED_PLAYLIST -> R.string.msg_renamed_playlist
+    SharedText.SMART_MIX_LIKED_SUBTITLE -> R.string.smart_mix_liked_subtitle
+    SharedText.SMART_MIX_MOST_PLAYED -> R.string.smart_mix_most_played
+    SharedText.SMART_MIX_OFFLINE_READY -> R.string.smart_mix_offline_ready
+    SharedText.SMART_MIX_OFFLINE_SUBTITLE -> R.string.smart_mix_offline_subtitle
+    SharedText.SMART_MIX_RECENTLY_ADDED -> R.string.smart_mix_recently_added
+    SharedText.SMART_MIX_TRACKS_SUBTITLE -> R.string.smart_mix_tracks_subtitle
+    SharedText.SORT_ARTIST -> R.string.sort_artist
+    SharedText.SORT_DEFAULT -> R.string.sort_default
+    SharedText.SORT_DURATION -> R.string.sort_duration
+    SharedText.SORT_TITLE -> R.string.sort_title
 }
 
 /** Called by the Application: shared code then gets Android's translated strings. */

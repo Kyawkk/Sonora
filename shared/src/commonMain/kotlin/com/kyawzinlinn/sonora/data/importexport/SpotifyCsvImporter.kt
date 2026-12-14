@@ -1,15 +1,13 @@
 package com.kyawzinlinn.sonora.data.importexport
 
-import com.kyawzinlinn.sonora.R
-import com.kyawzinlinn.sonora.common.AppText
+import com.kyawzinlinn.sonora.common.SharedText
+import com.kyawzinlinn.sonora.common.SharedTexts
 import com.kyawzinlinn.sonora.domain.model.AppError
 import com.kyawzinlinn.sonora.domain.model.AppResult
 import com.kyawzinlinn.sonora.domain.model.SongItem
 import com.kyawzinlinn.sonora.domain.repository.LibraryRepository
 import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
 import kotlinx.coroutines.delay
-import javax.inject.Inject
-import javax.inject.Singleton
 
 data class CsvTrackRow(
     val title: String,
@@ -22,8 +20,7 @@ data class SpotifyImportSummary(
     val totalCount: Int,
 )
 
-@Singleton
-class SpotifyCsvImporter @Inject constructor(
+class SpotifyCsvImporter (
     private val discoveryRepository: MusicDiscoveryRepository,
     private val libraryRepository: LibraryRepository,
 ) {
@@ -34,12 +31,12 @@ class SpotifyCsvImporter @Inject constructor(
     ): AppResult<SpotifyImportSummary> {
         val trimmedName = playlistName.trim()
         if (trimmedName.isEmpty()) {
-            return AppResult.Failure(AppError.InvalidInput(AppText.get(R.string.error_playlist_name_required)))
+            return AppResult.Failure(AppError.InvalidInput(SharedTexts.get(SharedText.ERROR_PLAYLIST_NAME_REQUIRED)))
         }
 
         val rows = parseSpotifyCsv(csvContent)
         if (rows.isEmpty()) {
-            return AppResult.Failure(AppError.InvalidInput(AppText.get(R.string.error_csv_no_rows)))
+            return AppResult.Failure(AppError.InvalidInput(SharedTexts.get(SharedText.ERROR_CSV_NO_ROWS)))
         }
 
         val matchedSongs = mutableListOf<SongItem>()

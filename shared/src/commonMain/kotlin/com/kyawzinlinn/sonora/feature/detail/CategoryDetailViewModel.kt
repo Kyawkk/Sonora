@@ -1,11 +1,9 @@
 package com.kyawzinlinn.sonora.feature.detail
 
-import com.kyawzinlinn.sonora.R
-import com.kyawzinlinn.sonora.common.AppText
-import androidx.lifecycle.SavedStateHandle
+import com.kyawzinlinn.sonora.common.SharedText
+import com.kyawzinlinn.sonora.common.SharedTexts
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.navigation.toRoute
 import com.kyawzinlinn.sonora.domain.model.AppResult
 import com.kyawzinlinn.sonora.domain.model.PlaylistSummary
 import com.kyawzinlinn.sonora.domain.model.SongItem
@@ -15,8 +13,6 @@ import com.kyawzinlinn.sonora.domain.repository.DownloadRepository
 import com.kyawzinlinn.sonora.domain.repository.HomeShelf
 import com.kyawzinlinn.sonora.domain.repository.LibraryRepository
 import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
-import com.kyawzinlinn.sonora.navigation.SonoraRoute
-import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +20,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 sealed interface CategoryDetailUiState {
     data object Loading : CategoryDetailUiState
@@ -40,16 +35,15 @@ sealed interface CategoryDetailUiState {
     data class Error(val message: String) : CategoryDetailUiState
 }
 
-@HiltViewModel
-class CategoryDetailViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+class CategoryDetailViewModel (
+    args: CategoryDetailArgs,
     private val discoveryRepository: MusicDiscoveryRepository,
     private val libraryRepository: LibraryRepository,
     private val downloadRepository: DownloadRepository,
     private val trackPlaybackLauncher: TrackPlaybackLauncher,
 ) : ViewModel() {
 
-    private val route = savedStateHandle.toRoute<SonoraRoute.CategoryDetail>()
+    private val route = args
 
     private val _uiState = MutableStateFlow<CategoryDetailUiState>(CategoryDetailUiState.Loading)
     val uiState: StateFlow<CategoryDetailUiState> = _uiState.asStateFlow()
@@ -121,7 +115,7 @@ class CategoryDetailViewModel @Inject constructor(
                         sections = sections,
                     )
                 }
-                is AppResult.Failure -> _playbackMessage.value = AppText.get(R.string.msg_couldnt_refresh, res.error.userMessage)
+                is AppResult.Failure -> _playbackMessage.value = SharedTexts.get(SharedText.MSG_COULDNT_REFRESH, res.error.userMessage)
             }
             _isRefreshing.value = false
         }
@@ -215,7 +209,7 @@ class CategoryDetailViewModel @Inject constructor(
     fun downloadSong(song: SongItem) {
         viewModelScope.launch {
             downloadRepository.enqueueDownload(song)
-            _playbackMessage.value = AppText.get(R.string.msg_queued_download, song.title)
+            _playbackMessage.value = SharedTexts.get(SharedText.MSG_QUEUED_DOWNLOAD, song.title)
         }
     }
 
@@ -223,19 +217,19 @@ class CategoryDetailViewModel @Inject constructor(
         val songs = (_uiState.value as? CategoryDetailUiState.Content)?.songs ?: return
         val pending = songs.filterNot { it.id in downloadedSongIds.value }
         if (pending.isEmpty()) {
-            _playbackMessage.value = AppText.get(R.string.msg_all_downloaded)
+            _playbackMessage.value = SharedTexts.get(SharedText.MSG_ALL_DOWNLOADED)
             return
         }
         viewModelScope.launch {
             pending.forEach { downloadRepository.enqueueDownload(it) }
-            _playbackMessage.value = AppText.get(R.string.msg_queued_n_downloads, pending.size)
+            _playbackMessage.value = SharedTexts.get(SharedText.MSG_QUEUED_N_DOWNLOADS, pending.size)
         }
     }
 
     fun addToQueue(song: SongItem) {
         viewModelScope.launch {
             val error = trackPlaybackLauncher.addToQueue(song)
-            _playbackMessage.value = error?.userMessage ?: AppText.get(R.string.msg_added_to_queue, song.title)
+            _playbackMessage.value = error?.userMessage ?: SharedTexts.get(SharedText.MSG_ADDED_TO_QUEUE, song.title)
         }
     }
 
@@ -248,3 +242,10 @@ class CategoryDetailViewModel @Inject constructor(
         const val SONGS_TITLE = "Songs"
     }
 }
+
+/** What a mood / genre / chart page opens. */
+data class CategoryDetailArgs(
+    val title: String,
+    val browseId: String? = null,
+    val browseParams: String? = null,
+)

@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.DetailLoadingSkeleton
@@ -78,7 +77,7 @@ fun CategoryDetailScreen(
     onShowMessage: (String) -> Unit,
     onSeeAllClick: (HomeShelf) -> Unit = {},
     modifier: Modifier = Modifier,
-    viewModel: CategoryDetailViewModel = hiltViewModel(),
+    viewModel: CategoryDetailViewModel,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val likedIds by viewModel.likedSongIds.collectAsStateWithLifecycle()

@@ -1,11 +1,9 @@
 package com.kyawzinlinn.sonora.feature.detail
 
-import com.kyawzinlinn.sonora.R
-import com.kyawzinlinn.sonora.common.AppText
-import androidx.lifecycle.SavedStateHandle
+import com.kyawzinlinn.sonora.common.SharedText
+import com.kyawzinlinn.sonora.common.SharedTexts
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.navigation.toRoute
 import com.kyawzinlinn.sonora.domain.model.AppResult
 import com.kyawzinlinn.sonora.domain.model.ArtistDetail
 import com.kyawzinlinn.sonora.domain.model.SongItem
@@ -14,8 +12,6 @@ import com.kyawzinlinn.sonora.domain.repository.DownloadRepository
 import com.kyawzinlinn.sonora.domain.repository.FavoriteArtist
 import com.kyawzinlinn.sonora.domain.repository.LibraryRepository
 import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
-import com.kyawzinlinn.sonora.navigation.SonoraRoute
-import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +20,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 sealed interface ArtistDetailUiState {
     data object Loading : ArtistDetailUiState
@@ -32,16 +27,15 @@ sealed interface ArtistDetailUiState {
     data class Error(val message: String) : ArtistDetailUiState
 }
 
-@HiltViewModel
-class ArtistDetailViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+class ArtistDetailViewModel (
+    args: ArtistDetailArgs,
     private val discoveryRepository: MusicDiscoveryRepository,
     private val trackPlaybackLauncher: TrackPlaybackLauncher,
     private val libraryRepository: LibraryRepository? = null,
     private val downloadRepository: DownloadRepository? = null,
 ) : ViewModel() {
 
-    private val route = savedStateHandle.toRoute<SonoraRoute.ArtistDetail>()
+    private val route = args
     val artistId: String get() = route.artistId
 
     private val _uiState = MutableStateFlow<ArtistDetailUiState>(ArtistDetailUiState.Loading)
@@ -89,7 +83,7 @@ class ArtistDetailViewModel @Inject constructor(
         viewModelScope.launch {
             when (val res = discoveryRepository.getArtistDetail(route.artistId)) {
                 is AppResult.Success -> _uiState.value = ArtistDetailUiState.Content(res.data)
-                is AppResult.Failure -> _playbackMessage.value = AppText.get(R.string.msg_couldnt_refresh, res.error.userMessage)
+                is AppResult.Failure -> _playbackMessage.value = SharedTexts.get(SharedText.MSG_COULDNT_REFRESH, res.error.userMessage)
             }
             _isRefreshing.value = false
         }
@@ -108,7 +102,7 @@ class ArtistDetailViewModel @Inject constructor(
         val seed = (_uiState.value as? ArtistDetailUiState.Content)?.detail?.topSongs?.firstOrNull() ?: return
         viewModelScope.launch {
             val error = trackPlaybackLauncher.startRadio(seed)
-            _playbackMessage.value = error?.userMessage ?: if (seed.artist.isBlank()) AppText.get(R.string.msg_playing_radio) else AppText.get(R.string.msg_playing_artist_radio, seed.artist)
+            _playbackMessage.value = error?.userMessage ?: if (seed.artist.isBlank()) SharedTexts.get(SharedText.MSG_PLAYING_RADIO) else SharedTexts.get(SharedText.MSG_PLAYING_ARTIST_RADIO, seed.artist)
         }
     }
 
@@ -141,7 +135,7 @@ class ArtistDetailViewModel @Inject constructor(
     fun downloadSong(song: SongItem) {
         viewModelScope.launch {
             downloadRepository?.enqueueDownload(song)
-            _playbackMessage.value = AppText.get(R.string.msg_queued_download, song.title)
+            _playbackMessage.value = SharedTexts.get(SharedText.MSG_QUEUED_DOWNLOAD, song.title)
         }
     }
 
@@ -156,7 +150,7 @@ class ArtistDetailViewModel @Inject constructor(
     fun addToQueue(song: SongItem) {
         viewModelScope.launch {
             val error = trackPlaybackLauncher.addToQueue(song)
-            _playbackMessage.value = error?.userMessage ?: AppText.get(R.string.msg_added_to_queue, song.title)
+            _playbackMessage.value = error?.userMessage ?: SharedTexts.get(SharedText.MSG_ADDED_TO_QUEUE, song.title)
         }
     }
 
@@ -164,3 +158,6 @@ class ArtistDetailViewModel @Inject constructor(
         _playbackMessage.value = null
     }
 }
+
+/** What the artist page opens: the YouTube Music artist id. */
+data class ArtistDetailArgs(val artistId: String)

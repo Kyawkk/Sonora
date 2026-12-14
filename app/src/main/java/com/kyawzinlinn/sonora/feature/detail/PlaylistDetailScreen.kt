@@ -52,7 +52,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.DetailLoadingSkeleton
@@ -90,7 +89,7 @@ fun PlaylistDetailScreen(
     onPlaylistClick: (String) -> Unit = {},
     onArtistClick: (String) -> Unit = {},
     onSeeAllClick: (HomeShelf) -> Unit = {},
-    viewModel: PlaylistDetailViewModel = hiltViewModel(),
+    viewModel: PlaylistDetailViewModel,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val likedIds by viewModel.likedSongIds.collectAsStateWithLifecycle()
@@ -321,7 +320,7 @@ fun PlaylistDetailScreen(
                                                 ) {
                                                     PlaylistSortOrder.entries.forEach { order ->
                                                         DropdownMenuItem(
-                                                            text = { Text(stringResource(order.labelRes)) },
+                                                            text = { Text(stringResource(order.labelRes())) },
                                                             onClick = {
                                                                 sortMenuExpanded = false
                                                                 viewModel.setSortOrder(order)
@@ -474,4 +473,12 @@ private fun playlistMetaLine(songs: List<SongItem>): String {
     if (totalMin <= 0) return count
     val length = if (totalMin >= 60) "${totalMin / 60} hr ${totalMin % 60} min" else "$totalMin min"
     return "$count · $length"
+}
+
+@androidx.annotation.StringRes
+private fun PlaylistSortOrder.labelRes(): Int = when (this) {
+    PlaylistSortOrder.DEFAULT -> R.string.sort_default
+    PlaylistSortOrder.TITLE -> R.string.sort_title
+    PlaylistSortOrder.ARTIST -> R.string.sort_artist
+    PlaylistSortOrder.DURATION -> R.string.sort_duration
 }

@@ -1,5 +1,11 @@
 package com.kyawzinlinn.sonora.ui
 
+import androidx.navigation.toRoute
+import com.kyawzinlinn.sonora.feature.detail.ArtistDetailArgs
+import com.kyawzinlinn.sonora.feature.detail.CategoryDetailArgs
+import com.kyawzinlinn.sonora.feature.detail.PlaylistDetailArgs
+import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.parameter.parametersOf
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -248,9 +254,11 @@ internal fun NavGraphBuilder.sonoraDestinations(
         )
         }
     }
-    composable<SonoraRoute.PlaylistDetail> {
+    composable<SonoraRoute.PlaylistDetail> { entry ->
+        val route = entry.toRoute<SonoraRoute.PlaylistDetail>()
         ProvideNavAnimatedScope(this, edgeToEdge = true) {
         PlaylistDetailScreen(
+            viewModel = koinViewModel(parameters = { parametersOf(PlaylistDetailArgs(route.playlistId)) }),
             currentPlayingTrackId = currentTrackId,
             onBackClick = { navController.popBackStack() },
             onShowMessage = showMessage,
@@ -272,9 +280,11 @@ internal fun NavGraphBuilder.sonoraDestinations(
         )
         }
     }
-    composable<SonoraRoute.ArtistDetail> {
+    composable<SonoraRoute.ArtistDetail> { entry ->
+        val route = entry.toRoute<SonoraRoute.ArtistDetail>()
         ProvideNavAnimatedScope(this, edgeToEdge = true) {
         ArtistDetailScreen(
+            viewModel = koinViewModel(parameters = { parametersOf(ArtistDetailArgs(route.artistId)) }),
             currentPlayingTrackId = currentTrackId,
             onBackClick = { navController.popBackStack() },
             onPlaylistClick = { playlistId ->
@@ -296,9 +306,13 @@ internal fun NavGraphBuilder.sonoraDestinations(
         )
         }
     }
-    composable<SonoraRoute.CategoryDetail> {
+    composable<SonoraRoute.CategoryDetail> { entry ->
+        val route = entry.toRoute<SonoraRoute.CategoryDetail>()
         ProvideNavAnimatedScope(this, edgeToEdge = true) {
         CategoryDetailScreen(
+            viewModel = koinViewModel(
+                parameters = { parametersOf(CategoryDetailArgs(route.title, route.browseId, route.browseParams)) },
+            ),
             currentPlayingTrackId = currentTrackId,
             onBackClick = { navController.popBackStack() },
             onPlaylistClick = { playlistId ->

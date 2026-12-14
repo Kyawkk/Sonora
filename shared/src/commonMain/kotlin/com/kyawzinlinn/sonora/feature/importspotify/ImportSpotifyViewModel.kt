@@ -1,18 +1,16 @@
 package com.kyawzinlinn.sonora.feature.importspotify
 
-import com.kyawzinlinn.sonora.R
-import com.kyawzinlinn.sonora.common.AppText
+import com.kyawzinlinn.sonora.common.SharedText
+import com.kyawzinlinn.sonora.common.SharedTexts
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kyawzinlinn.sonora.data.importexport.SpotifyCsvImporter
 import com.kyawzinlinn.sonora.domain.model.AppResult
-import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 data class ImportSpotifyUiState(
     val playlistName: String = "",
@@ -24,8 +22,7 @@ data class ImportSpotifyUiState(
     val completedMessage: String? = null,
 )
 
-@HiltViewModel
-class ImportSpotifyViewModel @Inject constructor(
+class ImportSpotifyViewModel (
     private val importer: SpotifyCsvImporter,
 ) : ViewModel() {
 
@@ -68,7 +65,7 @@ class ImportSpotifyViewModel @Inject constructor(
                 is AppResult.Success -> _uiState.update {
                     it.copy(
                         isImporting = false,
-                        completedMessage = AppText.get(R.string.msg_imported_tracks, result.data.matchedCount, result.data.totalCount),
+                        completedMessage = SharedTexts.get(SharedText.MSG_IMPORTED_TRACKS, result.data.matchedCount, result.data.totalCount),
                     )
                 }
                 is AppResult.Failure -> _uiState.update {

@@ -1,12 +1,9 @@
 package com.kyawzinlinn.sonora.feature.detail
 
-import androidx.annotation.StringRes
-import com.kyawzinlinn.sonora.R
-import com.kyawzinlinn.sonora.common.AppText
-import androidx.lifecycle.SavedStateHandle
+import com.kyawzinlinn.sonora.common.SharedText
+import com.kyawzinlinn.sonora.common.SharedTexts
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.navigation.toRoute
 import com.kyawzinlinn.sonora.domain.model.AppResult
 import com.kyawzinlinn.sonora.domain.model.PlaylistDetail
 import com.kyawzinlinn.sonora.domain.model.SongItem
@@ -15,8 +12,6 @@ import com.kyawzinlinn.sonora.domain.repository.DownloadRepository
 import com.kyawzinlinn.sonora.domain.repository.LibraryPlaylist
 import com.kyawzinlinn.sonora.domain.repository.LibraryRepository
 import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
-import com.kyawzinlinn.sonora.navigation.SonoraRoute
-import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -25,13 +20,12 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
-enum class PlaylistSortOrder(@StringRes val labelRes: Int) {
-    DEFAULT(R.string.sort_default),
-    TITLE(R.string.sort_title),
-    ARTIST(R.string.sort_artist),
-    DURATION(R.string.sort_duration),
+enum class PlaylistSortOrder {
+    DEFAULT,
+    TITLE,
+    ARTIST,
+    DURATION,
 }
 
 sealed interface PlaylistDetailUiState {
@@ -40,16 +34,15 @@ sealed interface PlaylistDetailUiState {
     data class Error(val message: String) : PlaylistDetailUiState
 }
 
-@HiltViewModel
-class PlaylistDetailViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+class PlaylistDetailViewModel (
+    args: PlaylistDetailArgs,
     private val discoveryRepository: MusicDiscoveryRepository,
     private val libraryRepository: LibraryRepository,
     private val downloadRepository: DownloadRepository,
     private val trackPlaybackLauncher: TrackPlaybackLauncher,
 ) : ViewModel() {
 
-    private val route = savedStateHandle.toRoute<SonoraRoute.PlaylistDetail>()
+    private val route = args
 
     private val _rawDetail = MutableStateFlow<PlaylistDetail?>(null)
     private val _errorMessage = MutableStateFlow<String?>(null)
@@ -107,8 +100,8 @@ class PlaylistDetailViewModel @Inject constructor(
                             .take(25)
                         _rawDetail.value = PlaylistDetail(
                             id = route.playlistId,
-                            title = AppText.get(R.string.smart_mix_most_played),
-                            subtitle = AppText.get(R.string.smart_mix_tracks_subtitle, ranked.size),
+                            title = SharedTexts.get(SharedText.SMART_MIX_MOST_PLAYED),
+                            subtitle = SharedTexts.get(SharedText.SMART_MIX_TRACKS_SUBTITLE, ranked.size),
                             artworkUrl = ranked.firstOrNull()?.artworkUrl,
                             songs = ranked,
                         )
@@ -118,8 +111,8 @@ class PlaylistDetailViewModel @Inject constructor(
                     libraryRepository.observeLikedSongs().collect { liked ->
                         _rawDetail.value = PlaylistDetail(
                             id = route.playlistId,
-                            title = AppText.get(R.string.smart_mix_recently_added),
-                            subtitle = AppText.get(R.string.smart_mix_liked_subtitle, liked.size),
+                            title = SharedTexts.get(SharedText.SMART_MIX_RECENTLY_ADDED),
+                            subtitle = SharedTexts.get(SharedText.SMART_MIX_LIKED_SUBTITLE, liked.size),
                             artworkUrl = liked.firstOrNull()?.artworkUrl,
                             songs = liked,
                         )
@@ -130,8 +123,8 @@ class PlaylistDetailViewModel @Inject constructor(
                         val songs = downloads.map { it.song }
                         _rawDetail.value = PlaylistDetail(
                             id = route.playlistId,
-                            title = AppText.get(R.string.smart_mix_offline_ready),
-                            subtitle = AppText.get(R.string.smart_mix_offline_subtitle, songs.size),
+                            title = SharedTexts.get(SharedText.SMART_MIX_OFFLINE_READY),
+                            subtitle = SharedTexts.get(SharedText.SMART_MIX_OFFLINE_SUBTITLE, songs.size),
                             artworkUrl = songs.firstOrNull()?.artworkUrl,
                             songs = songs,
                         )
@@ -144,7 +137,7 @@ class PlaylistDetailViewModel @Inject constructor(
                     ) { playlist, tracks ->
                         PlaylistDetail(
                             id = route.playlistId,
-                            title = playlist?.title ?: AppText.get(R.string.fallback_playlist),
+                            title = playlist?.title ?: SharedTexts.get(SharedText.FALLBACK_PLAYLIST),
                             subtitle = playlist?.subtitle.orEmpty(),
                             artworkUrl = playlist?.artworkUrl ?: tracks.firstOrNull()?.artworkUrl,
                             songs = tracks,
@@ -177,7 +170,7 @@ class PlaylistDetailViewModel @Inject constructor(
         viewModelScope.launch {
             when (val res = discoveryRepository.getPlaylistDetail(route.playlistId)) {
                 is AppResult.Success -> _rawDetail.value = res.data
-                is AppResult.Failure -> _playbackMessage.value = AppText.get(R.string.msg_couldnt_refresh, res.error.userMessage)
+                is AppResult.Failure -> _playbackMessage.value = SharedTexts.get(SharedText.MSG_COULDNT_REFRESH, res.error.userMessage)
             }
             _isRefreshing.value = false
         }
@@ -192,7 +185,7 @@ class PlaylistDetailViewModel @Inject constructor(
         if (!isCustomPlaylist || trimmed.isEmpty()) return
         viewModelScope.launch {
             libraryRepository.renamePlaylist(route.playlistId, trimmed)
-            _playbackMessage.value = AppText.get(R.string.msg_renamed_playlist, trimmed)
+            _playbackMessage.value = SharedTexts.get(SharedText.MSG_RENAMED_PLAYLIST, trimmed)
         }
     }
 
@@ -200,12 +193,12 @@ class PlaylistDetailViewModel @Inject constructor(
         val songs = (uiState.value as? PlaylistDetailUiState.Content)?.detail?.songs ?: return
         val pending = songs.filterNot { it.id in downloadedSongIds.value }
         if (pending.isEmpty()) {
-            _playbackMessage.value = AppText.get(R.string.msg_all_downloaded)
+            _playbackMessage.value = SharedTexts.get(SharedText.MSG_ALL_DOWNLOADED)
             return
         }
         viewModelScope.launch {
             pending.forEach { downloadRepository.enqueueDownload(it) }
-            _playbackMessage.value = AppText.get(R.string.msg_queued_n_downloads, pending.size)
+            _playbackMessage.value = SharedTexts.get(SharedText.MSG_QUEUED_N_DOWNLOADS, pending.size)
         }
     }
 
@@ -251,14 +244,14 @@ class PlaylistDetailViewModel @Inject constructor(
     fun downloadSong(song: SongItem) {
         viewModelScope.launch {
             downloadRepository.enqueueDownload(song)
-            _playbackMessage.value = AppText.get(R.string.msg_queued_download, song.title)
+            _playbackMessage.value = SharedTexts.get(SharedText.MSG_QUEUED_DOWNLOAD, song.title)
         }
     }
 
     fun addToQueue(song: SongItem) {
         viewModelScope.launch {
             val error = trackPlaybackLauncher.addToQueue(song)
-            _playbackMessage.value = error?.userMessage ?: AppText.get(R.string.msg_added_to_queue, song.title)
+            _playbackMessage.value = error?.userMessage ?: SharedTexts.get(SharedText.MSG_ADDED_TO_QUEUE, song.title)
         }
     }
 
@@ -266,3 +259,6 @@ class PlaylistDetailViewModel @Inject constructor(
         _playbackMessage.value = null
     }
 }
+
+/** What a playlist page opens: the playlist id (custom_*, smart_* or a YouTube Music id). */
+data class PlaylistDetailArgs(val playlistId: String)
