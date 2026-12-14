@@ -112,7 +112,10 @@ fun main() {
                                 isBuffering = snapshot.status == PlaybackStatus.BUFFERING,
                                 hasNext = snapshot.hasNext,
                                 positionFlow = playback.positionFlow,
-                                onClick = { nowPlayingOpen = true },
+                                onClick = {
+                                    println("Sonora: opening Now Playing")
+                                    nowPlayingOpen = true
+                                },
                                 onPlayPauseClick = playback::togglePlayPause,
                                 onNextClick = playback::skipToNext,
                             )
