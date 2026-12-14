@@ -444,6 +444,7 @@ fun ConfirmDialog(
 }
 
 /** Region / language picker in the app's frosted sheet; tapping an option picks it. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OptionPickerDialog(
     title: String,
