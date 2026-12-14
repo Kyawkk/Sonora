@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import org.jetbrains.compose.resources.stringResource
 import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.core.designsystem.resources.track_action_link_copied
 import com.kyawzinlinn.sonora.ui.components.LocalToaster
 import com.kyawzinlinn.sonora.ui.components.PlatformBackHandler
 import com.kyawzinlinn.sonora.core.designsystem.resources.action_add_to_playlist
