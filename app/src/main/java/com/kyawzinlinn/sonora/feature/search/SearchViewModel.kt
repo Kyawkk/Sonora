@@ -72,6 +72,9 @@ class SearchViewModel @Inject constructor(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     private val queryFlow = MutableStateFlow("")
+
+    /** The text the shown results belong to; editing the box away from it brings suggestions back. */
+    private var submittedQuery: String? = null
     private val _state = MutableStateFlow(SearchUiState())
 
     val uiState: StateFlow<SearchUiState> = combine(
@@ -110,7 +113,9 @@ class SearchViewModel @Inject constructor(
         _state.update {
             it.copy(
                 query = newQuery,
-                hasSearched = if (newQuery.isBlank()) false else it.hasSearched,
+                // Results stay only while the box still holds the searched text; typing more shows
+                // suggestions for the new text instead of the old results.
+                hasSearched = it.hasSearched && newQuery.isNotBlank() && newQuery.trim() == submittedQuery,
                 errorMessage = null,
             )
         }
@@ -121,6 +126,7 @@ class SearchViewModel @Inject constructor(
         if (target.isEmpty()) return
 
         queryFlow.value = target
+        submittedQuery = target
         _state.update {
             it.copy(
                 query = target,
