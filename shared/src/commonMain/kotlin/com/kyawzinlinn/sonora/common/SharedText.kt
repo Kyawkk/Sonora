@@ -12,6 +12,7 @@ enum class SharedText(val english: String) {
     ERROR_RATE_LIMITED("Too many requests. Please wait a moment."),
     ERROR_INVALID("Invalid request."),
     ERROR_UNKNOWN("Something went wrong."),
+    ERROR_PLAYLIST_EMPTY("This playlist has no songs."),
     ERROR_EMPTY_QUERY("Type something to search."),
     ERROR_INVALID_PLAYLIST("This playlist link isn't valid."),
     ERROR_INVALID_ARTIST("This artist link isn't valid."),

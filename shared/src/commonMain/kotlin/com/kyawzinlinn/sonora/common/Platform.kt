@@ -15,3 +15,6 @@ expect fun logWarn(tag: String, message: String, error: Throwable? = null)
 expect class SimpleLock() {
     fun <T> withLock(block: () -> T): T
 }
+
+/** A random unique id (UUID text). */
+expect fun randomId(): String

@@ -1,5 +1,7 @@
 package com.kyawzinlinn.sonora.common
 
+import java.util.UUID
+
 actual fun currentTimeMillis(): Long = System.currentTimeMillis()
 
 // Log.w is kept in release builds (only v/d/i are stripped), so `adb logcat -s Sonora.Net` shows why.
@@ -11,3 +13,5 @@ actual class SimpleLock actual constructor() {
     private val lock = Any()
     actual fun <T> withLock(block: () -> T): T = synchronized(lock, block)
 }
+
+actual fun randomId(): String = UUID.randomUUID().toString()

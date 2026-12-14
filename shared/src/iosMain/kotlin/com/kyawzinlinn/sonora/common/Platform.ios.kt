@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.common
 
+import platform.Foundation.NSUUID
 import platform.Foundation.NSDate
 import platform.Foundation.NSRecursiveLock
 import platform.Foundation.timeIntervalSince1970
@@ -22,3 +23,5 @@ actual class SimpleLock actual constructor() {
         }
     }
 }
+
+actual fun randomId(): String = NSUUID().UUIDString()

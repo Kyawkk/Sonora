@@ -1,5 +1,15 @@
 package com.kyawzinlinn.sonora.data.network
 
+import android.content.Context
+import android.net.ConnectivityManager
+import com.kyawzinlinn.sonora.common.NetworkStatus
+import com.kyawzinlinn.sonora.common.runCatchingCancellable
+import com.kyawzinlinn.sonora.domain.playback.TrackPlaybackLauncher
+import com.kyawzinlinn.sonora.domain.repository.DownloadRepository
+import com.kyawzinlinn.sonora.domain.repository.LibraryRepository
+import com.kyawzinlinn.sonora.domain.repository.LocalAudioRepository
+import com.kyawzinlinn.sonora.playback.PlaybackController
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.kyawzinlinn.sonora.data.lyrics.LrclibLyricsRepository
 import com.kyawzinlinn.sonora.data.lyrics.LyricsRepository
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
@@ -58,6 +68,33 @@ object NetworkProvidesModule {
         json = json,
         discovery = discovery,
         geniusEnabled = { preferences.preferences.first().geniusLyricsEnabled },
+    )
+
+    @Provides
+    @Singleton
+    fun provideNetworkStatus(@ApplicationContext context: Context): NetworkStatus = NetworkStatus {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        runCatchingCancellable { cm?.isActiveNetworkMetered }.getOrNull() ?: false
+    }
+
+    @Provides
+    @Singleton
+    fun provideTrackPlaybackLauncher(
+        discovery: MusicDiscoveryRepository,
+        controller: PlaybackController,
+        downloads: DownloadRepository,
+        localAudio: LocalAudioRepository,
+        library: LibraryRepository,
+        preferences: UserPreferencesRepository,
+        networkStatus: NetworkStatus,
+    ): TrackPlaybackLauncher = TrackPlaybackLauncher(
+        discoveryRepository = discovery,
+        playbackController = controller,
+        downloadRepository = downloads,
+        localAudioRepository = localAudio,
+        libraryRepository = library,
+        userPreferencesRepository = preferences,
+        networkStatus = networkStatus,
     )
 
     @Provides

@@ -1,11 +1,11 @@
 package com.kyawzinlinn.sonora.domain.playback
 
+import com.kyawzinlinn.sonora.common.NetworkStatus
+import com.kyawzinlinn.sonora.common.SharedText
+import com.kyawzinlinn.sonora.common.SharedTexts
+import com.kyawzinlinn.sonora.common.localPathToFileUri
 import com.kyawzinlinn.sonora.common.runCatchingCancellable
-import com.kyawzinlinn.sonora.R
-import com.kyawzinlinn.sonora.common.AppText
-import android.content.Context
-import android.net.ConnectivityManager
-import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlin.concurrent.Volatile
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
 import com.kyawzinlinn.sonora.domain.model.AppError
 import com.kyawzinlinn.sonora.domain.model.AppResult
@@ -30,21 +30,17 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.io.File
-import javax.inject.Inject
-import javax.inject.Singleton
 
-@Singleton
-class TrackPlaybackLauncher @Inject constructor(
+class TrackPlaybackLauncher(
     private val discoveryRepository: MusicDiscoveryRepository,
     private val playbackController: PlaybackController,
     private val downloadRepository: DownloadRepository? = null,
     private val localAudioRepository: LocalAudioRepository? = null,
     private val libraryRepository: LibraryRepository? = null,
     private val userPreferencesRepository: UserPreferencesRepository? = null,
-    @ApplicationContext private val appContext: Context? = null,
+    private val networkStatus: NetworkStatus? = null,
 ) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val queueMutex = Mutex()
     private var pendingSourceQueue: List<SongItem> = emptyList()
     private var nextPendingIndex: Int = 0
@@ -141,7 +137,7 @@ class TrackPlaybackLauncher @Inject constructor(
         startIndex: Int = 0,
         quality: AudioQualityConfig? = null,
     ): AppError? {
-        if (songs.isEmpty()) return AppError.InvalidInput(AppText.get(R.string.error_playlist_empty))
+        if (songs.isEmpty()) return AppError.InvalidInput(SharedTexts.get(SharedText.ERROR_PLAYLIST_EMPTY))
         val effectiveQuality = resolveEffectiveQuality(quality)
         val safeIndex = startIndex.coerceIn(0, songs.lastIndex)
         val firstSong = songs[safeIndex]
@@ -333,11 +329,8 @@ class TrackPlaybackLauncher @Inject constructor(
         return if (isOnMeteredNetwork()) mobile else wifi
     }
 
-    private fun isOnMeteredNetwork(): Boolean {
-        val cm = appContext?.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            ?: return false
-        return runCatchingCancellable { cm.isActiveNetworkMetered }.getOrDefault(false)
-    }
+    private fun isOnMeteredNetwork(): Boolean =
+        runCatchingCancellable { networkStatus?.isMetered() }.getOrNull() ?: false
 
     private suspend fun recordPlay(song: SongItem) {
         if (pauseHistory) return
@@ -359,7 +352,7 @@ class TrackPlaybackLauncher @Inject constructor(
 
         val downloadedPath = downloadRepository?.getCompletedLocalPath(song.id)
         if (!downloadedPath.isNullOrBlank()) {
-            val fileUri = File(downloadedPath).toURI().toString()
+            val fileUri = localPathToFileUri(downloadedPath)
             return AppResult.Success(
                 song.toPlaybackTrack(fileUri).copy(isLocal = true),
             )

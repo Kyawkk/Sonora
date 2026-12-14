@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.data.local
 
+import com.kyawzinlinn.sonora.common.randomId
 import com.kyawzinlinn.sonora.data.local.dao.LibraryDao
 import com.kyawzinlinn.sonora.data.local.entity.FavoriteArtistEntity
 import com.kyawzinlinn.sonora.data.local.entity.LikedSongEntity
@@ -14,12 +15,8 @@ import com.kyawzinlinn.sonora.domain.repository.LibraryPlaylist
 import com.kyawzinlinn.sonora.domain.repository.LibraryRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import java.util.UUID
-import javax.inject.Inject
-import javax.inject.Singleton
 
-@Singleton
-class LibraryRepositoryImpl @Inject constructor(
+class LibraryRepositoryImpl(
     private val dao: LibraryDao,
 ) : LibraryRepository {
 
@@ -90,7 +87,7 @@ class LibraryRepositoryImpl @Inject constructor(
         }
 
     override suspend fun createCustomPlaylist(title: String, songs: List<SongItem>): String {
-        val id = "custom_${UUID.randomUUID()}"
+        val id = "custom_${randomId()}"
         val now = System.currentTimeMillis()
         val playlist = PlaylistEntity(
             id = id,
@@ -211,7 +208,7 @@ class LibraryRepositoryImpl @Inject constructor(
         if (trimmed.isEmpty()) return
         dao.upsertFolder(
             PlaylistFolderEntity(
-                id = "folder_${UUID.randomUUID()}",
+                id = "folder_${randomId()}",
                 name = trimmed,
                 createdAt = System.currentTimeMillis(),
             ),
