@@ -1,6 +1,26 @@
 package com.kyawzinlinn.sonora.feature.search
 
-import com.kyawzinlinn.sonora.common.stringRes
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_clear_all
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_load_more
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_retry
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_see_all
+import com.kyawzinlinn.sonora.core.designsystem.resources.home_mood_all
+import com.kyawzinlinn.sonora.core.designsystem.resources.nav_search
+import com.kyawzinlinn.sonora.core.designsystem.resources.search_browse_moods
+import com.kyawzinlinn.sonora.core.designsystem.resources.search_hint
+import com.kyawzinlinn.sonora.core.designsystem.resources.search_history_title
+import com.kyawzinlinn.sonora.core.designsystem.resources.search_no_results_subtitle
+import com.kyawzinlinn.sonora.core.designsystem.resources.search_no_results_title
+import com.kyawzinlinn.sonora.core.designsystem.resources.search_offline_subtitle
+import com.kyawzinlinn.sonora.core.designsystem.resources.search_offline_title
+import com.kyawzinlinn.sonora.core.designsystem.resources.search_section_albums
+import com.kyawzinlinn.sonora.core.designsystem.resources.search_section_artists
+import com.kyawzinlinn.sonora.core.designsystem.resources.search_section_playlists
+import com.kyawzinlinn.sonora.core.designsystem.resources.search_section_radios
+import com.kyawzinlinn.sonora.core.designsystem.resources.search_section_songs
+import com.kyawzinlinn.sonora.core.designsystem.resources.search_videos
+import com.kyawzinlinn.sonora.common.composeString
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -52,13 +72,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.koin.compose.viewmodel.koinViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
 import com.kyawzinlinn.sonora.core.designsystem.component.EmptyState
 import com.kyawzinlinn.sonora.core.designsystem.component.ErrorState
@@ -95,8 +114,8 @@ fun SearchScreen(
             contentAlignment = Alignment.Center,
         ) {
             EmptyState(
-                title = stringResource(R.string.search_offline_title),
-                subtitle = stringResource(R.string.search_offline_subtitle),
+                title = stringResource(Res.string.search_offline_title),
+                subtitle = stringResource(Res.string.search_offline_subtitle),
                 icon = Icons.Rounded.CloudOff,
                 modifier = Modifier.widthIn(max = SonoraSpacing.contentMaxWidth),
             )
@@ -134,8 +153,8 @@ fun SearchScreen(
                     focusManager.clearFocus()
                     viewModel.submitSearch()
                 },
-                placeholder = stringResource(R.string.search_hint),
-                clearContentDescription = stringResource(R.string.action_clear_all),
+                placeholder = stringResource(Res.string.search_hint),
+                clearContentDescription = stringResource(Res.string.action_clear_all),
                 modifier = Modifier.padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.sm),
             )
 
@@ -162,9 +181,9 @@ fun SearchScreen(
                     target == "loading" -> TrackListLoadingSkeleton()
                     target == "error" -> {
                         ErrorState(
-                            title = stringResource(R.string.nav_search),
+                            title = stringResource(Res.string.nav_search),
                             message = state.errorMessage.orEmpty(),
-                            retryLabel = stringResource(R.string.action_retry),
+                            retryLabel = stringResource(Res.string.action_retry),
                             onRetry = { viewModel.submitSearch() },
                         )
                     }
@@ -203,8 +222,8 @@ fun SearchScreen(
                             if (state.history.isNotEmpty()) {
                                 item(key = "history_header", contentType = "section_header") {
                                     SectionHeader(
-                                        title = stringResource(R.string.search_history_title),
-                                        actionLabel = stringResource(R.string.action_clear_all),
+                                        title = stringResource(Res.string.search_history_title),
+                                        actionLabel = stringResource(Res.string.action_clear_all),
                                         onActionClick = viewModel::clearHistory,
                                     )
                                 }
@@ -230,7 +249,7 @@ fun SearchScreen(
                                 }
                             }
                             item(key = "browse_hdr", contentType = "section_header") {
-                                SectionHeader(title = stringResource(R.string.search_browse_moods))
+                                SectionHeader(title = stringResource(Res.string.search_browse_moods))
                             }
                             itemsIndexed(
                                 items = browsePairs,
@@ -264,8 +283,8 @@ fun SearchScreen(
                     }
                     target == "empty" -> {
                         EmptyState(
-                            title = stringResource(R.string.search_no_results_title),
-                            subtitle = stringResource(R.string.search_no_results_subtitle),
+                            title = stringResource(Res.string.search_no_results_title),
+                            subtitle = stringResource(Res.string.search_no_results_subtitle),
                             icon = Icons.Rounded.Search,
                         )
                     }
@@ -315,7 +334,7 @@ fun SearchScreen(
                                 SonoraPillTab(
                                     selected = activeFilter == null,
                                     onClick = { viewModel.openCategory(null) },
-                                    label = stringResource(R.string.home_mood_all),
+                                    label = stringResource(Res.string.home_mood_all),
                                 )
                                 SearchFilter.entries.forEach { filter ->
                                     val hasItems = when (filter) {
@@ -329,7 +348,7 @@ fun SearchScreen(
                                         SonoraPillTab(
                                             selected = activeFilter == filter,
                                             onClick = { viewModel.openCategory(filter) },
-                                            label = stringResource(filter.label.stringRes()),
+                                            label = stringResource(filter.label.composeString()),
                                         )
                                     }
                                 }
@@ -349,8 +368,8 @@ fun SearchScreen(
                                 if (showSongs && displayedSongs.isNotEmpty()) {
                                     item(key = "songs_hdr", contentType = "section_header") {
                                         SectionHeader(
-                                            title = stringResource(R.string.search_section_songs),
-                                            actionLabel = if (activeFilter == null && state.results.songs.size > 1) stringResource(R.string.action_see_all) else null,
+                                            title = stringResource(Res.string.search_section_songs),
+                                            actionLabel = if (activeFilter == null && state.results.songs.size > 1) stringResource(Res.string.action_see_all) else null,
                                             onActionClick = { viewModel.openCategory(SearchFilter.SONGS) },
                                         )
                                     }
@@ -401,8 +420,8 @@ fun SearchScreen(
                                 if (showVideos && displayedVideos.isNotEmpty()) {
                                     item(key = "videos_hdr", contentType = "section_header") {
                                         SectionHeader(
-                                            title = stringResource(R.string.search_videos),
-                                            actionLabel = if (activeFilter == null && state.results.videos.size > 1) stringResource(R.string.action_see_all) else null,
+                                            title = stringResource(Res.string.search_videos),
+                                            actionLabel = if (activeFilter == null && state.results.videos.size > 1) stringResource(Res.string.action_see_all) else null,
                                             onActionClick = { viewModel.openCategory(SearchFilter.VIDEOS) },
                                         )
                                     }
@@ -453,8 +472,8 @@ fun SearchScreen(
                                 if (showArtists && displayedArtists.isNotEmpty()) {
                                     item(key = "artists_hdr", contentType = "section_header") {
                                         SectionHeader(
-                                            title = stringResource(R.string.search_section_artists),
-                                            actionLabel = if (activeFilter == null && state.results.artists.size > 1) stringResource(R.string.action_see_all) else null,
+                                            title = stringResource(Res.string.search_section_artists),
+                                            actionLabel = if (activeFilter == null && state.results.artists.size > 1) stringResource(Res.string.action_see_all) else null,
                                             onActionClick = { viewModel.openCategory(SearchFilter.ARTISTS) },
                                         )
                                     }
@@ -512,8 +531,8 @@ fun SearchScreen(
                                 if (showAlbums && displayedAlbums.isNotEmpty()) {
                                     item(key = "albums_hdr", contentType = "section_header") {
                                         SectionHeader(
-                                            title = stringResource(R.string.search_section_albums),
-                                            actionLabel = if (activeFilter == null && state.results.albums.size > 1) stringResource(R.string.action_see_all) else null,
+                                            title = stringResource(Res.string.search_section_albums),
+                                            actionLabel = if (activeFilter == null && state.results.albums.size > 1) stringResource(Res.string.action_see_all) else null,
                                             onActionClick = { viewModel.openCategory(SearchFilter.ALBUMS) },
                                         )
                                     }
@@ -545,8 +564,8 @@ fun SearchScreen(
                                 if (showPlaylists && displayedPlaylists.isNotEmpty()) {
                                     item(key = "playlists_hdr", contentType = "section_header") {
                                         SectionHeader(
-                                            title = stringResource(R.string.search_section_playlists),
-                                            actionLabel = if (activeFilter == null && state.results.playlists.size > 1) stringResource(R.string.action_see_all) else null,
+                                            title = stringResource(Res.string.search_section_playlists),
+                                            actionLabel = if (activeFilter == null && state.results.playlists.size > 1) stringResource(Res.string.action_see_all) else null,
                                             onActionClick = { viewModel.openCategory(SearchFilter.PLAYLISTS) },
                                         )
                                     }
@@ -571,7 +590,7 @@ fun SearchScreen(
 
                                 if (activeFilter == null && state.matchingRadios.isNotEmpty()) {
                                     item(key = "radios_hdr", contentType = "section_header") {
-                                        SectionHeader(title = stringResource(R.string.search_section_radios))
+                                        SectionHeader(title = stringResource(Res.string.search_section_radios))
                                     }
                                     itemsIndexed(
                                         items = state.matchingRadios,
@@ -616,7 +635,7 @@ fun SearchScreen(
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             TextButton(onClick = viewModel::loadMoreCategory) {
-                                                Text(stringResource(R.string.action_load_more))
+                                                Text(stringResource(Res.string.action_load_more))
                                             }
                                         }
                                     }
@@ -661,7 +680,7 @@ private fun SuggestionRow(
             IconButton(onClick = onRemove) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
-                    contentDescription = stringResource(R.string.action_clear_all),
+                    contentDescription = stringResource(Res.string.action_clear_all),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

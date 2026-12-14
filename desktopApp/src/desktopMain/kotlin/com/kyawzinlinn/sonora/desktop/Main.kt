@@ -15,6 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kyawzinlinn.sonora.feature.radio.RadioScreen
+import com.kyawzinlinn.sonora.feature.search.SearchScreen
+import com.kyawzinlinn.sonora.feature.search.SearchViewModel
 import com.kyawzinlinn.sonora.feature.radio.RadioViewModel
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,10 +49,21 @@ fun main() {
                     Column(Modifier.fillMaxSize()) {
                         Row {
                             TextButton(onClick = { tab = "home" }) { Text("Home") }
+                            TextButton(onClick = { tab = "search" }) { Text("Search") }
                             TextButton(onClick = { tab = "radio" }) { Text("Radio") }
                         }
                         if (tab == "home") {
                             HomePreview(viewModel)
+                        } else if (tab == "search") {
+                            val search = remember { koin.get<SearchViewModel>() }
+                            SearchScreen(
+                                isOfflineMode = false,
+                                currentPlayingTrackId = null,
+                                onPlaylistClick = {},
+                                onArtistClick = {},
+                                onShowMessage = {},
+                                viewModel = search,
+                            )
                         } else {
                             val radio = remember { koin.get<RadioViewModel>() }
                             RadioScreen(

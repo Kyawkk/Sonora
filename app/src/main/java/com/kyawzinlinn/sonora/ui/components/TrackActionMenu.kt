@@ -101,7 +101,7 @@ import androidx.compose.material.icons.rounded.Radio
  * appear when the song has the id and the caller passes a navigation callback.
  */
 @Composable
-fun TrackOverflowMenuButton(
+fun PlatformTrackOverflowMenuButton(
     song: SongItem,
     isLiked: Boolean,
     isDownloaded: Boolean,

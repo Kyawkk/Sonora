@@ -1,0 +1,39 @@
+package com.kyawzinlinn.sonora.ui.components
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import com.kyawzinlinn.sonora.domain.model.SongItem
+
+/** Everything a platform's "more actions" menu needs for one song. */
+class TrackMenuParams(
+    val song: SongItem,
+    val isLiked: Boolean,
+    val isDownloaded: Boolean,
+    val onToggleLike: () -> Unit,
+    val onDownloadClick: () -> Unit,
+    val onAddToQueueClick: () -> Unit,
+    val onGoToArtist: ((String) -> Unit)?,
+    val onGoToAlbum: ((String) -> Unit)?,
+)
+
+/** Each app provides its own menu (Android: bottom sheet with share, playlists, details). */
+val LocalTrackOverflowMenu = compositionLocalOf<@Composable (TrackMenuParams) -> Unit> { {} }
+
+@Composable
+fun TrackOverflowMenuButton(
+    song: SongItem,
+    isLiked: Boolean,
+    isDownloaded: Boolean,
+    onToggleLike: () -> Unit,
+    onDownloadClick: () -> Unit,
+    onAddToQueueClick: () -> Unit,
+    onGoToArtist: ((String) -> Unit)? = null,
+    onGoToAlbum: ((String) -> Unit)? = null,
+) {
+    LocalTrackOverflowMenu.current(
+        TrackMenuParams(
+            song, isLiked, isDownloaded, onToggleLike, onDownloadClick, onAddToQueueClick,
+            onGoToArtist, onGoToAlbum,
+        ),
+    )
+}
