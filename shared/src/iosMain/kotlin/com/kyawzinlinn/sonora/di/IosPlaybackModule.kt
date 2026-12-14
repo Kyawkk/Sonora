@@ -8,6 +8,7 @@ import com.kyawzinlinn.sonora.domain.repository.LocalAudioRepository
 import com.kyawzinlinn.sonora.playback.AudioEngine
 import com.kyawzinlinn.sonora.playback.AvPlayerAudioEngine
 import com.kyawzinlinn.sonora.playback.EnginePlaybackController
+import com.kyawzinlinn.sonora.playback.IosNowPlayingBridge
 import com.kyawzinlinn.sonora.playback.PlaybackController
 import com.kyawzinlinn.sonora.playback.StreamHeaderStore
 import org.koin.core.module.Module
@@ -19,6 +20,7 @@ fun iosPlaybackModule(): Module = module {
     single<StreamHeaderSink> { get<StreamHeaderStore>() }
     single<AudioEngine> { AvPlayerAudioEngine() }
     single<PlaybackController> { EnginePlaybackController(get(), get()) }
+    single(createdAtStart = true) { IosNowPlayingBridge(get()).also { it.start() } }
     single<DownloadRepository> { UnsupportedDownloadRepository() }
     single<LocalAudioRepository> { UnsupportedLocalAudioRepository() }
 }
