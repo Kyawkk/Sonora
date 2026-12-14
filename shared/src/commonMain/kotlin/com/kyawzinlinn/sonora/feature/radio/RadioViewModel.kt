@@ -5,15 +5,12 @@ import androidx.lifecycle.viewModelScope
 import com.kyawzinlinn.sonora.domain.model.RadioStation
 import com.kyawzinlinn.sonora.domain.repository.RadioRepository
 import com.kyawzinlinn.sonora.playback.PlaybackController
-import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
-@HiltViewModel
-class RadioViewModel @Inject constructor(
+class RadioViewModel (
     private val radioRepository: RadioRepository,
     private val playbackController: PlaybackController,
 ) : ViewModel() {

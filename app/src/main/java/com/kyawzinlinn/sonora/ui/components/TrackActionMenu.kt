@@ -77,7 +77,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import org.koin.compose.viewmodel.koinViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
@@ -156,7 +156,7 @@ private fun TrackActionsSheet(
     val context = LocalContext.current
     val hazeState = LocalHazeState.current
     val actions: TrackActionsViewModel? =
-        if (LocalInspectionMode.current) null else hiltViewModel<TrackActionsViewModel>()
+        if (LocalInspectionMode.current) null else koinViewModel<TrackActionsViewModel>()
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()

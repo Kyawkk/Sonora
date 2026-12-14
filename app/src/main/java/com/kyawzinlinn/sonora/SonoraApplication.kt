@@ -2,6 +2,7 @@ package com.kyawzinlinn.sonora
 
 import com.kyawzinlinn.sonora.common.installAndroidSharedTexts
 import android.app.Application
+import com.kyawzinlinn.sonora.di.startSonoraKoin
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil3.ImageLoader
@@ -53,6 +54,7 @@ class SonoraApplication : Application(), Configuration.Provider, SingletonImageL
         super.onCreate()
         AppText.init(this)
         installAndroidSharedTexts()
+        startSonoraKoin()
         com.kyawzinlinn.sonora.common.CrashLog.install(this)
         // Keep the app language in step with Settings → Language (e.g. a value restored from a
         // backup, or chosen before the app had translations).

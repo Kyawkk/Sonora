@@ -52,7 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import org.koin.compose.viewmodel.koinViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.PlayingEqualizerBars
@@ -68,7 +68,7 @@ fun RadioScreen(
     currentPlayingTrackId: String?,
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: RadioViewModel = hiltViewModel(),
+    viewModel: RadioViewModel = koinViewModel(),
 ) {
     val loadedStations by viewModel.stations.collectAsStateWithLifecycle()
     val stations = loadedStations.orEmpty()

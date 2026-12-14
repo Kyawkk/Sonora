@@ -26,12 +26,24 @@ enum class SharedText(val english: String) {
     SEARCH_FILTER_ARTISTS("Artists"),
     SEARCH_FILTER_ALBUMS("Albums"),
     SEARCH_FILTER_PLAYLISTS("Playlists"),
+    MSG_QUEUED_DOWNLOAD("Queued \"%s\" for download"),
+    MSG_ADDED_TO_QUEUE("Added \"%s\" to queue"),
+    MSG_IMPORTED_LOCAL("Imported %d local audio file(s)"),
+    MSG_FOUND_LOCAL("Found %d audio file(s) on device"),
 }
 
 object SharedTexts {
-    /** Set once at app start to look up the translated text. */
-    var resolver: (SharedText) -> String = { it.english }
+    /** Set once at app start to look up the translated text (format placeholders as `%s` / `%d`). */
+    var resolver: (SharedText, List<Any>) -> String = { text, args -> formatText(text.english, args) }
 
-    fun get(text: SharedText): String =
-        runCatching { resolver(text) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: text.english
+    fun get(text: SharedText, vararg args: Any): String =
+        runCatching { resolver(text, args.toList()) }.getOrNull()?.takeIf { it.isNotEmpty() }
+            ?: formatText(text.english, args.toList())
+
+    private fun formatText(template: String, args: List<Any>): String {
+        var index = 0
+        return Regex("%(\\d+\\$)?[sd]").replace(template) {
+            args.getOrNull(index++)?.toString().orEmpty()
+        }
+    }
 }

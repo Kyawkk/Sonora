@@ -6,20 +6,17 @@ import com.kyawzinlinn.sonora.domain.model.SongItem
 import com.kyawzinlinn.sonora.domain.playback.TrackPlaybackLauncher
 import com.kyawzinlinn.sonora.domain.repository.LibraryPlaylist
 import com.kyawzinlinn.sonora.domain.repository.LibraryRepository
-import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 /**
  * Shared actions for the per-track overflow menu that don't belong to any single screen:
  * play next, add to playlist, create a playlist from a track.
  */
-@HiltViewModel
-class TrackActionsViewModel @Inject constructor(
+class TrackActionsViewModel (
     private val trackPlaybackLauncher: TrackPlaybackLauncher,
     private val libraryRepository: LibraryRepository,
 ) : ViewModel() {

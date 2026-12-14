@@ -1,0 +1,59 @@
+package com.kyawzinlinn.sonora.di
+
+import android.app.Application
+import com.kyawzinlinn.sonora.data.preferences.SearchHistoryRepository
+import com.kyawzinlinn.sonora.domain.playback.TrackPlaybackLauncher
+import com.kyawzinlinn.sonora.domain.repository.DownloadRepository
+import com.kyawzinlinn.sonora.domain.repository.LibraryRepository
+import com.kyawzinlinn.sonora.domain.repository.LocalAudioRepository
+import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
+import com.kyawzinlinn.sonora.domain.repository.RadioRepository
+import com.kyawzinlinn.sonora.playback.PlaybackController
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.context.startKoin
+import org.koin.core.scope.Scope
+import org.koin.dsl.module
+
+/**
+ * Hilt still builds the Android objects (services, workers, the player), so Koin hands out the
+ * very same instances: ViewModels that now live in shared code get what Hilt already made, and
+ * there is only ever one of each.
+ */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface KoinBridgeEntryPoint {
+    fun musicDiscoveryRepository(): MusicDiscoveryRepository
+    fun radioRepository(): RadioRepository
+    fun searchHistoryRepository(): SearchHistoryRepository
+    fun trackPlaybackLauncher(): TrackPlaybackLauncher
+    fun playbackController(): PlaybackController
+    fun libraryRepository(): LibraryRepository
+    fun downloadRepository(): DownloadRepository
+    fun localAudioRepository(): LocalAudioRepository
+}
+
+private fun Scope.hilt(): KoinBridgeEntryPoint =
+    EntryPointAccessors.fromApplication(androidContext(), KoinBridgeEntryPoint::class.java)
+
+private val hiltBridgeModule = module {
+    single<MusicDiscoveryRepository> { hilt().musicDiscoveryRepository() }
+    single<RadioRepository> { hilt().radioRepository() }
+    single<SearchHistoryRepository> { hilt().searchHistoryRepository() }
+    single<TrackPlaybackLauncher> { hilt().trackPlaybackLauncher() }
+    single<PlaybackController> { hilt().playbackController() }
+    single<LibraryRepository> { hilt().libraryRepository() }
+    single<DownloadRepository> { hilt().downloadRepository() }
+    single<LocalAudioRepository> { hilt().localAudioRepository() }
+}
+
+/** Starts Koin; call from `Application.onCreate` after Hilt has been set up. */
+fun Application.startSonoraKoin() {
+    startKoin {
+        androidContext(this@startSonoraKoin)
+        modules(hiltBridgeModule, sharedViewModelModule)
+    }
+}

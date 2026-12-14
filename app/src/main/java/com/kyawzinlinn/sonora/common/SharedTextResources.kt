@@ -27,9 +27,13 @@ fun SharedText.stringRes(): Int = when (this) {
     SharedText.SEARCH_FILTER_ARTISTS -> R.string.search_filter_artists
     SharedText.SEARCH_FILTER_ALBUMS -> R.string.search_filter_albums
     SharedText.SEARCH_FILTER_PLAYLISTS -> R.string.search_filter_playlists
+    SharedText.MSG_QUEUED_DOWNLOAD -> R.string.msg_queued_download
+    SharedText.MSG_ADDED_TO_QUEUE -> R.string.msg_added_to_queue
+    SharedText.MSG_IMPORTED_LOCAL -> R.string.msg_imported_local
+    SharedText.MSG_FOUND_LOCAL -> R.string.msg_found_local
 }
 
 /** Called by the Application: shared code then gets Android's translated strings. */
 fun installAndroidSharedTexts() {
-    SharedTexts.resolver = { AppText.get(it.stringRes()) }
+    SharedTexts.resolver = { text, args -> AppText.get(text.stringRes(), *args.toTypedArray()) }
 }

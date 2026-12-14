@@ -1,8 +1,8 @@
 package com.kyawzinlinn.sonora.feature.search
 
-import com.kyawzinlinn.sonora.R
-import com.kyawzinlinn.sonora.common.AppText
 import androidx.lifecycle.ViewModel
+import com.kyawzinlinn.sonora.common.SharedText
+import com.kyawzinlinn.sonora.common.SharedTexts
 import androidx.lifecycle.viewModelScope
 import com.kyawzinlinn.sonora.data.preferences.SearchHistoryRepository
 import com.kyawzinlinn.sonora.domain.model.AppResult
@@ -16,7 +16,6 @@ import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
 import com.kyawzinlinn.sonora.domain.repository.RadioRepository
 import com.kyawzinlinn.sonora.domain.repository.SearchFilter
 import com.kyawzinlinn.sonora.playback.PlaybackController
-import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -33,7 +32,6 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 data class SearchUiState(
     val query: String = "",
@@ -51,8 +49,7 @@ data class SearchUiState(
 )
 
 @OptIn(FlowPreview::class)
-@HiltViewModel
-class SearchViewModel @Inject constructor(
+class SearchViewModel (
     private val discoveryRepository: MusicDiscoveryRepository,
     private val radioRepository: RadioRepository,
     private val searchHistoryRepository: SearchHistoryRepository,
@@ -320,14 +317,14 @@ class SearchViewModel @Inject constructor(
     fun downloadSong(song: SongItem) {
         viewModelScope.launch {
             downloadRepository?.enqueueDownload(song)
-            _playbackMessage.value = AppText.get(R.string.msg_queued_download, song.title)
+            _playbackMessage.value = SharedTexts.get(SharedText.MSG_QUEUED_DOWNLOAD, song.title)
         }
     }
 
     fun addToQueue(song: SongItem) {
         viewModelScope.launch {
             val error = trackPlaybackLauncher.addToQueue(song)
-            _playbackMessage.value = error?.userMessage ?: AppText.get(R.string.msg_added_to_queue, song.title)
+            _playbackMessage.value = error?.userMessage ?: SharedTexts.get(SharedText.MSG_ADDED_TO_QUEUE, song.title)
         }
     }
 

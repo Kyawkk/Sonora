@@ -1,8 +1,8 @@
 package com.kyawzinlinn.sonora.feature.library
 
-import com.kyawzinlinn.sonora.R
-import com.kyawzinlinn.sonora.common.AppText
 import androidx.lifecycle.ViewModel
+import com.kyawzinlinn.sonora.common.SharedText
+import com.kyawzinlinn.sonora.common.SharedTexts
 import androidx.lifecycle.viewModelScope
 import com.kyawzinlinn.sonora.domain.model.SongItem
 import com.kyawzinlinn.sonora.domain.playback.TrackPlaybackLauncher
@@ -13,7 +13,6 @@ import com.kyawzinlinn.sonora.domain.repository.LibraryPlaylist
 import com.kyawzinlinn.sonora.domain.repository.LibraryRepository
 import com.kyawzinlinn.sonora.domain.repository.LocalAudioRepository
 import com.kyawzinlinn.sonora.domain.repository.LocalTrack
-import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -21,7 +20,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 enum class LibraryTab {
     PLAYLISTS,
@@ -44,14 +42,13 @@ data class LibraryUiState(
 )
 
 /** Case-insensitive match on title / artist, used by the library search box. */
-internal fun SongItem.matchesQuery(query: String): Boolean {
+fun SongItem.matchesQuery(query: String): Boolean {
     val q = query.trim()
     if (q.isEmpty()) return true
     return title.contains(q, ignoreCase = true) || artist.contains(q, ignoreCase = true)
 }
 
-@HiltViewModel
-class LibraryViewModel @Inject constructor(
+class LibraryViewModel (
     private val libraryRepository: LibraryRepository,
     private val downloadRepository: DownloadRepository,
     private val localAudioRepository: LocalAudioRepository,
@@ -154,14 +151,14 @@ class LibraryViewModel @Inject constructor(
         if (uris.isEmpty()) return
         viewModelScope.launch {
             val count = localAudioRepository.importFromUris(uris)
-            _message.value = AppText.get(R.string.msg_imported_local, count)
+            _message.value = SharedTexts.get(SharedText.MSG_IMPORTED_LOCAL, count)
         }
     }
 
     fun scanDeviceAudio() {
         viewModelScope.launch {
             val count = localAudioRepository.scanDeviceAudio()
-            _message.value = AppText.get(R.string.msg_found_local, count)
+            _message.value = SharedTexts.get(SharedText.MSG_FOUND_LOCAL, count)
         }
     }
 
