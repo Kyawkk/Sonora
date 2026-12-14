@@ -37,6 +37,7 @@ import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSURL
 import platform.darwin.NSEC_PER_SEC
+import platform.darwin.dispatch_get_main_queue
 
 /**
  * iOS audio through AVPlayer. Request headers go in as `AVURLAssetHTTPHeaderFieldsKey`.
@@ -55,6 +56,7 @@ class AvPlayerAudioEngine : AudioEngine {
     private var endedReported = false
     private var errorReported = false
     private var loadStartedMs = 0L
+    private var chunkLoader: ChunkedResourceLoader? = null
 
     /**
      * The song's real length from the stream link's own `dur=` value (YouTube states it there). Some
@@ -152,7 +154,20 @@ class AvPlayerAudioEngine : AudioEngine {
         } else {
             mapOf("AVURLAssetHTTPHeaderFieldsKey" to headers)
         }
-        val item = AVPlayerItem.playerItemWithAsset(AVURLAsset.URLAssetWithURL(url, options))
+        // YouTube's CDN stalls on open-ended requests: stream those through the chunked loader.
+        chunkLoader?.close()
+        chunkLoader = null
+        val asset = if (url.host?.endsWith("googlevideo.com") == true) {
+            val loader = ChunkedResourceLoader(uri, headers)
+            chunkLoader = loader
+            val privateUrl = NSURL.URLWithString("sonoraloader://stream/audio.m4a")!!
+            AVURLAsset.URLAssetWithURL(privateUrl, emptyMap<Any?, Any?>()).also {
+                it.resourceLoader.setDelegate(loader, queue = dispatch_get_main_queue())
+            }
+        } else {
+            AVURLAsset.URLAssetWithURL(url, options)
+        }
+        val item = AVPlayerItem.playerItemWithAsset(asset)
         observer = NSNotificationCenter.defaultCenter.addObserverForName(
             name = AVPlayerItemDidPlayToEndTimeNotification,
             `object` = item,
@@ -249,6 +264,8 @@ class AvPlayerAudioEngine : AudioEngine {
         failObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
         observer?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
         player.pause()
+        chunkLoader?.close()
+        chunkLoader = null
     }
 
     private companion object {
