@@ -2,7 +2,7 @@ package com.kyawzinlinn.sonora.data.radio
 
 import com.kyawzinlinn.sonora.domain.model.RadioStation
 
-internal val curatedRadioStations = listOf(
+val curatedRadioStations = listOf(
     RadioStation(
         id = "r_cap_london",
         name = "Capital London",

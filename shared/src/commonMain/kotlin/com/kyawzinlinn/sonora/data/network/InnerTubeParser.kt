@@ -27,7 +27,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlin.math.abs
 
-internal object InnerTubeParser {
+object InnerTubeParser {
 
     fun parseHomeFeed(root: JsonObject): HomeFeed {
         val parsedShelves = mutableListOf<HomeShelf>()
@@ -779,7 +779,7 @@ internal object InnerTubeParser {
         )
     }
 
-    internal fun parseDurationTextToMs(text: String?): Long {
+    fun parseDurationTextToMs(text: String?): Long {
         if (text.isNullOrBlank()) return 0L
         val parts = text.trim().split(":").mapNotNull { it.toLongOrNull() }
         return when (parts.size) {

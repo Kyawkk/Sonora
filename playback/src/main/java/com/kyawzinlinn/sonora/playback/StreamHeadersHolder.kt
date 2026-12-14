@@ -1,11 +1,12 @@
 package com.kyawzinlinn.sonora.playback
 
+import com.kyawzinlinn.sonora.data.network.StreamHeaderSink
 import java.util.Collections
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class StreamHeadersHolder @Inject constructor() {
+class StreamHeadersHolder @Inject constructor() : StreamHeaderSink {
     private val headersByUri: MutableMap<String, Map<String, String>> =
         Collections.synchronizedMap(
             object : LinkedHashMap<String, Map<String, String>>(64, 0.75f, true) {
@@ -15,7 +16,7 @@ class StreamHeadersHolder @Inject constructor() {
             },
         )
 
-    fun putHeaders(uri: String, headers: Map<String, String>) {
+    override fun putHeaders(uri: String, headers: Map<String, String>) {
         if (uri.isNotBlank() && headers.isNotEmpty()) {
             headersByUri[uri] = headers
         }

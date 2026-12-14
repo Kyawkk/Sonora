@@ -1,17 +1,16 @@
 package com.kyawzinlinn.sonora.data.lyrics
 
+import com.kyawzinlinn.sonora.common.BoundedCache
+import com.kyawzinlinn.sonora.common.logWarn
 import com.kyawzinlinn.sonora.common.runCatchingCancellable
+import com.kyawzinlinn.sonora.data.network.HttpRequest
+import com.kyawzinlinn.sonora.data.network.HttpTransport
+import com.kyawzinlinn.sonora.data.network.buildUrl
 import com.kyawzinlinn.sonora.domain.model.AppError
-import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
 import com.kyawzinlinn.sonora.domain.model.AppResult
 import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
-import dagger.Binds
-import dagger.Module
-import dagger.hilt.InstallIn
-import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -20,11 +19,6 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlin.math.abs
 
 interface LyricsRepository {
@@ -36,20 +30,53 @@ interface LyricsRepository {
     ): AppResult<TrackLyrics?>
 }
 
-@Singleton
-class LrclibLyricsRepository @Inject constructor(
-    private val okHttpClient: OkHttpClient,
+/** Title / artist clean-up that turns YouTube names into lyrics search terms. */
+object LyricsQueryCleanup {
+    /** "Artist - Topic", "ArtistVEVO", "A, B", "A feat. B" → "Artist" / "A". */
+    fun cleanArtist(input: String): String = input
+        .replace(Regex("""\s*-\s*Topic$""", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("""VEVO$"""), "")
+        .split(Regex("""\s*(,|\bfeat\.|\bft\.|\bfeaturing\b)\s*""", RegexOption.IGNORE_CASE))
+        .firstOrNull()
+        .orEmpty()
+        .trim()
+
+    /** Strips YouTube noise: "(Official MV)", "[Lyrics]", "ft. X", "Artist - " prefix, "| extra". */
+    fun cleanTitle(input: String, artist: String): String {
+        var t = input
+            .replace(Regex("""\s*\([^)]*\)|\s*\[[^\]]*\]|\s*【[^】]*】"""), "")
+            .substringBefore(" | ")
+            .replace(Regex("""\s+(feat\.?|ft\.?|featuring)\s+.*$""", RegexOption.IGNORE_CASE), "")
+            // Only phrases that are clearly YouTube labels, so titles like "Video Games" survive.
+            .replace(
+                Regex(
+                    """\b(official\s+(music\s+)?(video|audio|mv|m/v|visualizer)|music\s+video|lyrics?\s+video)\b""",
+                    RegexOption.IGNORE_CASE,
+                ),
+                "",
+            )
+            .replace(Regex("""\s+M/?V$"""), "")
+        val dash = t.indexOf(" - ")
+        if (dash > 0 && artist.isNotEmpty() && t.substring(0, dash).contains(artist, ignoreCase = true)) {
+            t = t.substring(dash + 3)
+        }
+        return t.replace(Regex("""\s{2,}"""), " ").trim().trim('-', '–', ' ', '\'', '"', '‘', '’', '“', '”')
+    }
+}
+
+class LrclibLyricsRepository(
+    private val transport: HttpTransport,
     private val json: Json,
     private val discovery: MusicDiscoveryRepository? = null,
-    private val preferences: UserPreferencesRepository? = null,
+    /** Whether the user allows the Genius fallback (a Settings switch). */
+    private val geniusEnabled: suspend () -> Boolean = { true },
 ) : LyricsRepository {
 
-    private val genius = GeniusLyricsScraper(okHttpClient, json)
+    private val genius = GeniusLyricsScraper(transport, json)
 
-    private val cache = object : LinkedHashMap<String, TrackLyrics?>(MAX_CACHE_ENTRIES, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, TrackLyrics?>?): Boolean =
-            size > MAX_CACHE_ENTRIES
-    }
+    private class CachedLyrics(val lyrics: TrackLyrics?)
+
+    private val cache = BoundedCache<String, CachedLyrics>(MAX_CACHE_ENTRIES)
 
     override suspend fun fetchLyrics(
         title: String,
@@ -65,13 +92,9 @@ class LrclibLyricsRepository @Inject constructor(
 
         val ytId = videoId?.takeIf { YOUTUBE_ID.matches(it) }
         val cacheKey = "${cleanArtist.lowercase()}::${cleanTitle.lowercase()}::${durationMs / 1_000}::${ytId.orEmpty()}"
-        synchronized(cache) {
-            if (cache.containsKey(cacheKey)) {
-                return AppResult.Success(cache[cacheKey])
-            }
-        }
+        cache[cacheKey]?.let { return AppResult.Success(it.lyrics) }
 
-        return withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.Default) {
             try {
                 val lookup = Lookup(durationMs)
 
@@ -83,7 +106,7 @@ class LrclibLyricsRepository @Inject constructor(
                         syncedLines = ytm.timedLines.map { (ms, text) -> LyricsLine(ms, text) },
                         source = "YouTube Music",
                     )
-                    synchronized(cache) { cache[cacheKey] = found }
+                    cache[cacheKey] = CachedLyrics(found)
                     return@withContext AppResult.Success(found)
                 }
 
@@ -112,24 +135,24 @@ class LrclibLyricsRepository @Inject constructor(
 
                 // 4. LRCLIB has nothing timed: ask lrcmux (Deezer / KuGou / YouTube Music lyrics).
                 fetchFromLrcmux(cleanTitle, cleanArtist, durationMs)?.let { found ->
-                    synchronized(cache) { cache[cacheKey] = found }
+                    cache[cacheKey] = CachedLyrics(found)
                     return@withContext AppResult.Success(found)
                 }
 
                 // No timed lyrics anywhere: plain lyrics, YouTube Music's first (it is this exact song).
                 if (ytm != null && ytm.plainText.isNotBlank()) {
                     val found = TrackLyrics(ytm.plainText, emptyList(), "YouTube Music")
-                    synchronized(cache) { cache[cacheKey] = found }
+                    cache[cacheKey] = CachedLyrics(found)
                     return@withContext AppResult.Success(found)
                 }
                 lookup.bestPlain()?.let { return@withContext lookup.finish(cacheKey, it, synced = false) }
 
                 // Last resort: untimed lyrics from genius.com (unofficial, may stop working).
-                val geniusOn = preferences?.preferences?.first()?.geniusLyricsEnabled ?: true
+                val geniusOn = geniusEnabled()
                 if (geniusOn && cleanArtist.isNotEmpty()) {
                     genius.fetch(cleanTitle, cleanArtist)?.let { text ->
                         val found = TrackLyrics(plainText = text, syncedLines = emptyList(), source = "genius.com")
-                        synchronized(cache) { cache[cacheKey] = found }
+                        cache[cacheKey] = CachedLyrics(found)
                         return@withContext AppResult.Success(found)
                     }
                 }
@@ -137,13 +160,13 @@ class LrclibLyricsRepository @Inject constructor(
                 if (!lookup.anyRequestSucceeded) {
                     AppResult.Failure(AppError.NetworkFailure())
                 } else {
-                    synchronized(cache) { cache[cacheKey] = null }
+                    cache[cacheKey] = CachedLyrics(null)
                     AppResult.Success(null)
                 }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                android.util.Log.w("Sonora.Net", "Lyrics lookup failed", e)
+                logWarn("Sonora.Net", "Lyrics lookup failed", e)
                 AppResult.Failure(AppError.NetworkFailure())
             }
         }
@@ -176,7 +199,7 @@ class LrclibLyricsRepository @Inject constructor(
 
         fun finish(cacheKey: String, item: JsonObject, synced: Boolean): AppResult<TrackLyrics?> {
             val parsed = toTrackLyrics(item, keepTiming = synced)
-            synchronized(cache) { cache[cacheKey] = parsed }
+            cache[cacheKey] = CachedLyrics(parsed)
             return AppResult.Success(parsed)
         }
 
@@ -194,26 +217,18 @@ class LrclibLyricsRepository @Inject constructor(
     private class RequestResult(val succeeded: Boolean, val items: List<JsonObject>)
 
     /** GET lrclib.net/api/{endpoint}. "get" returns one object (404 = none), "search" an array. */
-    private fun request(endpoint: String, params: List<Pair<String, String>>): RequestResult {
-        val url = "https://lrclib.net/api/$endpoint".toHttpUrl().newBuilder()
-            .apply { params.forEach { (k, v) -> addQueryParameter(k, v) } }
-            .build()
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "Sonora/1.0 (Android)")
-            .get()
-            .build()
+    private suspend fun request(endpoint: String, params: List<Pair<String, String>>): RequestResult {
+        val url = buildUrl("https://lrclib.net/api/$endpoint", params)
         return try {
-            okHttpClient.newCall(request).execute().use { response ->
-                if (response.code == 404) return RequestResult(succeeded = true, items = emptyList())
-                if (!response.isSuccessful) return RequestResult(succeeded = false, items = emptyList())
-                val items = when (val parsed = json.parseToJsonElement(response.body?.string().orEmpty())) {
-                    is JsonArray -> parsed.mapNotNull { it as? JsonObject }
-                    is JsonObject -> listOf(parsed)
-                    else -> emptyList()
-                }
-                RequestResult(succeeded = true, items = items)
+            val response = transport.execute(HttpRequest(url, headers = mapOf("User-Agent" to USER_AGENT)))
+            if (response.code == 404) return RequestResult(succeeded = true, items = emptyList())
+            if (!response.isSuccessful) return RequestResult(succeeded = false, items = emptyList())
+            val items = when (val parsed = json.parseToJsonElement(response.body)) {
+                is JsonArray -> parsed.mapNotNull { it as? JsonObject }
+                is JsonObject -> listOf(parsed)
+                else -> emptyList()
             }
+            RequestResult(succeeded = true, items = items)
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Exception) {
@@ -225,32 +240,31 @@ class LrclibLyricsRepository @Inject constructor(
      * GET api.lrcmux.dev/get as an LRC file with line timing. Any failure (not found, offline,
      * slow, unexpected text) just means "no lyrics from here", so it never breaks the lookup.
      */
-    private fun fetchFromLrcmux(title: String, artist: String, durationMs: Long): TrackLyrics? {
+    private suspend fun fetchFromLrcmux(title: String, artist: String, durationMs: Long): TrackLyrics? {
         if (artist.isEmpty()) return null
-        val url = "https://api.lrcmux.dev/get".toHttpUrl().newBuilder()
-            .addQueryParameter("title", title)
-            .addQueryParameter("artist", artist)
-            .addQueryParameter("level", "line")
-            .addQueryParameter("format", "lrc")
-            .apply { if (durationMs > 0L) addQueryParameter("duration", (durationMs / 1_000).toString()) }
-            .build()
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "Sonora/1.0 (Android)")
-            .get()
-            .build()
+        val params = buildList {
+            add("title" to title)
+            add("artist" to artist)
+            add("level" to "line")
+            add("format" to "lrc")
+            if (durationMs > 0L) add("duration" to (durationMs / 1_000).toString())
+        }
         return try {
-            okHttpClient.newBuilder().callTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build()
-                .newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) return null
-                    val lines = LrcParser.parse(response.body?.string().orEmpty())
-                    if (lines.isEmpty()) return null
-                    TrackLyrics(
-                        plainText = lines.joinToString("\n") { it.text },
-                        syncedLines = lines,
-                        source = "lrcmux.dev",
-                    )
-                }
+            val response = transport.execute(
+                HttpRequest(
+                    url = buildUrl("https://api.lrcmux.dev/get", params),
+                    headers = mapOf("User-Agent" to USER_AGENT),
+                    timeoutMs = 8_000L,
+                ),
+            )
+            if (!response.isSuccessful) return null
+            val lines = LrcParser.parse(response.body)
+            if (lines.isEmpty()) return null
+            TrackLyrics(
+                plainText = lines.joinToString("\n") { it.text },
+                syncedLines = lines,
+                source = "lrcmux.dev",
+            )
         } catch (ce: CancellationException) {
             throw ce
         } catch (_: Exception) {
@@ -275,48 +289,14 @@ class LrclibLyricsRepository @Inject constructor(
     private fun JsonObject.bool(key: String): Boolean =
         runCatchingCancellable { this[key]?.jsonPrimitive?.booleanOrNull }.getOrNull() == true
 
-    /** "Artist - Topic", "ArtistVEVO", "A, B", "A feat. B" → "Artist" / "A". */
-    internal fun cleanArtist(input: String): String = input
-        .replace(Regex("""\s*-\s*Topic$""", RegexOption.IGNORE_CASE), "")
-        .replace(Regex("""VEVO$"""), "")
-        .split(Regex("""\s*(,|\bfeat\.|\bft\.|\bfeaturing\b)\s*""", RegexOption.IGNORE_CASE))
-        .firstOrNull()
-        .orEmpty()
-        .trim()
+    private fun cleanArtist(input: String): String = LyricsQueryCleanup.cleanArtist(input)
 
-    /** Strips YouTube noise: "(Official MV)", "[Lyrics]", "ft. X", "Artist - " prefix, "| extra". */
-    internal fun cleanTitle(input: String, artist: String): String {
-        var t = input
-            .replace(Regex("""\s*\([^)]*\)|\s*\[[^]]*]|\s*【[^】]*】"""), "")
-            .substringBefore(" | ")
-            .replace(Regex("""\s+(feat\.?|ft\.?|featuring)\s+.*$""", RegexOption.IGNORE_CASE), "")
-            // Only phrases that are clearly YouTube labels, so titles like "Video Games" survive.
-            .replace(
-                Regex(
-                    """\b(official\s+(music\s+)?(video|audio|mv|m/v|visualizer)|music\s+video|lyrics?\s+video)\b""",
-                    RegexOption.IGNORE_CASE,
-                ),
-                "",
-            )
-            .replace(Regex("""\s+M/?V$"""), "")
-        val dash = t.indexOf(" - ")
-        if (dash > 0 && artist.isNotEmpty() && t.substring(0, dash).contains(artist, ignoreCase = true)) {
-            t = t.substring(dash + 3)
-        }
-        return t.replace(Regex("""\s{2,}"""), " ").trim().trim('-', '–', ' ', '\'', '"', '‘', '’', '“', '”')
-    }
+    private fun cleanTitle(input: String, artist: String): String = LyricsQueryCleanup.cleanTitle(input, artist)
 
     private companion object {
         const val MAX_CACHE_ENTRIES = 50
         val YOUTUBE_ID = Regex("""[A-Za-z0-9_-]{11}""")
         const val MAX_DURATION_DIFF_SEC = 10.0
+        const val USER_AGENT = "Sonora/1.0 (Android)"
     }
-}
-
-@Module
-@InstallIn(SingletonComponent::class)
-abstract class LyricsModule {
-    @Binds
-    @Singleton
-    abstract fun bindLyricsRepository(impl: LrclibLyricsRepository): LyricsRepository
 }

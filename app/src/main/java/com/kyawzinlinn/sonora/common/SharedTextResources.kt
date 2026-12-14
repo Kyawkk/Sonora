@@ -13,6 +13,10 @@ fun SharedText.stringRes(): Int = when (this) {
     SharedText.ERROR_RATE_LIMITED -> R.string.error_rate_limited
     SharedText.ERROR_INVALID -> R.string.error_invalid
     SharedText.ERROR_UNKNOWN -> R.string.error_unknown
+    SharedText.ERROR_EMPTY_QUERY -> R.string.error_empty_query
+    SharedText.ERROR_INVALID_PLAYLIST -> R.string.error_invalid_playlist
+    SharedText.ERROR_INVALID_ARTIST -> R.string.error_invalid_artist
+    SharedText.ERROR_INVALID_TRACK -> R.string.error_invalid_track
     SharedText.FALLBACK_FEATURED -> R.string.fallback_featured
     SharedText.MOODS_GENRES_TITLE -> R.string.moods_genres_title
     SharedText.FALLBACK_PLAYLIST -> R.string.fallback_playlist

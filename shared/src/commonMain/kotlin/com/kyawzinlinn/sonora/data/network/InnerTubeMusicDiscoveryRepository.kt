@@ -1,9 +1,12 @@
 package com.kyawzinlinn.sonora.data.network
 
 import com.kyawzinlinn.sonora.common.BoundedCache
+import com.kyawzinlinn.sonora.common.SharedText
+import com.kyawzinlinn.sonora.common.SharedTexts
+import com.kyawzinlinn.sonora.common.currentTimeMillis
+import com.kyawzinlinn.sonora.common.logWarn
 import com.kyawzinlinn.sonora.common.runCatchingCancellable
-import com.kyawzinlinn.sonora.R
-import com.kyawzinlinn.sonora.common.AppText
+import kotlin.concurrent.Volatile
 import com.kyawzinlinn.sonora.domain.model.AppError
 import com.kyawzinlinn.sonora.domain.model.AppResult
 import com.kyawzinlinn.sonora.domain.model.ArtistDetail
@@ -18,7 +21,6 @@ import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
 import com.kyawzinlinn.sonora.domain.repository.YouTubeLyrics
 import com.kyawzinlinn.sonora.domain.repository.PaginatedSearchResults
 import com.kyawzinlinn.sonora.domain.repository.SearchFilter
-import com.kyawzinlinn.sonora.playback.StreamHeadersHolder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -31,29 +33,20 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import java.io.IOException
-import javax.inject.Inject
-import javax.inject.Singleton
 
-@Singleton
-class InnerTubeMusicDiscoveryRepository @Inject constructor(
-    private val okHttpClient: OkHttpClient,
+class InnerTubeMusicDiscoveryRepository(
+    private val transport: HttpTransport,
     private val json: Json,
-    private val streamHeadersHolder: StreamHeadersHolder? = null,
-    private val clientLocale: InnerTubeClientLocale? = null,
+    private val streamHeaders: StreamHeaderSink? = null,
+    private val clientLocale: ContentLocale? = null,
 ) : MusicDiscoveryRepository {
 
     /** Listener's language / region, so YouTube Music returns local charts, moods and picks. */
-    private val clientHl: String get() = clientLocale?.hl ?: InnerTubeClientLocale.defaultHl()
-    private val clientGl: String get() = clientLocale?.gl ?: InnerTubeClientLocale.defaultGl()
+    private val clientHl: String get() = clientLocale?.hl ?: "en"
+    private val clientGl: String get() = clientLocale?.gl ?: "US"
 
     /** Date-based WEB_REMIX version, so the client never goes stale. */
-    private val webRemixVersion: String by lazy { InnerTubeClientLocale.webRemixClientVersion() }
+    private val webRemixVersion: String by lazy { webRemixClientVersion(currentTimeMillis()) }
 
 
     override suspend fun getHomeFeed(): AppResult<HomeFeed> = safeCall {
@@ -97,7 +90,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
                 throw (homeResult.exceptionOrNull()
                     ?: exploreResult.exceptionOrNull()
                     ?: chartsResult.exceptionOrNull()
-                    ?: IOException("Failed to load home feed"))
+                    ?: NetworkIOException("Failed to load home feed"))
             }
 
             val combinedShelves = buildList {
@@ -152,7 +145,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
     }
 
     /** The player's "next" panel for a playlist: its songs in order (regular YouTube playlists included). */
-    private fun fetchPlaylistPanel(playlistId: String, videoId: String?): JsonObject {
+    private suspend fun fetchPlaylistPanel(playlistId: String, videoId: String?): JsonObject {
         val body = buildJsonObject {
             putJsonObject("context") {
                 putJsonObject("client") {
@@ -244,14 +237,14 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         }
     }
 
-    private fun postWeb(body: JsonObject): JsonObject = postJsonUrl(
+    private suspend fun postWeb(body: JsonObject): JsonObject = postJsonUrl(
         url = "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false",
         payload = body,
         origin = "https://www.youtube.com",
     )
 
     /** Whole regular YouTube playlist: first page plus every "next page" (100 songs each). */
-    private fun fetchWebPlaylistAll(playlistId: String): Pair<List<SongItem>, String?> {
+    private suspend fun fetchWebPlaylistAll(playlistId: String): Pair<List<SongItem>, String?> {
         val first = postWeb(
             buildJsonObject {
                 put("context", webContext())
@@ -354,7 +347,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
                             playlists = fallback.data.playlists + fallback.data.albums,
                             continuation = null,
                         )
-                        is AppResult.Failure -> throw IOException(fallback.error.userMessage)
+                        is AppResult.Failure -> throw NetworkIOException(fallback.error.userMessage)
                     }
                 }
             }
@@ -364,7 +357,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
     override suspend fun search(query: String): AppResult<SearchResults> {
         val normalized = query.trim()
         if (normalized.isEmpty()) {
-            return AppResult.Failure(AppError.InvalidInput(AppText.get(R.string.error_empty_query)))
+            return AppResult.Failure(AppError.InvalidInput(SharedTexts.get(SharedText.ERROR_EMPTY_QUERY)))
         }
         return safeCall {
             val body = buildJsonObject {
@@ -390,7 +383,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
     ): AppResult<PaginatedSearchResults> {
         val normalized = query.trim()
         if (normalized.isEmpty() && continuation.isNullOrBlank()) {
-            return AppResult.Failure(AppError.InvalidInput(AppText.get(R.string.error_empty_query)))
+            return AppResult.Failure(AppError.InvalidInput(SharedTexts.get(SharedText.ERROR_EMPTY_QUERY)))
         }
         return safeCall {
             val body = buildJsonObject {
@@ -412,7 +405,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
             // Next pages: the web client also sends the token as ctoken/continuation query
             // parameters; the search endpoint ignores a page request without them.
             val extraQuery = if (!continuation.isNullOrBlank()) {
-                val token = java.net.URLEncoder.encode(continuation, "UTF-8")
+                val token = percentEncode(continuation)
                 "&ctoken=$token&continuation=$token&type=next"
             } else {
                 ""
@@ -426,16 +419,11 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         val normalized = query.trim()
         if (normalized.isEmpty()) return AppResult.Success(emptyList())
         return safeCall {
-            val url = "https://suggestqueries.google.com/complete/search".toHttpUrl().newBuilder()
-                .addQueryParameter("client", "firefox")
-                .addQueryParameter("ds", "yt")
-                .addQueryParameter("q", normalized)
-                .build()
-            val request = Request.Builder()
-                .url(url)
-                .get()
-                .build()
-            val responseBody = executeRequest(request)
+            val url = buildUrl(
+                "https://suggestqueries.google.com/complete/search",
+                listOf("client" to "firefox", "ds" to "yt", "q" to normalized),
+            )
+            val responseBody = executeRequest(HttpRequest(url))
             val rootArray = json.parseToJsonElement(responseBody).jsonArray
             val suggestionsArray = rootArray.getOrNull(1)?.jsonArray ?: return@safeCall emptyList()
             suggestionsArray.mapNotNull { element ->
@@ -447,7 +435,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
     override suspend fun getPlaylistDetail(playlistId: String): AppResult<PlaylistDetail> {
         val normalized = playlistId.trim()
         if (normalized.isEmpty()) {
-            return AppResult.Failure(AppError.InvalidInput(AppText.get(R.string.error_invalid_playlist)))
+            return AppResult.Failure(AppError.InvalidInput(SharedTexts.get(SharedText.ERROR_INVALID_PLAYLIST)))
         }
         val browseId = if (normalized.startsWith("VL") ||
             normalized.startsWith("MPREb") ||
@@ -484,9 +472,9 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         if (songs.isEmpty()) songs = sharedSongs[listId].orEmpty()
         if (songs.isEmpty()) return primary
         val title = (primary as? AppResult.Success)?.data?.title
-            ?.takeIf { it != AppText.get(R.string.fallback_playlist) }
+            ?.takeIf { it != SharedTexts.get(SharedText.FALLBACK_PLAYLIST) }
             ?: panelTitle
-            ?: AppText.get(R.string.fallback_playlist)
+            ?: SharedTexts.get(SharedText.FALLBACK_PLAYLIST)
         return AppResult.Success(
             PlaylistDetail(
                 id = normalized,
@@ -500,7 +488,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
     override suspend fun getArtistDetail(artistId: String): AppResult<ArtistDetail> {
         val normalized = artistId.trim()
         if (normalized.isEmpty()) {
-            return AppResult.Failure(AppError.InvalidInput(AppText.get(R.string.error_invalid_artist)))
+            return AppResult.Failure(AppError.InvalidInput(SharedTexts.get(SharedText.ERROR_INVALID_ARTIST)))
         }
         return safeCall {
             val root = postInnerTube("browse", webRemixContext(browseId = normalized))
@@ -520,12 +508,12 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
     ): AppResult<String> {
         val normalized = videoId.trim()
         if (normalized.isEmpty()) {
-            return AppResult.Failure(AppError.InvalidInput(AppText.get(R.string.error_invalid_track)))
+            return AppResult.Failure(AppError.InvalidInput(SharedTexts.get(SharedText.ERROR_INVALID_TRACK)))
         }
         val cacheKey = "$normalized|${quality.name}"
         streamCache[cacheKey]?.let { hit ->
-            if (hit.expiresAtMs > System.currentTimeMillis()) {
-                streamHeadersHolder?.putHeaders(hit.url, mapOf("User-Agent" to hit.userAgent))
+            if (hit.expiresAtMs > currentTimeMillis()) {
+                streamHeaders?.putHeaders(hit.url, mapOf("User-Agent" to hit.userAgent))
                 return AppResult.Success(hit.url)
             }
             streamCache.remove(cacheKey)
@@ -562,27 +550,27 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
                         visitorData = visitorData,
                     )
                 }.onFailure {
-                    android.util.Log.w("Sonora.Net", "player ${client.clientJson["clientName"]} failed for $normalized: ${it.javaClass.simpleName} ${it.message.orEmpty().take(80)}")
+                    logWarn("Sonora.Net", "player ${client.clientJson["clientName"]} failed for $normalized: ${it::class.simpleName} ${it.message.orEmpty().take(80)}")
                 }.getOrNull() ?: continue
 
                 val url = InnerTubeParser.extractBestAudioStreamUrl(root, quality)
                 if (url.isNullOrBlank()) {
                     val status = (root["playabilityStatus"] as? JsonObject)
                     if (status?.get("reason").toString().contains("not a bot", ignoreCase = true)) botChecked = true
-                    android.util.Log.w(
+                    logWarn(
                         "Sonora.Net",
                         "player ${client.clientJson["clientName"]} no stream for $normalized: " +
                             "${status?.get("status")} ${status?.get("reason")}",
                     )
                 }
                 if (!url.isNullOrBlank()) {
-                    streamHeadersHolder?.putHeaders(
+                    streamHeaders?.putHeaders(
                         url,
                         mapOf("User-Agent" to client.userAgent),
                     )
-                    val now = System.currentTimeMillis()
+                    val now = currentTimeMillis()
                     streamCache.removeWhere { it.expiresAtMs <= now }
-                    streamCache[cacheKey] = CachedStream(url, client.userAgent, System.currentTimeMillis() + STREAM_CACHE_MS)
+                    streamCache[cacheKey] = CachedStream(url, client.userAgent, currentTimeMillis() + STREAM_CACHE_MS)
                     return@safeCall url
                 }
             }
@@ -591,16 +579,15 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         }
     }
 
-    private fun fetchVisitorData(): String? {
-        val request = Request.Builder()
-            .url("https://www.youtube.com/sw.js_data")
-            .header(
-                "User-Agent",
-                "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
-            )
-            .header("Content-Type", "application/json")
-            .get()
-            .build()
+    private suspend fun fetchVisitorData(): String? {
+        val request = HttpRequest(
+            url = "https://www.youtube.com/sw.js_data",
+            headers = mapOf(
+                "User-Agent" to
+                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+                "Content-Type" to "application/json",
+            ),
+        )
         val raw = executeRequest(request)
         val cleaned = if (raw.startsWith(")]}'")) raw.substring(4) else raw
         val root = json.parseToJsonElement(cleaned)
@@ -711,7 +698,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         put("browseId", browseId)
     }
 
-    private fun postInnerTube(
+    private suspend fun postInnerTube(
         endpoint: String,
         payload: JsonObject,
         userAgentOverride: String? = null,
@@ -737,7 +724,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
             )
             for (attempt in attempts) {
                 try {
-                    return post(attempt).also { android.util.Log.w("Sonora.Net", "Recovered from HTTP 400 with fallback client context") }
+                    return post(attempt).also { logWarn("Sonora.Net", "Recovered from HTTP 400 with fallback client context") }
                 } catch (e: HttpStatusException) {
                     if (e.code != 400) throw e
                     last = e
@@ -761,45 +748,38 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         return JsonObject(this + ("context" to newContext))
     }
 
-    private fun postJsonUrl(
+    private suspend fun postJsonUrl(
         url: String,
         payload: JsonObject,
         origin: String,
         userAgent: String? = null,
         visitorData: String? = null,
     ): JsonObject {
-        val requestBuilder = Request.Builder()
-            .url(url)
-            .header("Content-Type", "application/json")
-            .header("Origin", origin)
-            .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
-
-        if (userAgent != null) {
-            requestBuilder.header("User-Agent", userAgent)
+        val headers = buildMap {
+            put("Content-Type", "application/json")
+            put("Origin", origin)
+            if (userAgent != null) put("User-Agent", userAgent)
+            if (!visitorData.isNullOrBlank()) put("X-Goog-Visitor-Id", visitorData)
         }
-        if (!visitorData.isNullOrBlank()) {
-            requestBuilder.header("X-Goog-Visitor-Id", visitorData)
-        }
-
-        val responseText = executeRequest(requestBuilder.build())
+        val responseText = executeRequest(
+            HttpRequest(url = url, method = "POST", headers = headers, body = payload.toString()),
+        )
         return json.parseToJsonElement(responseText) as? JsonObject
-            ?: throw IOException("Unexpected response format")
+            ?: throw NetworkIOException("Unexpected response format")
     }
 
-    private fun executeRequest(request: Request): String {
-        okHttpClient.newCall(request).execute().use { response ->
-            if (response.code == 429) throw RateLimitedException()
-            if (!response.isSuccessful) {
-                val message = runCatchingCancellable { response.body?.string().orEmpty() }.getOrDefault("")
-                    .let { Regex("\"message\"\\s*:\\s*\"([^\"]{1,120})").find(it)?.groupValues?.get(1).orEmpty() }
-                throw HttpStatusException(response.code, message)
-            }
-            return response.body?.string().orEmpty()
+    private suspend fun executeRequest(request: HttpRequest): String {
+        val response = transport.execute(request)
+        if (response.code == 429) throw RateLimitedException()
+        if (!response.isSuccessful) {
+            val message = Regex("\"message\"\\s*:\\s*\"([^\"]{1,120})").find(response.body)?.groupValues?.get(1).orEmpty()
+            throw HttpStatusException(response.code, message)
         }
+        return response.body
     }
 
     private suspend inline fun <T> safeCall(crossinline block: suspend () -> T): AppResult<T> =
-        withContext(Dispatchers.IO) {
+        withContext(Dispatchers.Default) {
             try {
                 AppResult.Success(block())
             } catch (ce: CancellationException) {
@@ -812,22 +792,22 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
                 AppResult.Failure(AppError.RateLimited())
             } catch (e: HttpStatusException) {
                 // Log.w is kept in release builds (only v/d/i are stripped), so `adb logcat -s Sonora.Net` shows why.
-                android.util.Log.w("Sonora.Net", "HTTP ${e.code} ${e.detail}")
+                logWarn("Sonora.Net", "HTTP ${e.code} ${e.detail}")
                 AppResult.Failure(AppError.NetworkFailure(failureText("HTTP ${e.code} ${e.detail}".trim())))
-            } catch (e: IOException) {
-                android.util.Log.w("Sonora.Net", "I/O failure", e)
+            } catch (e: NetworkIOException) {
+                logWarn("Sonora.Net", "I/O failure", e)
                 AppResult.Failure(AppError.NetworkFailure(failureText(e)))
             } catch (e: Exception) {
-                android.util.Log.w("Sonora.Net", "Unexpected failure", e)
+                logWarn("Sonora.Net", "Unexpected failure", e)
                 AppResult.Failure(AppError.Unknown(failureText(e)))
             }
         }
 
     /** Error text plus a short technical hint (HTTP code or exception), so a failing release build is diagnosable on the device. */
-    private fun failureText(detail: String): String = "${AppText.get(R.string.error_network)} ($detail)"
+    private fun failureText(detail: String): String = "${SharedTexts.get(SharedText.ERROR_NETWORK)} ($detail)"
 
     private fun failureText(e: Throwable): String =
-        failureText("${e.javaClass.simpleName}: ${e.message.orEmpty().take(80)}")
+        failureText("${e::class.simpleName}: ${e.message.orEmpty().take(80)}")
 
     private class SourceUnavailableException : Exception()
     private class BotCheckException : Exception()
@@ -840,7 +820,6 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         /** Stream links stay valid for hours; 20 minutes keeps replays instant and stays well inside that. */
         const val STREAM_CACHE_MS = 20 * 60 * 1000L
 
-        val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         /** A WEB_REMIX version YouTube Music is known to accept, used only if the date-based one gets a 400. */
         const val FALLBACK_CLIENT_VERSION = "1.20250310.01.00"
     }

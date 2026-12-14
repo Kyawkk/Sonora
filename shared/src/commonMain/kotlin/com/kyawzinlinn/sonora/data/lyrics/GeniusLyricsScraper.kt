@@ -1,6 +1,11 @@
 package com.kyawzinlinn.sonora.data.lyrics
 
+import com.kyawzinlinn.sonora.common.logWarn
 import com.kyawzinlinn.sonora.common.runCatchingCancellable
+import com.kyawzinlinn.sonora.data.network.HttpRequest
+import com.kyawzinlinn.sonora.data.network.HttpTransport
+import com.kyawzinlinn.sonora.data.network.buildUrl
+import com.kyawzinlinn.sonora.data.network.codePointToString
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -9,10 +14,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import java.util.concurrent.TimeUnit
 
 /**
  * Last-resort plain (untimed) lyrics read from genius.com's public pages.
@@ -20,32 +21,29 @@ import java.util.concurrent.TimeUnit
  * Genius has no lyrics API, so this reads the song page, which Genius's terms do not allow and
  * which can stop working or be blocked at any time. Every failure just returns null.
  */
-internal class GeniusLyricsScraper(
-    private val okHttpClient: OkHttpClient,
+class GeniusLyricsScraper(
+    private val transport: HttpTransport,
     private val json: Json,
 ) {
-    fun fetch(title: String, artist: String): String? {
+    suspend fun fetch(title: String, artist: String): String? {
         return try {
-            val client = okHttpClient.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()
-            val url = findSongUrl(client, title, artist) ?: return null
-            val html = get(client, url) ?: return null
+            val url = findSongUrl(title, artist) ?: return null
+            val html = get(url) ?: return null
             parseLyrics(html)
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
-            android.util.Log.w("Sonora.Net", "Genius lyrics failed", e)
+            logWarn("Sonora.Net", "Genius lyrics failed", e)
             null
         }
     }
 
-    private fun findSongUrl(client: OkHttpClient, title: String, artist: String): String? {
+    private suspend fun findSongUrl(title: String, artist: String): String? {
         // Full query first; then the title alone, which finds songs whose artist is spelled
         // differently on Genius.
         for (query in listOf("$title $artist".trim(), title).distinct()) {
-            val url = "https://genius.com/api/search/song".toHttpUrl().newBuilder()
-                .addQueryParameter("q", query)
-                .build()
-            val body = get(client, url.toString(), accept = "application/json") ?: continue
+            val url = buildUrl("https://genius.com/api/search/song", listOf("q" to query))
+            val body = get(url, accept = "application/json") ?: continue
             val hits = runCatchingCancellable {
                 json.parseToJsonElement(body).jsonObject["response"]?.jsonObject
                     ?.get("sections")?.jsonArray?.firstOrNull()?.jsonObject
@@ -57,20 +55,21 @@ internal class GeniusLyricsScraper(
         return null
     }
 
-    private fun get(client: OkHttpClient, url: String, accept: String = "text/html"): String? {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36")
-            .header("Accept", accept)
-            .get()
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
-            return response.body?.string()
-        }
+    private suspend fun get(url: String, accept: String = "text/html"): String? {
+        val response = transport.execute(
+            HttpRequest(
+                url = url,
+                headers = mapOf(
+                    "User-Agent" to "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36",
+                    "Accept" to accept,
+                ),
+                timeoutMs = 10_000L,
+            ),
+        )
+        return if (response.isSuccessful) response.body else null
     }
 
-    internal companion object {
+    companion object {
         /**
          * Best search result whose artist matches and whose title matches: exact first, then one
          * that starts with the other, then one that merely contains the other (min 4 letters, so a
@@ -120,7 +119,7 @@ internal class GeniusLyricsScraper(
 
         /** Title without bracketed text, and with it kept (brackets dropped). */
         private fun titleForms(title: String): List<String> = listOf(
-            norm(title.replace(Regex("""\([^)]*\)|\[[^]]*]"""), " ")),
+            norm(title.replace(Regex("""\([^)]*\)|\[[^\]]*\]"""), " ")),
             norm(title),
         ).filter { it.isNotEmpty() }.distinct()
 
@@ -193,8 +192,8 @@ internal class GeniusLyricsScraper(
         }
 
         private fun decodeEntities(s: String): String = s
-            .replace(Regex("""&#x([0-9a-fA-F]+);""")) { String(Character.toChars(it.groupValues[1].toInt(16))) }
-            .replace(Regex("""&#(\d+);""")) { String(Character.toChars(it.groupValues[1].toInt())) }
+            .replace(Regex("""&#x([0-9a-fA-F]+);""")) { codePointToString(it.groupValues[1].toInt(16)) }
+            .replace(Regex("""&#(\d+);""")) { codePointToString(it.groupValues[1].toInt()) }
             .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
             .replace("&quot;", "\"").replace("&apos;", "'").replace("&nbsp;", " ")
     }
