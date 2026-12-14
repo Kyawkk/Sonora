@@ -31,7 +31,7 @@ import androidx.compose.ui.window.rememberWindowState
 import com.kyawzinlinn.sonora.core.designsystem.component.TrackRow
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraTheme
 import com.kyawzinlinn.sonora.di.startSonoraKoinDesktop
-import com.kyawzinlinn.sonora.feature.home.HomeUiState
+import com.kyawzinlinn.sonora.feature.home.HomeScreen
 import com.kyawzinlinn.sonora.feature.home.HomeViewModel
 
 fun main() {
@@ -53,7 +53,13 @@ fun main() {
                             TextButton(onClick = { tab = "radio" }) { Text("Radio") }
                         }
                         if (tab == "home") {
-                            HomePreview(viewModel)
+                            HomeScreen(
+                                currentPlayingTrackId = null,
+                                onPlaylistClick = {},
+                                onRadioClick = { tab = "radio" },
+                                onShowMessage = {},
+                                viewModel = viewModel,
+                            )
                         } else if (tab == "search") {
                             val search = remember { koin.get<SearchViewModel>() }
                             SearchScreen(
@@ -79,22 +85,3 @@ fun main() {
     }
 }
 
-/** Temporary first screen: the shared Home feed rendered with the shared design system. */
-@Composable
-private fun HomePreview(viewModel: HomeViewModel) {
-    val state by viewModel.uiState.collectAsState()
-    when (val s = state) {
-        HomeUiState.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Loading…") }
-        is HomeUiState.Error -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text(s.message) }
-        is HomeUiState.Content -> LazyColumn(Modifier.fillMaxSize()) {
-            items(s.feed.recommendedSongs, key = { it.id }) { song ->
-                TrackRow(
-                    title = song.title,
-                    artist = song.artist,
-                    artworkUrl = song.artworkUrl,
-                    onClick = { viewModel.playSong(song) },
-                )
-            }
-        }
-    }
-}
