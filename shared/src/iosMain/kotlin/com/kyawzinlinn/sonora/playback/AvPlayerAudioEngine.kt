@@ -10,7 +10,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import platform.AVFoundation.AVPlayerItemFailedToPlayToEndTimeNotification
-import platform.AVFoundation.asset
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionCategoryPlayback
 import platform.AVFAudio.setActive
@@ -51,6 +50,7 @@ class AvPlayerAudioEngine : AudioEngine {
     private var wantsPlaying = false
     private var readyReported = false
     private var endedReported = false
+    private var errorReported = false
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     init {
@@ -82,7 +82,7 @@ class AvPlayerAudioEngine : AudioEngine {
         val duration = durationMs
         if (duration <= 0L) return
         val position = rawPositionMs()
-        if (position >= duration - 300L && player.rate == 0f) reportEnded()
+        if (position >= duration - 1_000L && player.rate == 0f) reportEnded()
     }
 
     private fun rawPositionMs(): Long {
@@ -100,6 +100,7 @@ class AvPlayerAudioEngine : AudioEngine {
         failObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
         readyReported = false
         endedReported = false
+        errorReported = false
         wantsPlaying = autoPlay
         val options: Map<Any?, *> = if (headers.isEmpty()) {
             emptyMap<Any?, Any?>()
@@ -116,7 +117,12 @@ class AvPlayerAudioEngine : AudioEngine {
             name = AVPlayerItemFailedToPlayToEndTimeNotification,
             `object` = item,
             queue = NSOperationQueue.mainQueue,
-        ) { _ -> listener?.onError("Playback stopped unexpectedly.") }
+        ) { _ ->
+            if (!errorReported) {
+                errorReported = true
+                listener?.onError("Playback stopped unexpectedly.")
+            }
+        }
         player.replaceCurrentItemWithPlayerItem(item)
         if (startPositionMs > 0L) seekTo(startPositionMs)
         listener?.onBuffering(true)
@@ -135,7 +141,8 @@ class AvPlayerAudioEngine : AudioEngine {
                 listener?.onBuffering(false)
                 listener?.onReady(durationMs)
             }
-            AVPlayerItemStatusFailed -> {
+            AVPlayerItemStatusFailed -> if (!errorReported) {
+                errorReported = true
                 readyReported = true
                 listener?.onError(item.error?.localizedDescription ?: "This track could not be played.")
             }
@@ -177,13 +184,10 @@ class AvPlayerAudioEngine : AudioEngine {
     override val durationMs: Long
         get() {
             val item = player.currentItem ?: return 0L
-            val fromItem = CMTimeGetSeconds(item.duration)
-            val seconds = if (!fromItem.isNaN() && !fromItem.isInfinite() && fromItem > 0.0) {
-                fromItem
-            } else {
-                CMTimeGetSeconds(item.asset.duration)
-            }
-            return if (seconds.isNaN() || seconds.isInfinite()) 0L else (seconds * 1000).toLong()
+            // Only the item's own value: reading the asset's duration blocks the main thread while a
+            // large or slow file is still loading.
+            val seconds = CMTimeGetSeconds(item.duration)
+            return if (seconds.isNaN() || seconds.isInfinite() || seconds < 0.0) 0L else (seconds * 1000).toLong()
         }
 
     override fun release() {

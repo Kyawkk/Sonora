@@ -335,7 +335,10 @@ class EnginePlaybackController(
 
     // region engine callbacks (hop to our scope so the engine thread is never re-entered)
 
+    private var consecutiveErrors = 0
+
     override fun onReady(durationMs: Long) {
+        consecutiveErrors = 0
         scope.launch {
             lock.withLock {
                 val snap = _snapshot.value
@@ -380,6 +383,17 @@ class EnginePlaybackController(
     override fun onError(message: String) {
         scope.launch {
             lock.withLock {
+                // A song that can't be played moves on to the next one (a few in a row at most,
+                // so being offline doesn't skip through the whole queue).
+                if (consecutiveErrors < MAX_SKIPS_ON_ERROR && !_snapshot.value.queue.isEmpty()) {
+                    val next = nextIndex(auto = true)
+                    if (next != null && next != _snapshot.value.currentIndex) {
+                        consecutiveErrors++
+                        _snapshot.value = _snapshot.value.copy(currentIndex = next)
+                        loadCurrent(autoPlay = true, startPositionMs = 0L)
+                        return@withLock
+                    }
+                }
                 _snapshot.value = _snapshot.value.copy(
                     isPlaying = false,
                     status = PlaybackStatus.ERROR,
@@ -454,6 +468,7 @@ class EnginePlaybackController(
     }
 
     private companion object {
+        const val MAX_SKIPS_ON_ERROR = 3
         const val RESTART_THRESHOLD_MS = 3_000L
     }
 }
