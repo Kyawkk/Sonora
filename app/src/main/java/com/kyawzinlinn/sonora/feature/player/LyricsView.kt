@@ -6,7 +6,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -90,7 +92,6 @@ import androidx.compose.ui.unit.dp
 import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.EmptyState
 import com.kyawzinlinn.sonora.core.designsystem.component.ErrorState
-import com.kyawzinlinn.sonora.core.designsystem.component.LoadingState
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraShapes
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraTheme
@@ -133,8 +134,19 @@ fun LyricsPane(
     searchQuery: String? = null,
 ) {
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
-    when (uiState) {
-        LyricsUiState.Loading -> LoadingState(modifier = modifier)
+    // Loading, empty and content cross-fade into each other instead of switching abruptly. The key is
+    // the kind of state, so a state of the same kind never replays the transition.
+    AnimatedContent(
+        targetState = uiState,
+        modifier = modifier,
+        contentKey = { it::class },
+        transitionSpec = {
+            fadeIn(tween(380, delayMillis = 120)) togetherWith fadeOut(tween(160))
+        },
+        label = "lyricsState",
+    ) { state ->
+    when (state) {
+        LyricsUiState.Loading -> LyricsSkeleton(modifier = Modifier.fillMaxSize())
         LyricsUiState.Empty -> EmptyState(
             title = stringResource(R.string.lyrics_title),
             subtitle = stringResource(R.string.lyrics_unavailable),
@@ -147,20 +159,20 @@ fun LyricsPane(
                     }
                 }
             },
-            modifier = modifier,
+            modifier = Modifier.fillMaxSize(),
         )
         is LyricsUiState.Error -> ErrorState(
             title = stringResource(R.string.lyrics_title),
-            message = uiState.message,
+            message = state.message,
             retryLabel = stringResource(R.string.action_retry),
             onRetry = onRetry,
-            modifier = modifier,
+            modifier = Modifier.fillMaxSize(),
         )
-        is LyricsUiState.Content -> Box(modifier = modifier) {
-            if (uiState.lyrics.isSynced) {
+        is LyricsUiState.Content -> Box(modifier = Modifier.fillMaxSize()) {
+            if (state.lyrics.isSynced) {
                 SyncedLyricsView(
-                    lines = uiState.lyrics.syncedLines,
-                    source = uiState.lyrics.source,
+                    lines = state.lyrics.syncedLines,
+                    source = state.lyrics.source,
                     positionFlow = positionFlow,
                     onSeekTo = onSeekTo,
                     onShareLyric = onShareLyric,
@@ -170,8 +182,8 @@ fun LyricsPane(
                 )
             } else {
                 PlainLyricsView(
-                    text = uiState.lyrics.plainText,
-                    source = uiState.lyrics.source,
+                    text = state.lyrics.plainText,
+                    source = state.lyrics.source,
                     onShareLyric = onShareLyric,
                     fullScreen = fullScreen,
                     modifier = Modifier.fillMaxSize(),
@@ -196,6 +208,40 @@ fun LyricsPane(
             }
         }
     }
+    }
+}
+
+/**
+ * Placeholder lines shown while lyrics load: soft bars that breathe together. One animated value
+ * drives every bar, read inside graphicsLayer, so the animation only redraws, never recomposes.
+ */
+@Composable
+private fun LyricsSkeleton(modifier: Modifier = Modifier) {
+    val pulse by rememberInfiniteTransition(label = "lyricsSkeleton").animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "lyricsSkeletonPulse",
+    )
+    val widths = listOf(0.62f, 0.86f, 0.74f, 0.92f, 0.58f, 0.8f, 0.66f)
+    val barColor = MaterialTheme.colorScheme.onSurface
+    Column(
+        modifier = modifier.padding(horizontal = SonoraSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
+    ) {
+        widths.forEachIndexed { index, width ->
+            // Brightest in the middle, like the line that would be active.
+            val depth = 1f - abs(index - widths.size / 2) * 0.22f
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(width)
+                    .height(22.dp)
+                    .graphicsLayer { alpha = pulse * depth.coerceAtLeast(0.25f) }
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(barColor.copy(alpha = 0.16f)),
+            )
+        }
+    }
 }
 
 /** Gaps at least this long show the breathing "instrumental" dots. */
@@ -209,6 +255,13 @@ private const val MAX_EXTRAPOLATION_MS = 450L
 /** Start the fill a touch early so it leads the voice instead of trailing it. */
 private const val FILL_LEAD_MS = 120L
 private const val GLIDE_MS = 650
+
+/** 0..1 entrance of a line [rank] steps from the current one, given the list-wide [reveal] 0..1. */
+private fun revealProgress(reveal: Float, rank: Int): Float {
+    if (reveal >= 1f) return 1f
+    val t = (reveal * 1.9f - rank.coerceAtMost(8) * 0.1f).coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
+}
 private val GlideEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 /**
@@ -318,6 +371,12 @@ fun SyncedLyricsView(
     val isDragged by listState.interactionSource.collectIsDraggedAsState()
     var followPaused by remember { mutableStateOf(false) }
     var positioned by remember(lines) { mutableStateOf(false) }
+    // Lines fade and rise in one after another, from the current line outward, once the list has
+    // jumped to it. One value for the whole list, read only inside graphicsLayer.
+    val reveal = remember(lines) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(positioned, lines) {
+        if (positioned) reveal.animateTo(1f, tween(950, easing = FastOutSlowInEasing))
+    }
 
     LaunchedEffect(activeIndex, followPaused, lines) {
         if (followPaused) return@LaunchedEffect
@@ -389,6 +448,7 @@ fun SyncedLyricsView(
                         // Past and coming lines sit behind a soft blur; it clears while you browse.
                         blur = blurSupported && !followPaused,
                         fullScreen = fullScreen,
+                        reveal = { reveal.value },
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             followPaused = false
@@ -452,6 +512,7 @@ private fun LyricLineItem(
     textColor: Color,
     blur: Boolean,
     fullScreen: Boolean,
+    reveal: () -> Float,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?,
     onShare: (() -> Unit)?,
@@ -518,9 +579,11 @@ private fun LyricLineItem(
             .clip(SonoraShapes.medium)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .graphicsLayer {
+                val entrance = revealProgress(reveal(), distance)
                 scaleX = scale
                 scaleY = scale
-                this.alpha = alpha
+                this.alpha = alpha * entrance
+                translationY = (1f - entrance) * 22.dp.toPx()
                 transformOrigin = TransformOrigin(0f, 0.5f)
                 renderEffect = if (blurDp > 0.05f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     val radius = blurDp.dp.toPx()
