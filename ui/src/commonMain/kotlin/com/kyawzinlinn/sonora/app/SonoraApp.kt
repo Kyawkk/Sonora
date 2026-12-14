@@ -164,8 +164,16 @@ fun SonoraApp() {
             val artworkHandoff = remember { ArtworkHandoff() }
             SharedTransitionLayout(Modifier.fillMaxSize()) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                val useRail = maxWidth >= 600.dp
-                val isExpanded = maxWidth >= 840.dp
+                // Layout switches have a small dead zone, so dragging a window edge across a breakpoint
+                // doesn't flip the layout back and forth on every pixel.
+                var railState by remember { mutableStateOf(maxWidth >= 600.dp) }
+                var expandedState by remember { mutableStateOf(maxWidth >= 840.dp) }
+                if (railState && maxWidth < 576.dp) railState = false
+                if (!railState && maxWidth >= 624.dp) railState = true
+                if (expandedState && maxWidth < 816.dp) expandedState = false
+                if (!expandedState && maxWidth >= 864.dp) expandedState = true
+                val useRail = railState
+                val isExpanded = expandedState
                 val isTopLevel = pages.isEmpty()
                 val showBottomBar = !useRail && isTopLevel
                 val showRail = useRail && isTopLevel
