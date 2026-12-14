@@ -50,6 +50,14 @@ fun main() {
             val download by playback.currentDownload.collectAsState()
             val upcoming by playback.upcoming.collectAsState()
             var nowPlayingOpen by remember { mutableStateOf(false) }
+            var message by remember { mutableStateOf<String?>(null) }
+            val showMessage: (String) -> Unit = {
+                println("Sonora: $it")
+                message = it
+            }
+            snapshot.error?.let { err ->
+                androidx.compose.runtime.LaunchedEffect(err) { showMessage("Playback error: ${err.message}") }
+            }
             SonoraTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     var tab by remember { mutableStateOf("home") }
@@ -68,7 +76,7 @@ fun main() {
                                     currentPlayingTrackId = playingId,
                                     onPlaylistClick = {},
                                     onRadioClick = { tab = "radio" },
-                                    onShowMessage = {},
+                                    onShowMessage = showMessage,
                                     viewModel = home,
                                 )
                                 "library" -> LibraryScreen(
@@ -76,7 +84,7 @@ fun main() {
                                     onPlaylistClick = {},
                                     onImportSpotifyClick = {},
                                     onRecapClick = {},
-                                    onShowMessage = {},
+                                    onShowMessage = showMessage,
                                     viewModel = remember { koin.get<LibraryViewModel>() },
                                 )
                                 "search" -> SearchScreen(
@@ -84,7 +92,7 @@ fun main() {
                                     currentPlayingTrackId = playingId,
                                     onPlaylistClick = {},
                                     onArtistClick = {},
-                                    onShowMessage = {},
+                                    onShowMessage = showMessage,
                                     viewModel = remember { koin.get<SearchViewModel>() },
                                 )
                                 else -> RadioScreen(
@@ -93,6 +101,9 @@ fun main() {
                                     viewModel = remember { koin.get<RadioViewModel>() },
                                 )
                             }
+                        }
+                        message?.let { text ->
+                            TextButton(onClick = { message = null }) { Text(text, color = MaterialTheme.colorScheme.error) }
                         }
                         snapshot.currentTrack?.takeIf { !nowPlayingOpen }?.let { track ->
                             MiniPlayer(
