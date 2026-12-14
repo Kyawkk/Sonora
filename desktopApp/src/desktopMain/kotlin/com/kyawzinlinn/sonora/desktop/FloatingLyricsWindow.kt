@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowDraggableArea
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
 import com.kyawzinlinn.sonora.data.lyrics.LrcParser
@@ -93,7 +94,7 @@ fun FloatingLyricsWindow(appFocused: Boolean) {
         alwaysOnTop = true,
         focusable = false,
     ) {
-        androidx.compose.ui.window.WindowDraggableArea {
+        WindowDraggableArea {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
