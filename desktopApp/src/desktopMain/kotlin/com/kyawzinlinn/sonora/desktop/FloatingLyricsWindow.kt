@@ -7,7 +7,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import kotlin.math.roundToInt
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -51,8 +56,8 @@ import kotlinx.coroutines.flow.map
 import org.koin.mp.KoinPlatform
 
 /**
- * Floating lyrics for Desktop, like the floating bar on Android: a small always-on-top window with
- * the current line (and a preview of the next) that follows the song. It shows while a song with
+ * Floating lyrics for Desktop: a compact black pill at the top of the screen with the current line,
+ * opening up to show the next line on hover. It follows the song. It shows while a song with
  * timed lyrics plays, the "Floating lyrics" setting is on, and Sonora itself isn't the focused
  * window. Drag it anywhere.
  */
@@ -89,7 +94,7 @@ fun FloatingLyricsWindow(appFocused: Boolean) {
 
     Window(
         onCloseRequest = {},
-        state = rememberWindowState(size = DpSize(640.dp, 112.dp), position = WindowPosition(Alignment.TopCenter)),
+        state = rememberWindowState(size = DpSize(640.dp, 104.dp), position = WindowPosition(Alignment.TopCenter)),
         title = "Sonora lyrics",
         undecorated = true,
         transparent = true,
@@ -98,52 +103,69 @@ fun FloatingLyricsWindow(appFocused: Boolean) {
         focusable = false,
     ) {
         val density = LocalDensity.current.density
-        Box(Modifier.fillMaxSize()) {
-            // Drag anywhere on the bar to move the window (AWT positions are in dp-like points).
+        val hover = remember { MutableInteractionSource() }
+        val hovered by hover.collectIsHoveredAsState()
+        // A compact black pill that opens up to show the next line while the pointer is over it.
+        val pillWidth by animateDpAsState(if (hovered) 600.dp else 340.dp, tween(280), label = "pillWidth")
+        val pillHeight by animateDpAsState(if (hovered) 92.dp else 46.dp, tween(280), label = "pillHeight")
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        window.setLocation(
+                            window.x + (drag.x / density).roundToInt(),
+                            window.y + (drag.y / density).roundToInt(),
+                        )
+                    }
+                }
+                .hoverable(hover),
+            contentAlignment = Alignment.TopCenter,
+        ) {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectDragGestures { change, drag ->
-                            change.consume()
-                            window.setLocation(
-                                window.x + (drag.x / density).roundToInt(),
-                                window.y + (drag.y / density).roundToInt(),
-                            )
-                        }
-                    }
-                    .fillMaxSize()
-                    .padding(8.dp)
-                    .background(
-                        Brush.horizontalGradient(listOf(Color(0xF2201836), Color(0xF2121216))),
-                        RoundedCornerShape(24.dp),
-                    )
-                    .border(1.dp, Color(0x2EFFFFFF), RoundedCornerShape(24.dp))
-                    .padding(horizontal = 22.dp, vertical = 12.dp),
-                contentAlignment = Alignment.CenterStart,
+                    .padding(top = 6.dp)
+                    .size(pillWidth, pillHeight)
+                    .background(Color.Black, RoundedCornerShape(percent = 50))
+                    .border(1.dp, Color(0x26FFFFFF), RoundedCornerShape(percent = 50))
+                    .padding(horizontal = 24.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 AnimatedContent(
                     targetState = index,
                     transitionSpec = {
-                        (slideInVertically(tween(320)) { it / 2 } + fadeIn(tween(320))) togetherWith
-                            (slideOutVertically(tween(160)) { -it / 2 } + fadeOut(tween(130)))
+                        (slideInVertically(tween(300)) { it / 2 } + fadeIn(tween(300))) togetherWith
+                            (slideOutVertically(tween(150)) { -it / 2 } + fadeOut(tween(120)))
                     },
                     label = "floatingLyric",
                 ) { i ->
-                    Column {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         BasicText(
                             text = activeLines.getOrNull(i)?.text?.takeIf { it.isNotBlank() } ?: "♪",
-                            maxLines = 2,
+                            maxLines = if (hovered) 2 else 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = TextStyle(color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold),
+                            style = TextStyle(
+                                color = Color.White,
+                                fontSize = if (hovered) 19.sp else 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                            ),
                         )
-                        BasicText(
-                            text = activeLines.getOrNull(i + 1)?.text.orEmpty(),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 4.dp),
-                            style = TextStyle(color = Color(0x99FFFFFF), fontSize = 15.sp, fontWeight = FontWeight.Medium),
-                        )
+                        if (hovered) {
+                            BasicText(
+                                text = activeLines.getOrNull(i + 1)?.text.orEmpty(),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 4.dp),
+                                style = TextStyle(
+                                    color = Color(0x99FFFFFF),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    textAlign = TextAlign.Center,
+                                ),
+                            )
+                        }
                     }
                 }
             }
