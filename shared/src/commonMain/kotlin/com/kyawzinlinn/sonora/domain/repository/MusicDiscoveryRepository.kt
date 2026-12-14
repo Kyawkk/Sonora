@@ -1,7 +1,6 @@
 package com.kyawzinlinn.sonora.domain.repository
 
-import androidx.annotation.StringRes
-import com.kyawzinlinn.sonora.R
+import com.kyawzinlinn.sonora.common.SharedText
 import com.kyawzinlinn.sonora.domain.model.AppResult
 import com.kyawzinlinn.sonora.domain.model.ArtistDetail
 import com.kyawzinlinn.sonora.domain.model.ArtistSummary
@@ -14,12 +13,12 @@ import com.kyawzinlinn.sonora.domain.model.SongItem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.Serializable
 
-enum class SearchFilter(@StringRes val labelRes: Int, val params: String) {
-    SONGS(R.string.search_filter_songs, "EgWKAQIIAWoMEAMQBBAJEAoQBRAV"),
-    VIDEOS(R.string.search_videos, "EgWKAQIQAWoMEAMQBBAJEAoQBRAV"),
-    ARTISTS(R.string.search_filter_artists, "EgWKAQIgAWoMEAMQBBAJEAoQBRAV"),
-    ALBUMS(R.string.search_filter_albums, "EgWKAQIYAWoMEAMQBBAJEAoQBRAV"),
-    PLAYLISTS(R.string.search_filter_playlists, "EgWKAQIoAWoMEAMQBBAJEAoQBRAV"),
+enum class SearchFilter(val label: SharedText, val params: String) {
+    SONGS(SharedText.SEARCH_FILTER_SONGS, "EgWKAQIIAWoMEAMQBBAJEAoQBRAV"),
+    VIDEOS(SharedText.SEARCH_FILTER_VIDEOS, "EgWKAQIQAWoMEAMQBBAJEAoQBRAV"),
+    ARTISTS(SharedText.SEARCH_FILTER_ARTISTS, "EgWKAQIgAWoMEAMQBBAJEAoQBRAV"),
+    ALBUMS(SharedText.SEARCH_FILTER_ALBUMS, "EgWKAQIYAWoMEAMQBBAJEAoQBRAV"),
+    PLAYLISTS(SharedText.SEARCH_FILTER_PLAYLISTS, "EgWKAQIoAWoMEAMQBBAJEAoQBRAV"),
 }
 
 interface MusicDiscoveryRepository {

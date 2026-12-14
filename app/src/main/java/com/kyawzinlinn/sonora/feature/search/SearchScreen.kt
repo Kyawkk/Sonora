@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.feature.search
 
+import com.kyawzinlinn.sonora.common.stringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -328,7 +329,7 @@ fun SearchScreen(
                                         SonoraPillTab(
                                             selected = activeFilter == filter,
                                             onClick = { viewModel.openCategory(filter) },
-                                            label = stringResource(filter.labelRes),
+                                            label = stringResource(filter.label.stringRes()),
                                         )
                                     }
                                 }

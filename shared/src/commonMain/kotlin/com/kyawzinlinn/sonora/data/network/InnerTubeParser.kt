@@ -1,8 +1,8 @@
 package com.kyawzinlinn.sonora.data.network
 
 import com.kyawzinlinn.sonora.common.runCatchingCancellable
-import com.kyawzinlinn.sonora.R
-import com.kyawzinlinn.sonora.common.AppText
+import com.kyawzinlinn.sonora.common.SharedText
+import com.kyawzinlinn.sonora.common.SharedTexts
 import com.kyawzinlinn.sonora.domain.model.ArtistDetail
 import com.kyawzinlinn.sonora.domain.model.ArtistSummary
 import com.kyawzinlinn.sonora.domain.model.AudioQualityConfig
@@ -44,7 +44,7 @@ internal object InnerTubeParser {
                 ?.get("title")?.extractRunsText()
                 ?: shelf["title"]?.extractRunsText()
                 ?.takeIf { it.isNotBlank() }
-                ?: AppText.get(R.string.fallback_featured)
+                ?: SharedTexts.get(SharedText.FALLBACK_FEATURED)
 
             val shelfPlaylists = mutableListOf<PlaylistSummary>()
             val shelfSongs = mutableListOf<SongItem>()
@@ -151,7 +151,7 @@ internal object InnerTubeParser {
         val loose = collectObjectsByKey(root, "musicNavigationButtonRenderer")
             .mapNotNull(::parseNavigationButton)
             .distinctBy { it.title.lowercase() }
-        return if (loose.isEmpty()) emptyList() else listOf(BrowseCategorySection(AppText.get(R.string.moods_genres_title), loose))
+        return if (loose.isEmpty()) emptyList() else listOf(BrowseCategorySection(SharedTexts.get(SharedText.MOODS_GENRES_TITLE), loose))
     }
 
     private fun parseNavigationButton(button: JsonObject): BrowseCategory? {
@@ -579,7 +579,7 @@ internal object InnerTubeParser {
         val header = collectObjectsByKey(root, "musicResponsiveHeaderRenderer").firstOrNull()
             ?: collectObjectsByKey(root, "musicDetailHeaderRenderer").firstOrNull()
 
-        val title = header?.get("title")?.extractRunsText() ?: AppText.get(R.string.fallback_playlist)
+        val title = header?.get("title")?.extractRunsText() ?: SharedTexts.get(SharedText.FALLBACK_PLAYLIST)
         val subtitle = header?.get("subtitle")?.extractRunsText()
             ?: header?.get("straplineTextOne")?.extractRunsText().orEmpty()
         val artwork = header?.let(::extractThumbnailUrl)
@@ -603,7 +603,7 @@ internal object InnerTubeParser {
     fun parseArtistDetail(artistId: String, root: JsonObject): ArtistDetail {
         val header = collectObjectsByKey(root, "musicImmersiveHeaderRenderer").firstOrNull()
             ?: collectObjectsByKey(root, "musicVisualHeaderRenderer").firstOrNull()
-        val name = header?.get("title")?.extractRunsText() ?: AppText.get(R.string.fallback_artist)
+        val name = header?.get("title")?.extractRunsText() ?: SharedTexts.get(SharedText.FALLBACK_ARTIST)
         val artwork = header?.let(::extractThumbnailUrl)
 
         val topSongs = collectObjectsByKey(root, "musicResponsiveListItemRenderer")

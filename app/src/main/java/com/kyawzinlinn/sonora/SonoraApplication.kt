@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora
 
+import com.kyawzinlinn.sonora.common.installAndroidSharedTexts
 import android.app.Application
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
@@ -51,6 +52,7 @@ class SonoraApplication : Application(), Configuration.Provider, SingletonImageL
     override fun onCreate() {
         super.onCreate()
         AppText.init(this)
+        installAndroidSharedTexts()
         com.kyawzinlinn.sonora.common.CrashLog.install(this)
         // Keep the app language in step with Settings → Language (e.g. a value restored from a
         // backup, or chosen before the app had translations).
