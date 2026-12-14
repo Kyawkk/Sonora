@@ -701,6 +701,13 @@ object InnerTubeParser {
         ) {
             return 0
         }
+        // HE-AAC (mp4a.40.5 / .29, the 48 kbps stream): AVPlayer misreads its sample rate and plays it at
+        // half speed with double the length, so platforms without Opus support never pick it.
+        if (!com.kyawzinlinn.sonora.common.platformPlaysOpus() &&
+            (mime.contains("mp4a.40.5") || mime.contains("mp4a.40.29"))
+        ) {
+            return 1
+        }
         if ((mime.contains("mp4a") || mime.contains("aac")) && mime.contains("mp4")) {
             return 3
         }
