@@ -559,7 +559,7 @@ fun NowPlayingScreen(
             exit = fadeOut(tween(SonoraMotion.FAST_DURATION_MS)) +
                 scaleOut(tween(SonoraMotion.FAST_DURATION_MS), targetScale = 0.96f),
         ) {
-            BackHandler { lyricsFullScreen = false }
+            PlatformBackHandler { lyricsFullScreen = false }
             Box(modifier = Modifier.fillMaxSize()) {
                 ImmersiveArtworkBackground(
                     artworkUrl = track.artworkUrl ?: highResArt,

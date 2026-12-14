@@ -88,10 +88,6 @@ private val SpeedPresets = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 private val SleepPresetMinutes = listOf(5, 15, 30, 45, 60)
 private const val FIVE_MINUTES_MS = 5 * 60_000L
 
-/** "1.25x", "1x", "0.5x" — locale-independent, trailing zeros trimmed. */
-internal fun formatSpeed(speed: Float): String =
-    String.format(Locale.US, "%.2f", speed).trimEnd('0').trimEnd('.') + "x"
-
 private enum class OptionsPage { Options, Playlists }
 
 /**
@@ -377,63 +373,6 @@ private fun SectionHeading(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
         )
-    }
-}
-
-/**
- * Small pill under the transport controls showing the active speed and/or remaining sleep time.
- * Tapping it opens [PlaybackOptionsSheet]. Hidden when both are at their defaults.
- */
-@Composable
-fun PlaybackOptionsPill(
-    playbackSpeed: Float,
-    sleepTimerRemainingMs: Long?,
-    sleepTimerEndOfSong: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val speedActive = abs(playbackSpeed - 1f) > 0.01f
-    val timerActive = sleepTimerRemainingMs != null || sleepTimerEndOfSong
-    AnimatedVisibility(visible = speedActive || timerActive, modifier = modifier) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-            modifier = Modifier.clickable(onClick = onClick),
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = SonoraSpacing.sm, vertical = SonoraSpacing.xxs),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
-            ) {
-                if (speedActive) {
-                    Icon(
-                        Icons.Rounded.Speed,
-                        contentDescription = stringResource(R.string.player_playback_speed),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = formatSpeed(playbackSpeed),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-                if (timerActive) {
-                    Icon(
-                        Icons.Rounded.Timer,
-                        contentDescription = stringResource(R.string.player_sleep_timer),
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = sleepTimerRemainingMs?.let(::formatDurationMs)
-                            ?: stringResource(R.string.player_sleep_timer_end_of_song),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
-            }
-        }
     }
 }
 
