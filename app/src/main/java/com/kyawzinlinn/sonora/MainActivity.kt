@@ -109,20 +109,7 @@ class MainActivity : ComponentActivity() {
             ) {
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.kyawzinlinn.sonora.feature.player.LocalLyricsTextScale provides (prefs.lyricsTextPercent / 100f),
-                    com.kyawzinlinn.sonora.ui.components.LocalTrackOverflowMenu provides androidx.compose.runtime.remember {
-                        { p: com.kyawzinlinn.sonora.ui.components.TrackMenuParams ->
-                            com.kyawzinlinn.sonora.ui.components.PlatformTrackOverflowMenuButton(
-                                song = p.song,
-                                isLiked = p.isLiked,
-                                isDownloaded = p.isDownloaded,
-                                onToggleLike = p.onToggleLike,
-                                onDownloadClick = p.onDownloadClick,
-                                onAddToQueueClick = p.onAddToQueueClick,
-                                onGoToArtist = p.onGoToArtist,
-                                onGoToAlbum = p.onGoToAlbum,
-                            )
-                        }
-                    },
+                    com.kyawzinlinn.sonora.ui.components.LocalTrackOverflowMenu provides com.kyawzinlinn.sonora.ui.components.AndroidTrackOverflowMenu,
                 ) {
                 androidx.compose.foundation.layout.Box(
                     modifier = androidx.compose.ui.Modifier.graphicsLayer { alpha = languageFade.value },

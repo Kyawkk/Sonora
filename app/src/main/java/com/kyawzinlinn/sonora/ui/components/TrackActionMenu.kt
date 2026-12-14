@@ -626,3 +626,17 @@ internal fun copyTrackLink(context: Context, song: SongItem) {
     clipboard.setPrimaryClip(ClipData.newPlainText(song.title, url))
     Toast.makeText(context.applicationContext, R.string.track_action_link_copied, Toast.LENGTH_SHORT).show()
 }
+
+/** The Android "more actions" menu, plugged into the shared screens through [LocalTrackOverflowMenu]. */
+val AndroidTrackOverflowMenu: @Composable (TrackMenuParams) -> Unit = { p ->
+    PlatformTrackOverflowMenuButton(
+        song = p.song,
+        isLiked = p.isLiked,
+        isDownloaded = p.isDownloaded,
+        onToggleLike = p.onToggleLike,
+        onDownloadClick = p.onDownloadClick,
+        onAddToQueueClick = p.onAddToQueueClick,
+        onGoToArtist = p.onGoToArtist,
+        onGoToAlbum = p.onGoToAlbum,
+    )
+}
