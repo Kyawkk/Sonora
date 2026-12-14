@@ -1,6 +1,37 @@
 package com.kyawzinlinn.sonora.app
 
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraMotion
+import com.kyawzinlinn.sonora.ui.components.LocalHazeState
+import com.kyawzinlinn.sonora.ui.components.LocalMiniPlayerBottomPadding
+import com.kyawzinlinn.sonora.ui.components.PlatformBackHandler
+import com.kyawzinlinn.sonora.ui.motion.SonoraTransitions
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -55,6 +86,7 @@ private sealed interface Page {
     data class Playlist(val id: String) : Page
     data class Artist(val id: String) : Page
     data class Category(val args: CategoryDetailArgs) : Page
+    data object Radio : Page
 }
 
 
@@ -86,7 +118,7 @@ fun SonoraApp() {
         usePureBlack = appPrefs.usePureBlack,
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            var tab by remember { mutableStateOf("home") }
+            var tab by remember { mutableStateOf(AppTab.Home) }
             val pages = remember { mutableStateListOf<Page>() }
             val openPlaylist: (String) -> Unit = { pages.add(Page.Playlist(it)) }
             val openArtist: (String) -> Unit = { pages.add(Page.Artist(it)) }
@@ -94,114 +126,191 @@ fun SonoraApp() {
                 pages.add(Page.Category(CategoryDetailArgs(it.title, it.browseId, it.browseParams)))
             }
             val playingId = snapshot.currentTrack?.id
+            val hazeState = rememberHazeState()
+            val snackbarHostState = remember { SnackbarHostState() }
+            LaunchedEffect(message) {
+                message?.let {
+                    snackbarHostState.showSnackbar(it)
+                    message = null
+                }
+            }
+            PlatformBackHandler(enabled = nowPlayingOpen) { nowPlayingOpen = false }
+            PlatformBackHandler(enabled = !nowPlayingOpen && pages.isNotEmpty()) { pages.removeAt(pages.lastIndex) }
+            LaunchedEffect(snapshot.currentTrack == null) {
+                if (snapshot.currentTrack == null) nowPlayingOpen = false
+            }
             BoxWithConstraints(Modifier.fillMaxSize()) {
-            val compact = maxWidth < 600.dp
-            val selectTab: (String) -> Unit = { pages.clear(); tab = it }
-            Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
-                if (!compact) SonoraTopBar(selected = tab, onSelect = selectTab, modifier = Modifier.zIndex(1f))
-                Box(Modifier.weight(1f).clipToBounds()) {
-                    val page = pages.lastOrNull()
-                    if (page != null) {
-                        val back: () -> Unit = { pages.removeAt(pages.lastIndex) }
-                        androidx.compose.runtime.key(page, pages.size) {
-                            when (page) {
-                                is Page.Playlist -> PlaylistDetailScreen(
-                                    currentPlayingTrackId = playingId,
-                                    onBackClick = back,
-                                    onShowMessage = showMessage,
-                                    onPlaylistClick = openPlaylist,
-                                    onArtistClick = openArtist,
-                                    onSeeAllClick = openShelf,
-                                    viewModel = remember { koin.get<PlaylistDetailViewModel> { parametersOf(PlaylistDetailArgs(page.id)) } },
-                                )
-                                is Page.Artist -> ArtistDetailScreen(
-                                    currentPlayingTrackId = playingId,
-                                    onBackClick = back,
-                                    onPlaylistClick = openPlaylist,
-                                    onArtistClick = openArtist,
-                                    onSeeAllClick = openShelf,
-                                    onShowMessage = showMessage,
-                                    viewModel = remember { koin.get<ArtistDetailViewModel> { parametersOf(ArtistDetailArgs(page.id)) } },
-                                )
-                                is Page.Category -> CategoryDetailScreen(
-                                    currentPlayingTrackId = playingId,
-                                    onBackClick = back,
-                                    onPlaylistClick = openPlaylist,
-                                    onShowMessage = showMessage,
-                                    onSeeAllClick = openShelf,
-                                    viewModel = remember { koin.get<CategoryDetailViewModel> { parametersOf(page.args) } },
+                val useRail = maxWidth >= 600.dp
+                val isExpanded = maxWidth >= 840.dp
+                val isTopLevel = pages.isEmpty()
+                val showBottomBar = !useRail && isTopLevel
+                val showRail = useRail && isTopLevel
+                val hasMini = snapshot.currentTrack != null && !nowPlayingOpen
+                val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                val bottomNavHeight by animateDpAsState(
+                    targetValue = if (showBottomBar) 60.dp + navInset else navInset,
+                    animationSpec = tween(SonoraMotion.MEDIUM_DURATION_MS, easing = SonoraMotion.EmphasizedDecelerateEasing),
+                    label = "bottomBarClearance",
+                )
+                val miniExtra = if (hasMini) (if (useRail) 80.dp else 72.dp) else 0.dp
+                Box(Modifier.fillMaxSize()) {
+                    Row(Modifier.fillMaxSize()) {
+                        AnimatedVisibility(
+                            visible = showRail,
+                            enter = expandHorizontally(tween(320, easing = SonoraMotion.EmphasizedDecelerateEasing)) + fadeIn(),
+                            exit = shrinkHorizontally(tween(200)) + fadeOut(),
+                        ) {
+                            SonoraNavRail(selected = tab, onSelect = { pages.clear(); tab = it }, hazeState = hazeState)
+                        }
+                        Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
+                            CompositionLocalProvider(
+                                LocalMiniPlayerBottomPadding provides (bottomNavHeight + miniExtra),
+                                LocalHazeState provides hazeState,
+                            ) {
+                                val target: Any = pages.lastOrNull() ?: tab
+                                fun depth(x: Any): Int = if (x is Page) {
+                                    pages.indexOf(x).let { if (it < 0) Int.MAX_VALUE else it }
+                                } else {
+                                    -1
+                                }
+                                AnimatedContent(
+                                    targetState = target,
+                                    transitionSpec = {
+                                        when {
+                                            initialState is AppTab && targetState is AppTab ->
+                                                SonoraTransitions.tabEnter togetherWith SonoraTransitions.tabExit
+                                            depth(targetState) > depth(initialState) ->
+                                                SonoraTransitions.push togetherWith SonoraTransitions.pushExit
+                                            else ->
+                                                SonoraTransitions.pop togetherWith SonoraTransitions.popExit
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxSize().hazeSource(state = hazeState),
+                                    label = "pages",
+                                ) { current ->
+                                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                                        when (current) {
+                                            is Page.Playlist -> PlaylistDetailScreen(
+                                                currentPlayingTrackId = playingId,
+                                                onBackClick = { pages.remove(current) },
+                                                onShowMessage = showMessage,
+                                                onPlaylistClick = openPlaylist,
+                                                onArtistClick = openArtist,
+                                                onSeeAllClick = openShelf,
+                                                viewModel = remember(current) { koin.get<PlaylistDetailViewModel> { parametersOf(PlaylistDetailArgs(current.id)) } },
+                                            )
+                                            is Page.Artist -> ArtistDetailScreen(
+                                                currentPlayingTrackId = playingId,
+                                                onBackClick = { pages.remove(current) },
+                                                onPlaylistClick = openPlaylist,
+                                                onArtistClick = openArtist,
+                                                onSeeAllClick = openShelf,
+                                                onShowMessage = showMessage,
+                                                viewModel = remember(current) { koin.get<ArtistDetailViewModel> { parametersOf(ArtistDetailArgs(current.id)) } },
+                                            )
+                                            is Page.Category -> CategoryDetailScreen(
+                                                currentPlayingTrackId = playingId,
+                                                onBackClick = { pages.remove(current) },
+                                                onPlaylistClick = openPlaylist,
+                                                onShowMessage = showMessage,
+                                                onSeeAllClick = openShelf,
+                                                viewModel = remember(current) { koin.get<CategoryDetailViewModel> { parametersOf(current.args) } },
+                                            )
+                                            Page.Radio -> RadioScreen(
+                                                currentPlayingTrackId = playingId,
+                                                onBackClick = { pages.remove(current) },
+                                                viewModel = remember { koin.get<RadioViewModel>() },
+                                            )
+                                            AppTab.Home -> HomeScreen(
+                                                currentPlayingTrackId = playingId,
+                                                onPlaylistClick = openPlaylist,
+                                                onArtistClick = openArtist,
+                                                onSeeAllClick = openShelf,
+                                                onGenreClick = { title, id, params ->
+                                                    pages.add(Page.Category(CategoryDetailArgs(title, id, params)))
+                                                },
+                                                onRadioClick = { pages.add(Page.Radio) },
+                                                onShowMessage = showMessage,
+                                                viewModel = home,
+                                            )
+                                            AppTab.Library -> LibraryScreen(
+                                                currentPlayingTrackId = playingId,
+                                                onPlaylistClick = openPlaylist,
+                                                onArtistClick = openArtist,
+                                                onImportSpotifyClick = {},
+                                                onRecapClick = {},
+                                                onShowMessage = showMessage,
+                                                viewModel = remember { koin.get<LibraryViewModel>() },
+                                            )
+                                            AppTab.Search -> SearchScreen(
+                                                isOfflineMode = false,
+                                                currentPlayingTrackId = playingId,
+                                                onPlaylistClick = openPlaylist,
+                                                onArtistClick = openArtist,
+                                                onCategoryClick = { pages.add(Page.Category(CategoryDetailArgs(it))) },
+                                                onShowMessage = showMessage,
+                                                viewModel = remember { koin.get<SearchViewModel>() },
+                                            )
+                                            AppTab.Settings -> Box(Modifier.statusBarsPadding()) {
+                                                SharedSettingsScreen(settingsRepository)
+                                            }
+                                            else -> Unit
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                        SnackbarHost(snackbarHostState)
+                        AnimatedVisibility(
+                            visible = hasMini,
+                            modifier = if (useRail || !showBottomBar) Modifier.navigationBarsPadding() else Modifier,
+                            enter = slideInVertically(tween(SonoraMotion.FAST_DURATION_MS)) { it } + fadeIn(),
+                            exit = slideOutVertically(tween(SonoraMotion.FAST_DURATION_MS)) { it } + fadeOut(),
+                        ) {
+                            snapshot.currentTrack?.let { track ->
+                                MiniPlayer(
+                                    track = track,
+                                    isPlaying = snapshot.isPlaying,
+                                    isBuffering = snapshot.status == PlaybackStatus.BUFFERING,
+                                    hasNext = snapshot.hasNext,
+                                    positionFlow = playback.positionFlow,
+                                    onClick = { nowPlayingOpen = true },
+                                    onPlayPauseClick = playback::togglePlayPause,
+                                    onNextClick = playback::skipToNext,
+                                    hazeState = hazeState,
                                 )
                             }
                         }
-                    } else when (tab) {
-                        "home" -> HomeScreen(
-                            currentPlayingTrackId = playingId,
-                            onPlaylistClick = openPlaylist,
-                            onArtistClick = openArtist,
-                            onSeeAllClick = openShelf,
-                            onGenreClick = { title, id, params ->
-                                pages.add(Page.Category(CategoryDetailArgs(title, id, params)))
-                            },
-                            onRadioClick = { tab = "radio" },
-                            onShowMessage = showMessage,
-                            viewModel = home,
-                        )
-                        "library" -> LibraryScreen(
-                            currentPlayingTrackId = playingId,
-                            onPlaylistClick = openPlaylist,
-                            onArtistClick = openArtist,
-                            onImportSpotifyClick = {},
-                            onRecapClick = {},
-                            onShowMessage = showMessage,
-                            viewModel = remember { koin.get<LibraryViewModel>() },
-                        )
-                        "search" -> SearchScreen(
-                            isOfflineMode = false,
-                            currentPlayingTrackId = playingId,
-                            onPlaylistClick = openPlaylist,
-                            onArtistClick = openArtist,
-                            onCategoryClick = { pages.add(Page.Category(CategoryDetailArgs(it))) },
-                            onShowMessage = showMessage,
-                            viewModel = remember { koin.get<SearchViewModel>() },
-                        )
-                        "settings" -> Box(Modifier.statusBarsPadding()) { SharedSettingsScreen(settingsRepository) }
-                        else -> RadioScreen(
-                            currentPlayingTrackId = playingId,
-                            onBackClick = { tab = "home" },
-                            viewModel = remember { koin.get<RadioViewModel>() },
-                        )
+                        AnimatedVisibility(
+                            visible = showBottomBar,
+                            enter = expandVertically(
+                                tween(SonoraMotion.MEDIUM_DURATION_MS, easing = SonoraMotion.EmphasizedDecelerateEasing),
+                                expandFrom = Alignment.Bottom,
+                            ) + fadeIn(tween(SonoraMotion.FAST_DURATION_MS)),
+                            exit = shrinkVertically(
+                                tween(SonoraMotion.FAST_DURATION_MS, easing = SonoraMotion.StandardEasing),
+                                shrinkTowards = Alignment.Bottom,
+                            ) + fadeOut(tween(SonoraMotion.FAST_DURATION_MS)),
+                        ) {
+                            SonoraBottomBar(selected = tab, onSelect = { pages.clear(); tab = it }, hazeState = hazeState)
+                        }
                     }
-                }
-                message?.let { text ->
-                    TextButton(onClick = { message = null }) { Text(text, color = MaterialTheme.colorScheme.error) }
-                }
-                snapshot.currentTrack?.takeIf { !nowPlayingOpen }?.let { track ->
-                    MiniPlayer(
-                        track = track,
-                        isPlaying = snapshot.isPlaying,
-                        isBuffering = snapshot.status == PlaybackStatus.BUFFERING,
-                        hasNext = snapshot.hasNext,
-                        positionFlow = playback.positionFlow,
-                        onClick = {
-                            println("Sonora: opening Now Playing")
-                            nowPlayingOpen = true
-                        },
-                        onPlayPauseClick = playback::togglePlayPause,
-                        onNextClick = playback::skipToNext,
-                    )
-                }
-                if (compact) SonoraBottomBar(selected = tab, onSelect = selectTab)
-            }
-            if (nowPlayingOpen && snapshot.currentTrack != null) {
-                NowPlayingScreen(
+                    AnimatedVisibility(
+                        visible = nowPlayingOpen && snapshot.currentTrack != null,
+                        enter = SonoraTransitions.sheetEnter,
+                        exit = SonoraTransitions.sheetExit,
+                    ) {
+                        Box(Modifier.fillMaxSize()) {
+                            NowPlayingScreen(
                     snapshot = snapshot,
                     positionFlow = playback.positionFlow,
                     lyricsState = lyrics,
                     isCurrentTrackLiked = liked,
                     downloadItem = download,
                     onDownload = playback::downloadCurrentTrack,
-                    isExpandedWidth = !compact,
+                    isExpandedWidth = isExpanded,
                     onCollapse = { nowPlayingOpen = false },
                     onToggleLike = playback::toggleLikeCurrentTrack,
                     onOpenEqualizer = {},
@@ -225,8 +334,9 @@ fun SonoraApp() {
                     onCancelSleepTimer = playback::cancelSleepTimer,
                     onSetPlaybackSpeed = playback::setPlaybackSpeed,
                 )
-            }
-            }
+                        }
+                    }
+                }
             }
         }
     }
