@@ -412,4 +412,5 @@
     <string name="settings_genius_lyrics">เนื้อเพลงสำรองจาก Genius</string>
     <string name="settings_genius_lyrics_desc">หากไม่มีเนื้อเพลงจากแหล่งอื่น จะดึงข้อความจาก Genius ไม่เป็นทางการจึงปิดได้</string>
     <string name="lyrics_search_web">ค้นหาเนื้อเพลงบนเว็บ</string>
+    <string name="error_youtube_blocked">YouTube กำลังบล็อกการเล่นบนเครือข่ายนี้ชั่วคราว ลองใหม่ภายหลังหรือเปลี่ยนเครือข่าย</string>
 </resources>

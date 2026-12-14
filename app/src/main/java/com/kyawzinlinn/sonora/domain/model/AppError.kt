@@ -18,6 +18,11 @@ sealed interface AppError {
         override val userMessage: String = AppText.get(R.string.error_unavailable),
     ) : AppError
 
+    /** YouTube is refusing stream requests from this network or device (its bot check). Usually temporary. */
+    data class BlockedByYouTube(
+        override val userMessage: String = AppText.get(R.string.error_youtube_blocked),
+    ) : AppError
+
     data class RateLimited(
         override val userMessage: String = AppText.get(R.string.error_rate_limited),
     ) : AppError

@@ -412,4 +412,5 @@
     <string name="settings_genius_lyrics">Genius မှ သီချင်းစာသား အရန်</string>
     <string name="settings_genius_lyrics_desc">အခြားနေရာတွင် စာသား မတွေ့ပါက Genius မှ စာသားကို ယူပါမည်။ တရားဝင်မဟုတ်သဖြင့် ပိတ်နိုင်သည်။</string>
     <string name="lyrics_search_web">ဝဘ်တွင် သီချင်းစာသား ရှာရန်</string>
+    <string name="error_youtube_blocked">ဤကွန်ယက်ပေါ်တွင် YouTube က ဖွင့်ခြင်းကို ယာယီပိတ်ထားသည်။ နောက်မှ ပြန်စမ်းပါ သို့မဟုတ် ကွန်ယက်ပြောင်းပါ။</string>
 </resources>

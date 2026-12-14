@@ -412,4 +412,5 @@
     <string name="settings_genius_lyrics">Genius の歌詞（予備）</string>
     <string name="settings_genius_lyrics_desc">他に歌詞がない場合、Genius からテキストを取得します。非公式のためオフにできます。</string>
     <string name="lyrics_search_web">ウェブで歌詞を検索</string>
+    <string name="error_youtube_blocked">このネットワークでは YouTube が再生を一時的にブロックしています。しばらくしてから再試行するか、ネットワークを切り替えてください。</string>
 </resources>

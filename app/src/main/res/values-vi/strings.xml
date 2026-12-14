@@ -412,4 +412,5 @@
     <string name="settings_genius_lyrics">Lời bài hát dự phòng từ Genius</string>
     <string name="settings_genius_lyrics_desc">Nếu không nguồn nào có lời, lấy văn bản thuần từ Genius. Không chính thức nên bạn có thể tắt.</string>
     <string name="lyrics_search_web">Tìm lời bài hát trên web</string>
+    <string name="error_youtube_blocked">YouTube đang tạm chặn phát nhạc trên mạng này. Hãy thử lại sau hoặc đổi mạng.</string>
 </resources>

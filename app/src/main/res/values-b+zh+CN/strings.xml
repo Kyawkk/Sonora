@@ -412,4 +412,5 @@
     <string name="settings_genius_lyrics">Genius 歌词备选</string>
     <string name="settings_genius_lyrics_desc">其他来源都没有歌词时，从 Genius 读取纯文本。非官方方式，可关闭。</string>
     <string name="lyrics_search_web">在网上搜索歌词</string>
+    <string name="error_youtube_blocked">YouTube 暂时屏蔽了此网络上的播放。请稍后重试或切换网络。</string>
 </resources>

@@ -414,4 +414,5 @@
     <string name="settings_genius_lyrics">Genius lyrics fallback</string>
     <string name="settings_genius_lyrics_desc">If no other source has lyrics, read plain text from Genius. Unofficial, so you can turn it off.</string>
     <string name="lyrics_search_web">Search lyrics on the web</string>
+    <string name="error_youtube_blocked">YouTube is temporarily blocking playback on this network. Try again later or switch networks.</string>
 </resources>

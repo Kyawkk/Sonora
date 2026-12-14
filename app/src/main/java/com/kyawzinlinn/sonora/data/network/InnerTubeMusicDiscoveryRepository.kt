@@ -509,6 +509,9 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
     @Volatile
     private var cachedVisitorData: String? = null
 
+    /** Resolved stream links, kept briefly so replays and skips back don't ask YouTube again. */
+    private val streamCache = java.util.concurrent.ConcurrentHashMap<String, CachedStream>()
+
     override suspend fun resolveStreamUrl(
         videoId: String,
         quality: AudioQualityConfig,
@@ -517,7 +520,16 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         if (normalized.isEmpty()) {
             return AppResult.Failure(AppError.InvalidInput(AppText.get(R.string.error_invalid_track)))
         }
+        val cacheKey = "$normalized|${quality.name}"
+        streamCache[cacheKey]?.let { hit ->
+            if (hit.expiresAtMs > System.currentTimeMillis()) {
+                streamHeadersHolder?.putHeaders(hit.url, mapOf("User-Agent" to hit.userAgent))
+                return AppResult.Success(hit.url)
+            }
+            streamCache.remove(cacheKey)
+        }
         return safeCall {
+            var botChecked = false
             val visitorData = cachedVisitorData ?: runCatching {
                 fetchVisitorData()
             }.getOrNull()?.also { cachedVisitorData = it }
@@ -554,6 +566,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
                 val url = InnerTubeParser.extractBestAudioStreamUrl(root, quality)
                 if (url.isNullOrBlank()) {
                     val status = (root["playabilityStatus"] as? JsonObject)
+                    if (status?.get("reason").toString().contains("not a bot", ignoreCase = true)) botChecked = true
                     android.util.Log.w(
                         "Sonora.Net",
                         "player ${client.clientJson["clientName"]} no stream for $normalized: " +
@@ -565,9 +578,12 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
                         url,
                         mapOf("User-Agent" to client.userAgent),
                     )
+                    if (streamCache.size > 200) streamCache.clear()
+                    streamCache[cacheKey] = CachedStream(url, client.userAgent, System.currentTimeMillis() + STREAM_CACHE_MS)
                     return@safeCall url
                 }
             }
+            if (botChecked) throw BotCheckException()
             throw SourceUnavailableException()
         }
     }
@@ -785,6 +801,8 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
                 AppResult.Success(block())
             } catch (ce: CancellationException) {
                 throw ce
+            } catch (_: BotCheckException) {
+                AppResult.Failure(AppError.BlockedByYouTube())
             } catch (_: SourceUnavailableException) {
                 AppResult.Failure(AppError.UnavailableSource())
             } catch (_: RateLimitedException) {
@@ -809,10 +827,16 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         failureText("${e.javaClass.simpleName}: ${e.message.orEmpty().take(80)}")
 
     private class SourceUnavailableException : Exception()
+    private class BotCheckException : Exception()
+
+    private class CachedStream(val url: String, val userAgent: String, val expiresAtMs: Long)
     private class RateLimitedException : Exception()
     private class HttpStatusException(val code: Int, val detail: String = "") : Exception()
 
     private companion object {
+        /** Stream links stay valid for hours; 20 minutes keeps replays instant and stays well inside that. */
+        const val STREAM_CACHE_MS = 20 * 60 * 1000L
+
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         /** A WEB_REMIX version YouTube Music is known to accept, used only if the date-based one gets a 400. */
         const val FALLBACK_CLIENT_VERSION = "1.20250310.01.00"
