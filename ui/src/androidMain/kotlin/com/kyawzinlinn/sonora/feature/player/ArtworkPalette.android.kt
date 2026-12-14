@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.palette.graphics.Palette
 import coil3.SingletonImageLoader
@@ -22,8 +21,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Collections
 
-private val GOOGLE_USER_CONTENT_SIZE_REGEX = Regex("""=w\d+-h\d+[^/\s]*|=s\d+[^/\s]*""")
-
 private val paletteColorCache: MutableMap<String, Color> =
     Collections.synchronizedMap(
         object : LinkedHashMap<String, Color>(32, 0.75f, true) {
@@ -32,29 +29,8 @@ private val paletteColorCache: MutableMap<String, Color> =
         },
     )
 
-fun highResArtworkUrl(url: String?): String? {
-    if (url.isNullOrBlank()) return url
-    if (url.contains("googleusercontent.com") || url.contains("ggpht.com")) {
-        return if (GOOGLE_USER_CONTENT_SIZE_REGEX.containsMatchIn(url)) {
-            url.replace(GOOGLE_USER_CONTENT_SIZE_REGEX, "=w1080-h1080-l90-rj")
-        } else {
-            "$url=w1080-h1080-l90-rj"
-        }
-    }
-    if (url.contains("ytimg.com/vi")) {
-        // Signed thumbnails (?sqp=...&rs=...) only work for the exact path they were issued for,
-        // and sddefault does not exist for many videos, so never rewrite them. Plain URLs are
-        // upgraded to hqdefault, which every video has.
-        if (url.contains("?")) return url
-        return url
-            .replace("/default.jpg", "/hqdefault.jpg")
-            .replace("/mqdefault.jpg", "/hqdefault.jpg")
-    }
-    return url
-}
-
 @Composable
-fun rememberArtworkAccentColor(
+actual fun rememberArtworkAccentColor(
     imageUrl: String?,
     fallbackColor: Color,
 ): Color {
@@ -110,6 +86,3 @@ fun rememberArtworkAccentColor(
     )
     return animated
 }
-
-fun contrastingContentColor(background: Color): Color =
-    if (background.luminance() > 0.52f) Color(0xFF101218) else Color.White

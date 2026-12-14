@@ -27,6 +27,7 @@ include(":app")
 include(":shared")
 include(":core:designsystem")
 include(":playback")
+include(":ui")
 include(":desktopApp")
 include(":benchmark")
  

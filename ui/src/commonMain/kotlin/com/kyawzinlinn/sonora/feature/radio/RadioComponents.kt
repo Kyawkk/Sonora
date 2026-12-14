@@ -1,6 +1,9 @@
 package com.kyawzinlinn.sonora.feature.radio
 
-import com.kyawzinlinn.sonora.common.AppText
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.core.designsystem.resources.radio_like
+import com.kyawzinlinn.sonora.core.designsystem.resources.radio_live_badge
+import com.kyawzinlinn.sonora.core.designsystem.resources.radio_unlike
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -59,7 +62,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -70,7 +73,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kyawzinlinn.sonora.core.designsystem.component.ShimmerBox
 import com.kyawzinlinn.sonora.core.designsystem.component.rememberShimmerProgress
-import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.PlayingEqualizerBars
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
 import com.kyawzinlinn.sonora.domain.model.RadioStation
@@ -79,8 +81,8 @@ import com.kyawzinlinn.sonora.feature.player.rememberArtworkAccentColor
 private val LiveRed = Color(0xFFE53935)
 
 /** First genre of a station, e.g. "Pop, Rock, Oldies" → "Pop". Used for filter chips. */
-fun RadioStation.primaryGenre(): String =
-    genre.split(',').firstOrNull()?.trim().orEmpty().ifEmpty { AppText.get(R.string.radio_genre_other) }
+fun RadioStation.primaryGenre(other: String): String =
+    genre.split(',').firstOrNull()?.trim().orEmpty().ifEmpty { other }
 
 /**
  * A station logo on a card framed in the logo's own colours. Logos are often transparent PNGs,
@@ -182,7 +184,7 @@ fun LiveBadge(modifier: Modifier = Modifier) {
                 .background(Color.White),
         )
         Text(
-            text = stringResource(R.string.radio_live_badge),
+            text = stringResource(Res.string.radio_live_badge),
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
             color = Color.White,
         )
@@ -207,7 +209,7 @@ private fun LiveChip(modifier: Modifier = Modifier) {
                 .background(LiveRed),
         )
         Text(
-            text = stringResource(R.string.radio_live_badge),
+            text = stringResource(Res.string.radio_live_badge),
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = Color.White,
         )
@@ -308,7 +310,7 @@ fun RadioStationTile(
                     Icon(
                         imageVector = if (station.isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         contentDescription = stringResource(
-                            if (station.isLiked) R.string.radio_unlike else R.string.radio_like,
+                            if (station.isLiked) Res.string.radio_unlike else Res.string.radio_like,
                         ),
                         tint = if (station.isLiked) LiveRed else Color.White,
                         modifier = Modifier.size(16.dp),

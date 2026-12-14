@@ -1,5 +1,14 @@
 package com.kyawzinlinn.sonora.feature.radio
 
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.core.designsystem.resources.radio_genre_other
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_back
+import com.kyawzinlinn.sonora.core.designsystem.resources.home_mood_all
+import com.kyawzinlinn.sonora.core.designsystem.resources.radio_all_stations
+import com.kyawzinlinn.sonora.core.designsystem.resources.radio_intro
+import com.kyawzinlinn.sonora.core.designsystem.resources.radio_now_on_air
+import com.kyawzinlinn.sonora.core.designsystem.resources.radio_title
+import com.kyawzinlinn.sonora.core.designsystem.resources.radio_your_stations
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -48,13 +57,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.koin.compose.viewmodel.koinViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.PlayingEqualizerBars
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraPillTab
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
@@ -72,25 +80,26 @@ fun RadioScreen(
 ) {
     val loadedStations by viewModel.stations.collectAsStateWithLifecycle()
     val stations = loadedStations.orEmpty()
+    val otherGenre = stringResource(Res.string.radio_genre_other)
     var selectedGenre by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Genre chips, most common first (e.g. Pop, Hip Hop, R&B, Rock…).
     val genres = remember(stations) {
-        stations.groupingBy { it.primaryGenre() }.eachCount()
+        stations.groupingBy { it.primaryGenre(otherGenre) }.eachCount()
             .entries.sortedByDescending { it.value }
             .map { it.key }
     }
     val nowPlaying = remember(stations, currentPlayingTrackId) { stations.firstOrNull { it.id == currentPlayingTrackId } }
     val liked = remember(stations) { stations.filter { it.isLiked } }
     val visible = remember(stations, selectedGenre) {
-        if (selectedGenre == null) stations else stations.filter { it.primaryGenre() == selectedGenre }
+        if (selectedGenre == null) stations else stations.filter { it.primaryGenre(otherGenre) == selectedGenre }
     }
 
     Column(modifier = modifier.fillMaxSize()) {
         TopAppBar(
             title = {
                 Text(
-                    text = stringResource(R.string.radio_title),
+                    text = stringResource(Res.string.radio_title),
                     fontWeight = FontWeight.Bold,
                 )
             },
@@ -98,7 +107,7 @@ fun RadioScreen(
                 IconButton(onClick = onBackClick) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = stringResource(R.string.action_back),
+                        contentDescription = stringResource(Res.string.action_back),
                     )
                 }
             },
@@ -143,7 +152,7 @@ fun RadioScreen(
                         )
                     } else {
                         Text(
-                            text = stringResource(R.string.radio_intro),
+                            text = stringResource(Res.string.radio_intro),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -157,7 +166,7 @@ fun RadioScreen(
                                 SonoraPillTab(
                                     selected = selectedGenre == null,
                                     onClick = { selectedGenre = null },
-                                    label = stringResource(R.string.home_mood_all),
+                                    label = stringResource(Res.string.home_mood_all),
                                 )
                             }
                             items(genres, key = { it }) { genre ->
@@ -175,7 +184,7 @@ fun RadioScreen(
                     item(key = "liked_hdr", span = { GridItemSpan(maxLineSpan) }) {
                         Column {
                             Text(
-                                text = stringResource(R.string.radio_your_stations),
+                                text = stringResource(Res.string.radio_your_stations),
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(bottom = SonoraSpacing.sm),
@@ -199,7 +208,7 @@ fun RadioScreen(
 
                 item(key = "all_hdr", span = { GridItemSpan(maxLineSpan) }) {
                     Text(
-                        text = selectedGenre ?: stringResource(R.string.radio_all_stations),
+                        text = selectedGenre ?: stringResource(Res.string.radio_all_stations),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
@@ -250,7 +259,7 @@ private fun NowOnAirCard(
                 LiveBadge()
                 Spacer(Modifier.width(SonoraSpacing.xs))
                 Text(
-                    text = stringResource(R.string.radio_now_on_air),
+                    text = stringResource(Res.string.radio_now_on_air),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -7,7 +7,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.kyawzinlinn.sonora.feature.radio.RadioScreen
+import com.kyawzinlinn.sonora.feature.radio.RadioViewModel
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -35,7 +43,23 @@ fun main() {
             val viewModel = remember { koin.get<HomeViewModel>() }
             SonoraTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    HomePreview(viewModel)
+                    var tab by remember { mutableStateOf("home") }
+                    Column(Modifier.fillMaxSize()) {
+                        Row {
+                            TextButton(onClick = { tab = "home" }) { Text("Home") }
+                            TextButton(onClick = { tab = "radio" }) { Text("Radio") }
+                        }
+                        if (tab == "home") {
+                            HomePreview(viewModel)
+                        } else {
+                            val radio = remember { koin.get<RadioViewModel>() }
+                            RadioScreen(
+                                currentPlayingTrackId = null,
+                                onBackClick = { tab = "home" },
+                                viewModel = radio,
+                            )
+                        }
+                    }
                 }
             }
         }

@@ -15,6 +15,7 @@ kotlin {
             dependencies {
                 implementation(project(":shared"))
                 implementation(project(":core:designsystem"))
+                implementation(project(":ui"))
                 implementation(compose.desktop.currentOs)
                 implementation(libs.kotlinx.coroutines.swing)
             }
