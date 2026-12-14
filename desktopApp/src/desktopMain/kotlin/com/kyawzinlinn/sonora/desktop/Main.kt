@@ -26,6 +26,7 @@ import com.kyawzinlinn.sonora.feature.home.HomeViewModel
 import com.kyawzinlinn.sonora.feature.library.LibraryScreen
 import com.kyawzinlinn.sonora.feature.library.LibraryViewModel
 import com.kyawzinlinn.sonora.feature.player.MiniPlayer
+import com.kyawzinlinn.sonora.feature.player.NowPlayingScreen
 import com.kyawzinlinn.sonora.feature.player.PlaybackViewModel
 import com.kyawzinlinn.sonora.feature.radio.RadioScreen
 import com.kyawzinlinn.sonora.feature.radio.RadioViewModel
@@ -44,10 +45,16 @@ fun main() {
             val home = remember { koin.get<HomeViewModel>() }
             val playback = remember { koin.get<PlaybackViewModel>() }
             val snapshot by playback.snapshot.collectAsState()
+            val lyrics by playback.lyricsState.collectAsState()
+            val liked by playback.isCurrentTrackLiked.collectAsState()
+            val download by playback.currentDownload.collectAsState()
+            val upcoming by playback.upcoming.collectAsState()
+            var nowPlayingOpen by remember { mutableStateOf(false) }
             SonoraTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     var tab by remember { mutableStateOf("home") }
                     val playingId = snapshot.currentTrack?.id
+                    Box(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize()) {
                         Row {
                             TextButton(onClick = { tab = "home" }) { Text("Home") }
@@ -87,18 +94,52 @@ fun main() {
                                 )
                             }
                         }
-                        snapshot.currentTrack?.let { track ->
+                        snapshot.currentTrack?.takeIf { !nowPlayingOpen }?.let { track ->
                             MiniPlayer(
                                 track = track,
                                 isPlaying = snapshot.isPlaying,
                                 isBuffering = snapshot.status == PlaybackStatus.BUFFERING,
                                 hasNext = snapshot.hasNext,
                                 positionFlow = playback.positionFlow,
-                                onClick = {},
+                                onClick = { nowPlayingOpen = true },
                                 onPlayPauseClick = playback::togglePlayPause,
                                 onNextClick = playback::skipToNext,
                             )
                         }
+                    }
+                    if (nowPlayingOpen && snapshot.currentTrack != null) {
+                        NowPlayingScreen(
+                            snapshot = snapshot,
+                            positionFlow = playback.positionFlow,
+                            lyricsState = lyrics,
+                            isCurrentTrackLiked = liked,
+                            downloadItem = download,
+                            onDownload = playback::downloadCurrentTrack,
+                            isExpandedWidth = true,
+                            onCollapse = { nowPlayingOpen = false },
+                            onToggleLike = playback::toggleLikeCurrentTrack,
+                            onOpenEqualizer = {},
+                            onRetryLyrics = playback::retryLyrics,
+                            onPlayPauseClick = playback::togglePlayPause,
+                            onSeekTo = playback::seekTo,
+                            onNextClick = playback::skipToNext,
+                            onPreviousClick = playback::skipToPrevious,
+                            onShuffleClick = playback::toggleShuffle,
+                            onRepeatClick = playback::cycleRepeatMode,
+                            onQueueItemClick = playback::skipToQueueItem,
+                            onRemoveQueueItem = playback::removeFromQueue,
+                            onMoveQueueItem = playback::moveQueueItem,
+                            upcomingSongs = upcoming,
+                            onUpcomingClick = playback::playUpcoming,
+                            onRemoveUpcoming = playback::removeUpcoming,
+                            onMoveUpcoming = playback::moveUpcoming,
+                            onClearUpNext = playback::clearUpNext,
+                            onSetSleepTimer = playback::setSleepTimer,
+                            onSetSleepTimerEndOfSong = playback::setSleepTimerEndOfSong,
+                            onCancelSleepTimer = playback::cancelSleepTimer,
+                            onSetPlaybackSpeed = playback::setPlaybackSpeed,
+                        )
+                    }
                     }
                 }
             }
