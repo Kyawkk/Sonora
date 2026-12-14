@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.data.local
 
+import com.kyawzinlinn.sonora.common.currentTimeMillis
 import com.kyawzinlinn.sonora.common.randomId
 import com.kyawzinlinn.sonora.data.local.dao.LibraryDao
 import com.kyawzinlinn.sonora.data.local.entity.FavoriteArtistEntity
@@ -53,7 +54,7 @@ class LibraryRepositoryImpl(
                     albumId = song.albumId,
                     artworkUrl = song.artworkUrl,
                     durationMs = song.durationMs,
-                    likedAt = System.currentTimeMillis(),
+                    likedAt = currentTimeMillis(),
                 ),
             )
         }
@@ -88,7 +89,7 @@ class LibraryRepositoryImpl(
 
     override suspend fun createCustomPlaylist(title: String, songs: List<SongItem>): String {
         val id = "custom_${randomId()}"
-        val now = System.currentTimeMillis()
+        val now = currentTimeMillis()
         val playlist = PlaylistEntity(
             id = id,
             title = title.trim(),
@@ -120,7 +121,7 @@ class LibraryRepositoryImpl(
     }
 
     override suspend fun renamePlaylist(playlistId: String, newTitle: String) {
-        dao.renamePlaylist(playlistId, newTitle.trim(), System.currentTimeMillis())
+        dao.renamePlaylist(playlistId, newTitle.trim(), currentTimeMillis())
     }
 
     override suspend fun deletePlaylist(playlistId: String) {
@@ -128,12 +129,12 @@ class LibraryRepositoryImpl(
     }
 
     override suspend fun togglePinPlaylist(playlistId: String, currentlyPinned: Boolean) {
-        dao.setPlaylistPinned(playlistId, !currentlyPinned, System.currentTimeMillis())
+        dao.setPlaylistPinned(playlistId, !currentlyPinned, currentTimeMillis())
     }
 
     override suspend fun toggleSavePlaylist(playlist: LibraryPlaylist, songs: List<SongItem>) {
         val existing = dao.getPlaylistById(playlist.id)
-        val now = System.currentTimeMillis()
+        val now = currentTimeMillis()
         if (existing != null) {
             if (!existing.isCustom) {
                 dao.deletePlaylist(playlist.id)
@@ -210,7 +211,7 @@ class LibraryRepositoryImpl(
             PlaylistFolderEntity(
                 id = "folder_${randomId()}",
                 name = trimmed,
-                createdAt = System.currentTimeMillis(),
+                createdAt = currentTimeMillis(),
             ),
         )
     }
@@ -250,7 +251,7 @@ class LibraryRepositoryImpl(
                 albumId = song.albumId,
                 artworkUrl = song.artworkUrl,
                 durationMs = song.durationMs,
-                playedAt = System.currentTimeMillis(),
+                playedAt = currentTimeMillis(),
             ),
         )
     }
@@ -280,7 +281,7 @@ class LibraryRepositoryImpl(
                     name = artist.name,
                     artworkUrl = artist.artworkUrl,
                     subscriberCount = artist.subscriberCount,
-                    addedAt = System.currentTimeMillis(),
+                    addedAt = currentTimeMillis(),
                 ),
             )
         }
