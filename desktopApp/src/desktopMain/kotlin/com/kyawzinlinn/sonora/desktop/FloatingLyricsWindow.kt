@@ -24,7 +24,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -34,7 +38,6 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
-import androidx.compose.ui.window.WindowDraggableArea
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
 import com.kyawzinlinn.sonora.data.lyrics.LrcParser
@@ -94,9 +97,21 @@ fun FloatingLyricsWindow(appFocused: Boolean) {
         alwaysOnTop = true,
         focusable = false,
     ) {
-        WindowDraggableArea {
+        val density = LocalDensity.current.density
+        Box(Modifier.fillMaxSize()) {
+            // Drag anywhere on the bar to move the window (AWT positions are in dp-like points).
             Box(
                 modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectDragGestures { change, drag ->
+                            change.consume()
+                            window.setLocation(
+                                window.x + (drag.x / density).roundToInt(),
+                                window.y + (drag.y / density).roundToInt(),
+                            )
+                        }
+                    }
                     .fillMaxSize()
                     .padding(8.dp)
                     .background(
