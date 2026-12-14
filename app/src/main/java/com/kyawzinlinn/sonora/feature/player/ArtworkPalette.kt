@@ -83,14 +83,14 @@ fun rememberArtworkAccentColor(
                     .allowHardware(false)
                     .build()
                 val result = SingletonImageLoader.get(context).execute(request) as? SuccessResult
-                    ?: return@runCatching null
+                    ?: return@runCatchingCancellable null
                 val bitmap = result.image.toBitmap()
                 val palette = Palette.from(bitmap).maximumColorCount(12).generate()
                 val argb = palette.vibrantSwatch?.rgb
                     ?: palette.lightVibrantSwatch?.rgb
                     ?: palette.mutedSwatch?.rgb
                     ?: palette.dominantSwatch?.rgb
-                    ?: return@runCatching null
+                    ?: return@runCatchingCancellable null
                 Color(argb)
             }.getOrNull()
         }
