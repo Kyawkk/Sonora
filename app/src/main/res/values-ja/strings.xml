@@ -413,4 +413,17 @@
     <string name="settings_genius_lyrics_desc">他に歌詞がない場合、Genius からテキストを取得します。非公式のためオフにできます。</string>
     <string name="lyrics_search_web">ウェブで歌詞を検索</string>
     <string name="error_youtube_blocked">このネットワークでは YouTube が再生を一時的にブロックしています。しばらくしてから再試行するか、ネットワークを切り替えてください。</string>
+    <string name="action_song_details">曲の詳細</string>
+    <string name="detail_title">タイトル</string>
+    <string name="detail_artist">アーティスト</string>
+    <string name="detail_album">アルバム</string>
+    <string name="detail_duration">長さ</string>
+    <string name="detail_source">ソース</string>
+    <string name="detail_source_youtube">YouTube Music</string>
+    <string name="detail_source_local">この端末のファイル</string>
+    <string name="detail_source_live">ライブラジオ</string>
+    <string name="detail_availability">オフライン</string>
+    <string name="detail_offline_yes">ダウンロード済み</string>
+    <string name="detail_offline_no">未ダウンロード</string>
+    <string name="detail_video_id">動画 ID</string>
 </resources>

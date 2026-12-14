@@ -413,4 +413,17 @@
     <string name="settings_genius_lyrics_desc">다른 곳에 가사가 없으면 Genius에서 일반 텍스트를 가져옵니다. 비공식 방식이므로 끌 수 있습니다.</string>
     <string name="lyrics_search_web">웹에서 가사 검색</string>
     <string name="error_youtube_blocked">이 네트워크에서 YouTube가 재생을 일시적으로 차단하고 있습니다. 나중에 다시 시도하거나 네트워크를 바꿔 보세요.</string>
+    <string name="action_song_details">곡 정보</string>
+    <string name="detail_title">제목</string>
+    <string name="detail_artist">아티스트</string>
+    <string name="detail_album">앨범</string>
+    <string name="detail_duration">길이</string>
+    <string name="detail_source">출처</string>
+    <string name="detail_source_youtube">YouTube Music</string>
+    <string name="detail_source_local">이 기기의 파일</string>
+    <string name="detail_source_live">라이브 라디오</string>
+    <string name="detail_availability">오프라인</string>
+    <string name="detail_offline_yes">다운로드됨</string>
+    <string name="detail_offline_no">다운로드 안 됨</string>
+    <string name="detail_video_id">동영상 ID</string>
 </resources>

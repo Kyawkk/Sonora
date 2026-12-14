@@ -413,4 +413,17 @@
     <string name="settings_genius_lyrics_desc">其他来源都没有歌词时，从 Genius 读取纯文本。非官方方式，可关闭。</string>
     <string name="lyrics_search_web">在网上搜索歌词</string>
     <string name="error_youtube_blocked">YouTube 暂时屏蔽了此网络上的播放。请稍后重试或切换网络。</string>
+    <string name="action_song_details">歌曲详情</string>
+    <string name="detail_title">标题</string>
+    <string name="detail_artist">艺人</string>
+    <string name="detail_album">专辑</string>
+    <string name="detail_duration">时长</string>
+    <string name="detail_source">来源</string>
+    <string name="detail_source_youtube">YouTube Music</string>
+    <string name="detail_source_local">本机文件</string>
+    <string name="detail_source_live">直播电台</string>
+    <string name="detail_availability">离线</string>
+    <string name="detail_offline_yes">已下载</string>
+    <string name="detail_offline_no">未下载</string>
+    <string name="detail_video_id">视频 ID</string>
 </resources>

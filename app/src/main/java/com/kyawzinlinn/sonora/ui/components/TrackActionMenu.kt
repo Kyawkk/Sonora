@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Link
@@ -86,6 +87,7 @@ import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
 import com.kyawzinlinn.sonora.domain.model.SongItem
 import com.kyawzinlinn.sonora.domain.repository.LibraryPlaylist
 import com.kyawzinlinn.sonora.feature.player.ShareUtils
+import com.kyawzinlinn.sonora.feature.player.formatDurationMs
 
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.Radio
@@ -134,7 +136,7 @@ fun TrackOverflowMenuButton(
     }
 }
 
-private enum class SheetPage { Actions, Playlists }
+private enum class SheetPage { Actions, Playlists, Details }
 
 private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
@@ -190,7 +192,7 @@ private fun TrackActionsSheet(
             AnimatedContent(
                 targetState = page,
                 transitionSpec = {
-                    val forward = targetState == SheetPage.Playlists
+                    val forward = targetState != SheetPage.Actions
                     val duration = SonoraMotion.MEDIUM_DURATION_MS
                     val enter = slideInHorizontally(
                         tween(duration, easing = SonoraMotion.EmphasizedDecelerateEasing),
@@ -274,6 +276,11 @@ private fun TrackActionsSheet(
                                 onClick = { closeThen { onGoToAlbum(albumId) } },
                             )
                         }
+                        SheetRow(
+                            icon = Icons.Rounded.Info,
+                            text = stringResource(R.string.action_song_details),
+                            onClick = { page = SheetPage.Details },
+                        )
                         if (canShare) {
                             SheetRow(
                                 icon = Icons.Rounded.Share,
@@ -288,6 +295,16 @@ private fun TrackActionsSheet(
                                 onClick = { closeThen { copyTrackLink(context, song) } },
                             )
                         }
+                    }
+
+                    SheetPage.Details -> {
+                        BackHandler { page = SheetPage.Actions }
+                        SongDetailsPage(
+                            song = song,
+                            isLocal = isLocal,
+                            isDownloaded = isDownloaded,
+                            onBack = { page = SheetPage.Actions },
+                        )
                     }
 
                     SheetPage.Playlists -> {
@@ -524,6 +541,80 @@ internal fun PlaylistPickerPage(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SongDetailsPage(
+    song: SongItem,
+    isLocal: Boolean,
+    isDownloaded: Boolean,
+    onBack: () -> Unit,
+) {
+    Column {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = SonoraSpacing.xs, vertical = SonoraSpacing.xxs),
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(R.string.action_back),
+                )
+            }
+            Text(
+                text = stringResource(R.string.action_song_details),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        val source = when {
+            isLocal -> stringResource(R.string.detail_source_local)
+            song.isLive -> stringResource(R.string.detail_source_live)
+            else -> stringResource(R.string.detail_source_youtube)
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = SonoraSpacing.lg, vertical = SonoraSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
+        ) {
+            DetailLine(stringResource(R.string.detail_title), song.title)
+            DetailLine(stringResource(R.string.detail_artist), song.artist.takeIf { it.isNotBlank() })
+            DetailLine(stringResource(R.string.detail_album), song.album?.takeIf { it.isNotBlank() })
+            if (!song.isLive && song.durationMs > 0L) {
+                DetailLine(stringResource(R.string.detail_duration), formatDurationMs(song.durationMs))
+            }
+            DetailLine(stringResource(R.string.detail_source), source)
+            if (!isLocal && !song.isLive) {
+                DetailLine(
+                    stringResource(R.string.detail_availability),
+                    stringResource(if (isDownloaded) R.string.detail_offline_yes else R.string.detail_offline_no),
+                )
+                DetailLine(stringResource(R.string.detail_video_id), song.id)
+            }
+        }
+        Spacer(Modifier.size(SonoraSpacing.sm))
+    }
+}
+
+@Composable
+private fun DetailLine(label: String, value: String?) {
+    if (value.isNullOrBlank()) return
+    Column {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        androidx.compose.foundation.text.selection.SelectionContainer {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyLarge,
+            )
         }
     }
 }

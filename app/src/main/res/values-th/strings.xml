@@ -413,4 +413,17 @@
     <string name="settings_genius_lyrics_desc">หากไม่มีเนื้อเพลงจากแหล่งอื่น จะดึงข้อความจาก Genius ไม่เป็นทางการจึงปิดได้</string>
     <string name="lyrics_search_web">ค้นหาเนื้อเพลงบนเว็บ</string>
     <string name="error_youtube_blocked">YouTube กำลังบล็อกการเล่นบนเครือข่ายนี้ชั่วคราว ลองใหม่ภายหลังหรือเปลี่ยนเครือข่าย</string>
+    <string name="action_song_details">รายละเอียดเพลง</string>
+    <string name="detail_title">ชื่อเพลง</string>
+    <string name="detail_artist">ศิลปิน</string>
+    <string name="detail_album">อัลบั้ม</string>
+    <string name="detail_duration">ความยาว</string>
+    <string name="detail_source">แหล่งที่มา</string>
+    <string name="detail_source_youtube">YouTube Music</string>
+    <string name="detail_source_local">ไฟล์ในอุปกรณ์นี้</string>
+    <string name="detail_source_live">วิทยุสด</string>
+    <string name="detail_availability">ออฟไลน์</string>
+    <string name="detail_offline_yes">ดาวน์โหลดแล้ว</string>
+    <string name="detail_offline_no">ยังไม่ได้ดาวน์โหลด</string>
+    <string name="detail_video_id">รหัสวิดีโอ</string>
 </resources>

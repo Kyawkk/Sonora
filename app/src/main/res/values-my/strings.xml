@@ -413,4 +413,17 @@
     <string name="settings_genius_lyrics_desc">အခြားနေရာတွင် စာသား မတွေ့ပါက Genius မှ စာသားကို ယူပါမည်။ တရားဝင်မဟုတ်သဖြင့် ပိတ်နိုင်သည်။</string>
     <string name="lyrics_search_web">ဝဘ်တွင် သီချင်းစာသား ရှာရန်</string>
     <string name="error_youtube_blocked">ဤကွန်ယက်ပေါ်တွင် YouTube က ဖွင့်ခြင်းကို ယာယီပိတ်ထားသည်။ နောက်မှ ပြန်စမ်းပါ သို့မဟုတ် ကွန်ယက်ပြောင်းပါ။</string>
+    <string name="action_song_details">သီချင်းအသေးစိတ်</string>
+    <string name="detail_title">ခေါင်းစဉ်</string>
+    <string name="detail_artist">အနုပညာရှင်</string>
+    <string name="detail_album">အယ်လ်ဘမ်</string>
+    <string name="detail_duration">ကြာချိန်</string>
+    <string name="detail_source">ရင်းမြစ်</string>
+    <string name="detail_source_youtube">YouTube Music</string>
+    <string name="detail_source_local">ဤစက်ရှိ ဖိုင်</string>
+    <string name="detail_source_live">တိုက်ရိုက်ရေဒီယို</string>
+    <string name="detail_availability">အော့ဖ်လိုင်း</string>
+    <string name="detail_offline_yes">ဒေါင်းလုဒ်လုပ်ပြီး</string>
+    <string name="detail_offline_no">ဒေါင်းလုဒ်မလုပ်ရသေး</string>
+    <string name="detail_video_id">ဗီဒီယို ID</string>
 </resources>
