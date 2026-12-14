@@ -1,7 +1,6 @@
 package com.kyawzinlinn.sonora.feature.player
 
 import com.kyawzinlinn.sonora.common.runCatchingCancellable
-import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kyawzinlinn.sonora.data.lyrics.LyricsRepository
@@ -14,14 +13,12 @@ import com.kyawzinlinn.sonora.domain.repository.DownloadItem
 import com.kyawzinlinn.sonora.domain.repository.DownloadRepository
 import com.kyawzinlinn.sonora.domain.playback.TrackPlaybackLauncher
 import com.kyawzinlinn.sonora.domain.repository.LibraryRepository
+import com.kyawzinlinn.sonora.playback.NowPlayingWidgetSync
 import com.kyawzinlinn.sonora.playback.PlaybackController
-import com.kyawzinlinn.sonora.playback.equalizer.SonoraEqualizerManager
+import com.kyawzinlinn.sonora.playback.VolumeNormalizer
 import com.kyawzinlinn.sonora.playback.model.PlaybackPosition
 import com.kyawzinlinn.sonora.playback.model.PlaybackSnapshot
 import com.kyawzinlinn.sonora.playback.model.PlaybackTrack
-import com.kyawzinlinn.sonora.widget.SonoraWidgetStateStore
-import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,16 +37,15 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
-import javax.inject.Inject
 
 @OptIn(FlowPreview::class)
-@HiltViewModel
-class PlaybackViewModel @Inject constructor(
+class PlaybackViewModel(
     private val playbackController: PlaybackController,
     private val lyricsRepository: LyricsRepository? = null,
     private val libraryRepository: LibraryRepository? = null,
-    private val equalizerManager: SonoraEqualizerManager? = null,
-    @ApplicationContext private val appContext: Context? = null,
+    private val volumeNormalizer: VolumeNormalizer? = null,
+    private val widgetSync: NowPlayingWidgetSync? = null,
+    private val playbackStateStore: PlaybackStateStore? = null,
     private val trackPlaybackLauncher: TrackPlaybackLauncher? = null,
     private val userPreferencesRepository: UserPreferencesRepository? = null,
     private val downloadRepository: DownloadRepository? = null,
@@ -147,7 +143,7 @@ class PlaybackViewModel @Inject constructor(
             .onEach { snap -> startLyricsLoad(snap.currentTrack) }
             .launchIn(viewModelScope)
 
-        if (appContext != null) {
+        if (widgetSync != null) {
             combine(snapshot, isCurrentTrackLiked) { snap, liked -> snap to liked }
                 .distinctUntilChanged { a, b ->
                     a.first.currentTrack?.id == b.first.currentTrack?.id &&
@@ -155,16 +151,18 @@ class PlaybackViewModel @Inject constructor(
                         a.second == b.second
                 }
                 .onEach { (snap, liked) ->
-                    SonoraWidgetStateStore.sync(appContext, snap, liked)
+                    widgetSync.sync(snap, liked)
                 }
                 .launchIn(viewModelScope)
+        }
 
+        if (playbackStateStore != null) {
             viewModelScope.launch {
                 val resume = runCatchingCancellable {
                     userPreferencesRepository?.preferences?.first()?.resumeLastSession
                 }.getOrNull() ?: true
                 if (resume && snapshot.value.queue.isEmpty()) {
-                    val saved = PlaybackStateStore.load(appContext)
+                    val saved = playbackStateStore.load()
                     if (saved != null && snapshot.value.queue.isEmpty()) {
                         playbackController.restoreQueue(
                             tracks = saved.queue.map { it.toPlaybackTrack() },
@@ -181,7 +179,7 @@ class PlaybackViewModel @Inject constructor(
                 .onEach { pos ->
                     val snap = snapshot.value
                     if (snap.queue.isNotEmpty() && snap.isPlaying) {
-                        PlaybackStateStore.save(appContext, snap.queue, snap.currentIndex, pos.positionMs)
+                        playbackStateStore.save(snap.queue, snap.currentIndex, pos.positionMs)
                     }
                 }
                 .launchIn(viewModelScope)
@@ -195,7 +193,7 @@ class PlaybackViewModel @Inject constructor(
                 .debounce(800L)
                 .onEach { snap ->
                     if (snap.queue.isNotEmpty()) {
-                        PlaybackStateStore.save(appContext, snap.queue, snap.currentIndex, lastObservedPositionMs)
+                        playbackStateStore.save(snap.queue, snap.currentIndex, lastObservedPositionMs)
                     }
                 }
                 .launchIn(viewModelScope)
@@ -242,7 +240,7 @@ class PlaybackViewModel @Inject constructor(
     fun setCrossfadeSeconds(seconds: Int) = playbackController.setCrossfadeSeconds(seconds)
     fun setPlaybackSpeed(speed: Float) = playbackController.setPlaybackSpeed(speed)
     fun setNormalizeVolume(enabled: Boolean) {
-        equalizerManager?.setNormalizeVolume(enabled)
+        volumeNormalizer?.setNormalizeVolume(enabled)
     }
     fun clearError() = playbackController.clearError()
 

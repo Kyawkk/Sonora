@@ -1,14 +1,11 @@
 package com.kyawzinlinn.sonora.data.preferences
 
 import com.kyawzinlinn.sonora.common.runCatchingCancellable
-import android.content.Context
+import com.kyawzinlinn.sonora.common.TextFileStore
 import com.kyawzinlinn.sonora.playback.model.PlaybackTrack
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import java.io.File
 
 @Serializable
 data class PersistedPlaybackTrack(
@@ -59,39 +56,30 @@ data class PersistedPlaybackState(
     val positionMs: Long = 0L,
 )
 
-object PlaybackStateStore {
-    private const val FILE_NAME = "playback_state.json"
+/** The last queue and position, kept so the app can resume where the listener left off. */
+class PlaybackStateStore(private val store: TextFileStore) {
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun save(
-        context: Context,
         queue: List<PlaybackTrack>,
         currentIndex: Int,
         positionMs: Long,
-    ) = withContext(Dispatchers.IO) {
-        if (queue.isEmpty()) return@withContext
+    ) {
+        if (queue.isEmpty()) return
         val state = PersistedPlaybackState(
             queue = queue.take(100).map { PersistedPlaybackTrack.from(it) },
             currentIndex = currentIndex.coerceIn(0, (queue.size - 1).coerceAtLeast(0)),
             positionMs = positionMs.coerceAtLeast(0L),
         )
-        runCatchingCancellable {
-            val file = File(context.filesDir, FILE_NAME)
-            val tmp = File(context.filesDir, "$FILE_NAME.tmp")
-            tmp.writeText(json.encodeToString(state))
-            if (!tmp.renameTo(file)) {
-                file.writeText(json.encodeToString(state))
-                tmp.delete()
-            }
-        }
+        runCatchingCancellable { store.write(FILE_NAME, json.encodeToString(state)) }
     }
 
-    suspend fun load(context: Context): PersistedPlaybackState? = withContext(Dispatchers.IO) {
-        runCatchingCancellable {
-            val file = File(context.filesDir, FILE_NAME)
-            if (!file.exists()) return@withContext null
-            json.decodeFromString<PersistedPlaybackState>(file.readText())
-                .takeIf { it.queue.isNotEmpty() }
-        }.getOrNull()
+    suspend fun load(): PersistedPlaybackState? = runCatchingCancellable {
+        store.read(FILE_NAME)?.let { json.decodeFromString<PersistedPlaybackState>(it) }
+            ?.takeIf { it.queue.isNotEmpty() }
+    }.getOrNull()
+
+    private companion object {
+        const val FILE_NAME = "playback_state.json"
     }
 }

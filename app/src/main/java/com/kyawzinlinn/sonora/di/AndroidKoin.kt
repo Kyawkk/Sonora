@@ -1,7 +1,14 @@
 package com.kyawzinlinn.sonora.di
 
 import android.app.Application
+import com.kyawzinlinn.sonora.common.FileTextStore
 import com.kyawzinlinn.sonora.data.local.HomeFeedCache
+import com.kyawzinlinn.sonora.data.lyrics.LyricsRepository
+import com.kyawzinlinn.sonora.data.preferences.PlaybackStateStore
+import com.kyawzinlinn.sonora.playback.NowPlayingWidgetSync
+import com.kyawzinlinn.sonora.playback.VolumeNormalizer
+import com.kyawzinlinn.sonora.playback.equalizer.SonoraEqualizerManager
+import com.kyawzinlinn.sonora.widget.SonoraWidgetStateStore
 import com.kyawzinlinn.sonora.data.preferences.SearchHistoryRepository
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
 import com.kyawzinlinn.sonora.domain.playback.TrackPlaybackLauncher
@@ -37,6 +44,8 @@ interface KoinBridgeEntryPoint {
     fun downloadRepository(): DownloadRepository
     fun localAudioRepository(): LocalAudioRepository
     fun homeFeedCache(): HomeFeedCache
+    fun lyricsRepository(): LyricsRepository
+    fun equalizerManager(): SonoraEqualizerManager
     fun userPreferencesRepository(): UserPreferencesRepository
 }
 
@@ -53,6 +62,13 @@ private val hiltBridgeModule = module {
     single<DownloadRepository> { hilt().downloadRepository() }
     single<LocalAudioRepository> { hilt().localAudioRepository() }
     single<HomeFeedCache> { hilt().homeFeedCache() }
+    single<LyricsRepository> { hilt().lyricsRepository() }
+    single<VolumeNormalizer> { VolumeNormalizer { enabled -> hilt().equalizerManager().setNormalizeVolume(enabled) } }
+    single<NowPlayingWidgetSync> {
+        val context = androidContext()
+        NowPlayingWidgetSync { snapshot, liked -> SonoraWidgetStateStore.sync(context, snapshot, liked) }
+    }
+    single { PlaybackStateStore(FileTextStore(androidContext().filesDir.absolutePath)) }
     single<UserPreferencesRepository> { hilt().userPreferencesRepository() }
 }
 

@@ -9,6 +9,7 @@ import com.kyawzinlinn.sonora.feature.detail.PlaylistDetailArgs
 import com.kyawzinlinn.sonora.feature.detail.PlaylistDetailViewModel
 import com.kyawzinlinn.sonora.feature.home.HomeViewModel
 import com.kyawzinlinn.sonora.feature.importspotify.ImportSpotifyViewModel
+import com.kyawzinlinn.sonora.feature.player.PlaybackViewModel
 import com.kyawzinlinn.sonora.feature.library.LibraryViewModel
 import com.kyawzinlinn.sonora.feature.radio.RadioViewModel
 import com.kyawzinlinn.sonora.feature.search.SearchViewModel
@@ -27,6 +28,8 @@ val sharedViewModelModule = module {
     viewModel { SearchViewModel(get(), get(), get(), get(), get(), get(), get()) }
 
     viewModel { HomeViewModel(get(), get(), get(), get(), get(), get(), get()) }
+
+    viewModel { PlaybackViewModel(get(), get(), get(), getOrNull(), getOrNull(), getOrNull(), get(), get(), get()) }
 
     single { SpotifyCsvImporter(get(), get()) }
     viewModel { ImportSpotifyViewModel(get()) }
