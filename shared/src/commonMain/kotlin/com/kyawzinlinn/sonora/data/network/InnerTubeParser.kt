@@ -665,10 +665,13 @@ object InnerTubeParser {
                 mimeType.startsWith("audio/") && !url.isNullOrBlank()
             }
 
-        val compatibleAdaptive = adaptive.filter { audioCompatibilityScore(it) >= 2 }
+        val minScore = if (com.kyawzinlinn.sonora.common.platformPlaysOpus()) 2 else 3
+        val compatibleAdaptive = adaptive.filter { audioCompatibilityScore(it) >= minScore }
         val pool = when {
             compatibleAdaptive.isNotEmpty() -> compatibleAdaptive
-            adaptive.isNotEmpty() -> adaptive.filter { audioCompatibilityScore(it) > 0 }
+            adaptive.isNotEmpty() && com.kyawzinlinn.sonora.common.platformPlaysOpus() ->
+                adaptive.filter { audioCompatibilityScore(it) > 0 }
+            adaptive.isNotEmpty() -> emptyList()
             else -> streamingData["formats"]?.asArrayOrNull().orEmpty()
                 .mapNotNull { it.asObjectOrNull() }
                 .filter { !it["url"]?.asStringOrNull().isNullOrBlank() }

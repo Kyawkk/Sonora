@@ -18,3 +18,9 @@ expect class SimpleLock() {
 
 /** A random unique id (UUID text). */
 expect fun randomId(): String
+
+/**
+ * Whether the platform's player can decode Opus/WebM audio streams. iOS (AVPlayer) cannot, so it only
+ * gets AAC/M4A streams; a WebM stream would sit loading forever there.
+ */
+expect fun platformPlaysOpus(): Boolean

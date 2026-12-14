@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.playback
 
+import com.kyawzinlinn.sonora.common.currentTimeMillis
 import com.kyawzinlinn.sonora.common.logWarn
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
@@ -51,6 +52,7 @@ class AvPlayerAudioEngine : AudioEngine {
     private var readyReported = false
     private var endedReported = false
     private var errorReported = false
+    private var loadStartedMs = 0L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     init {
@@ -65,8 +67,18 @@ class AvPlayerAudioEngine : AudioEngine {
             while (isActive) {
                 pollState()
                 checkEnded()
+                checkLoadTimeout()
                 delay(400L)
             }
+        }
+    }
+
+    /** A song that never becomes ready (unsupported format, dead link) fails so the queue moves on. */
+    private fun checkLoadTimeout() {
+        if (readyReported || errorReported || loadStartedMs == 0L || player.currentItem == null) return
+        if (currentTimeMillis() - loadStartedMs > LOAD_TIMEOUT_MS) {
+            errorReported = true
+            listener?.onError("This track took too long to load.")
         }
     }
 
@@ -101,6 +113,7 @@ class AvPlayerAudioEngine : AudioEngine {
         readyReported = false
         endedReported = false
         errorReported = false
+        loadStartedMs = currentTimeMillis()
         wantsPlaying = autoPlay
         val options: Map<Any?, *> = if (headers.isEmpty()) {
             emptyMap<Any?, Any?>()
@@ -195,5 +208,9 @@ class AvPlayerAudioEngine : AudioEngine {
         failObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
         observer?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
         player.pause()
+    }
+
+    private companion object {
+        const val LOAD_TIMEOUT_MS = 25_000L
     }
 }
