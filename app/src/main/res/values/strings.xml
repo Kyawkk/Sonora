@@ -435,4 +435,5 @@
     <string name="sync_accept">Accept</string>
     <string name="sync_decline">Decline</string>
     <string name="sync_too_many_attempts">Too many wrong codes, so sync was stopped. Start again for a new code.</string>
+    <string name="queue_drag_to_reorder">Drag to reorder</string>
 </resources>

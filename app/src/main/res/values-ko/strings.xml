@@ -433,4 +433,5 @@
     <string name="sync_accept">수락</string>
     <string name="sync_decline">거절</string>
     <string name="sync_too_many_attempts">잘못된 코드가 너무 많아 동기화를 중지했습니다. 새 코드를 받으려면 다시 시작하세요.</string>
+    <string name="queue_drag_to_reorder">드래그하여 순서 변경</string>
 </resources>

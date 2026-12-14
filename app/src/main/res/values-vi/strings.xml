@@ -433,4 +433,5 @@
     <string name="sync_accept">Chấp nhận</string>
     <string name="sync_decline">Từ chối</string>
     <string name="sync_too_many_attempts">Nhập sai mã quá nhiều lần nên đồng bộ đã dừng. Hãy bắt đầu lại để có mã mới.</string>
+    <string name="queue_drag_to_reorder">Kéo để sắp xếp lại</string>
 </resources>

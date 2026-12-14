@@ -141,3 +141,13 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
+
+// Compose compiler reports (which composables can't skip, which classes are unstable).
+// Off by default; run: ./gradlew :app:assembleRelease -Psonora.composeReports=true
+// and read app/build/compose_compiler/*-composables.txt and *-classes.txt.
+if (providers.gradleProperty("sonora.composeReports").orNull == "true") {
+    composeCompiler {
+        reportsDestination = layout.buildDirectory.dir("compose_compiler")
+        metricsDestination = layout.buildDirectory.dir("compose_compiler")
+    }
+}

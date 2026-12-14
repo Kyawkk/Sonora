@@ -433,4 +433,5 @@
     <string name="sync_accept">接受</string>
     <string name="sync_decline">拒绝</string>
     <string name="sync_too_many_attempts">错误配对码次数过多，同步已停止。请重新开始以获取新配对码。</string>
+    <string name="queue_drag_to_reorder">拖动以重新排序</string>
 </resources>

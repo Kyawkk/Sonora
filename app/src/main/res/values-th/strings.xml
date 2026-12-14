@@ -433,4 +433,5 @@
     <string name="sync_accept">ยอมรับ</string>
     <string name="sync_decline">ปฏิเสธ</string>
     <string name="sync_too_many_attempts">ป้อนรหัสผิดหลายครั้งเกินไป จึงหยุดซิงค์แล้ว เริ่มใหม่เพื่อรับรหัสใหม่</string>
+    <string name="queue_drag_to_reorder">ลากเพื่อจัดลำดับใหม่</string>
 </resources>

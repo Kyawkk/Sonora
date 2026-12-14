@@ -128,11 +128,17 @@ class UpdateRepository @Inject constructor(
                     }
                 }
                 _apkState.value = ApkDownloadState.Verifying(version)
-                val expected = release.checksumUrl?.let { fetchChecksum(it) }
+                // A release that lists a checksum must match it (a checksum we can't fetch is a failure).
+                val expected = release.checksumUrl?.let { checkNotNull(fetchChecksum(it)) { "Checksum unavailable" } }
                 val actual = digest.digest().joinToString("") { "%02x".format(it) }
                 check(expected == null || expected.equals(actual, ignoreCase = true)) { "Checksum mismatch" }
                 target.delete()
                 check(part.renameTo(target)) { "Could not save the update" }
+                // Only offer an APK that is this app, signed with the same key as the installed one.
+                if (!isSignedLikeThisApp(target)) {
+                    target.delete()
+                    error("Signature mismatch")
+                }
                 _apkState.value = ApkDownloadState.Ready(version, target)
             } catch (cancelled: CancellationException) {
                 part.delete()
@@ -161,6 +167,32 @@ class UpdateRepository @Inject constructor(
         return Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, "application/vnd.android.package-archive")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    /**
+     * True when [apk] is this app's package and shares a signing certificate with the installed
+     * app. Android would refuse a differently signed update anyway; this catches it before the
+     * user is sent to the installer. Before Android 9 archives don't expose their certificates,
+     * so there the check relies on the installer alone.
+     */
+    @Suppress("DEPRECATION")
+    private fun isSignedLikeThisApp(apk: File): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return true
+        val pm = context.packageManager
+        val flags = android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+        val archive = pm.getPackageArchiveInfo(apk.absolutePath, flags) ?: return false
+        if (archive.packageName != context.packageName) return false
+        val installed = runCatchingCancellable { pm.getPackageInfo(context.packageName, flags) }.getOrNull()
+            ?: return false
+        fun certs(info: android.content.pm.PackageInfo): Set<String> {
+            val signing = info.signingInfo ?: return emptySet()
+            val sigs = if (signing.hasMultipleSigners()) signing.apkContentsSigners else signing.signingCertificateHistory
+            return sigs.orEmpty().map { sig ->
+                MessageDigest.getInstance("SHA-256").digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+            }.toSet()
+        }
+        val mine = certs(installed)
+        return mine.isNotEmpty() && certs(archive).any { it in mine }
     }
 
     private fun fetchChecksum(url: String): String? = runCatchingCancellable {
