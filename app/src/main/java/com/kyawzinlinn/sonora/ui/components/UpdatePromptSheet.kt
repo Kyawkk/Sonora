@@ -80,7 +80,7 @@ fun UpdatePromptSheet(
     if (!visible) return
     val notes = remember(release.notes, release.tag) {
         if (ReleaseNotesFormatter.hasRealNotes(release.notes, release.tag)) {
-            ReleaseNotesFormatter.toPlainText(release.notes)
+            release.notes
         } else {
             null
         }
@@ -146,11 +146,15 @@ fun UpdatePromptSheet(
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Spacer(Modifier.height(6.dp))
-                Text(
-                    text = notes ?: stringResource(R.string.settings_updates_no_notes),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (notes != null) {
+                    ReleaseNotesText(markdown = notes)
+                } else {
+                    Text(
+                        text = stringResource(R.string.settings_updates_no_notes),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             Spacer(Modifier.height(20.dp))
             UpdateDownloadAction(

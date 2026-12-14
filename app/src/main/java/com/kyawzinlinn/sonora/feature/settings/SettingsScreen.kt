@@ -1067,7 +1067,7 @@ private fun ReleaseNotesCard(
     val arrow by animateFloatAsState(if (expanded) 180f else 0f, tween(SonoraMotion.MEDIUM_DURATION_MS), label = "arrow")
     val notes = remember(release.notes, release.tag) {
         if (ReleaseNotesFormatter.hasRealNotes(release.notes, release.tag)) {
-            ReleaseNotesFormatter.toPlainText(release.notes)
+            release.notes
         } else {
             null
         }
@@ -1118,12 +1118,19 @@ private fun ReleaseNotesCard(
                 exit = shrinkVertically(tween(SonoraMotion.MEDIUM_DURATION_MS, easing = SonoraMotion.StandardEasing)) +
                     fadeOut(tween(SonoraMotion.MEDIUM_DURATION_MS / 2)),
             ) {
-                Text(
-                    text = notes ?: stringResource(R.string.settings_updates_no_notes),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = SonoraSpacing.sm),
-                )
+                if (notes != null) {
+                    com.kyawzinlinn.sonora.ui.components.ReleaseNotesText(
+                        markdown = notes,
+                        modifier = Modifier.padding(top = SonoraSpacing.sm),
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.settings_updates_no_notes),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = SonoraSpacing.sm),
+                    )
+                }
             }
         }
     }
