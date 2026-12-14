@@ -366,6 +366,23 @@ internal fun HomeContent(
     // Gentler on pure black, so it still reads as black.
     val washStrength = if (background == Color.Black) 0.22f else 0.38f
 
+    // One holder for the song-row state and actions, remembered so rows can skip recomposing.
+    val tracks = remember(
+        currentPlayingTrackId, likedSongIds, downloadedSongIds,
+        onSongClick, onToggleLike, onDownloadSong, onAddToQueue, onArtistClick, onPlaylistClick,
+    ) {
+        HomeTrackRowState(
+            currentPlayingTrackId = currentPlayingTrackId,
+            likedSongIds = likedSongIds,
+            downloadedSongIds = downloadedSongIds,
+            onSongClick = onSongClick,
+            onToggleLike = onToggleLike,
+            onDownloadSong = onDownloadSong,
+            onAddToQueue = onAddToQueue,
+            onArtistClick = onArtistClick,
+            onPlaylistClick = onPlaylistClick,
+        )
+    }
     Box(modifier = modifier.fillMaxSize()) {
     // Album-art wash behind the feed: the hero cover blurred, tinted with its colour and faded out
     // with an eased gradient. It sits in the haze source, so the glass header blurs it too, and it
@@ -389,481 +406,36 @@ internal fun HomeContent(
             bottom = SonoraSpacing.md + LocalMiniPlayerBottomPadding.current,
         ),
     ) {
-        item(key = "mood_section", contentType = "mood_section") {
-            AnimatedContent(
-                targetState = MoodSectionState(selectedMood, isMoodLoading, moodSongs, moodPlaylists),
-                transitionSpec = {
-                    (fadeIn(tween(SonoraMotion.MEDIUM_DURATION_MS)) +
-                        slideInVertically(tween(SonoraMotion.MEDIUM_DURATION_MS)) { it / 16 }) togetherWith
-                        fadeOut(tween(SonoraMotion.FAST_DURATION_MS))
-                },
-                label = "homeMoodTransition",
-            ) { (activeMood, loading, tracks, playlists) ->
-                if (activeMood != null) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        SectionHeader(title = activeMood.title)
-                        if (loading && tracks.isEmpty() && playlists.isEmpty()) {
-                            val shimmerProgress = rememberShimmerProgress()
-                            Column(
-                                modifier = Modifier.padding(horizontal = SonoraSpacing.md),
-                                verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
-                            ) {
-                                repeat(4) {
-                                    ShimmerBox(
-                                        progress = shimmerProgress,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(56.dp),
-                                        shape = SonoraShapes.medium,
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(SonoraSpacing.md))
-                        } else if (tracks.isNotEmpty()) {
-                            tracks.forEach { song ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    TrackRow(
-                                        title = song.title,
-                                        artist = song.artist,
-                                        artworkUrl = song.artworkUrl,
-                                        durationText = song.durationMs.takeIf { it > 0L }?.let(::formatDurationMs),
-                                        isPlaying = song.id == currentPlayingTrackId,
-                                        isDownloaded = song.id in downloadedSongIds,
-                                        onClick = { onSongClick(song) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    TrackOverflowMenuButton(
-                                        song = song,
-                                        isLiked = song.id in likedSongIds,
-                                        isDownloaded = song.id in downloadedSongIds,
-                                        onToggleLike = { onToggleLike(song) },
-                                        onDownloadClick = { onDownloadSong(song) },
-                                        onAddToQueueClick = { onAddToQueue(song) },
-                                        onGoToArtist = onArtistClick,
-                                        onGoToAlbum = onPlaylistClick,
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(SonoraSpacing.md))
-                        }
-                        if (playlists.isNotEmpty()) {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
-                                horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
-                            ) {
-                                items(
-                                    items = playlists,
-                                    key = { "mood_pl_${it.id}" },
-                                    contentType = { "playlist_card" },
-                                ) { playlist ->
-                                    PlaylistCarouselCard(
-                                        playlist = playlist,
-                                        onClick = { onPlaylistClick(playlist.id) },
-                                        sharedKey = "pl:mood:${playlist.id}",
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(SonoraSpacing.md))
-                        }
-                        if (!loading && tracks.isEmpty() && playlists.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.home_mood_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.sm),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (radioStations != null && radioStations.isEmpty()) {
-            item(key = "radio_banner", contentType = "radio_banner") {
-                RadioQuickCard(
-                    onClick = onRadioClick,
-                    modifier = Modifier
-                        .widthIn(max = SonoraSpacing.contentMaxWidth)
-                        .padding(horizontal = SonoraSpacing.md),
-                )
-                Spacer(modifier = Modifier.height(SonoraSpacing.md))
-            }
-        } else {
-            // Live radio: station logos you can start with one tap; "See all" opens the radio screen.
-            item(key = "radio_hdr", contentType = "section_header") {
-                SectionHeader(
-                    title = stringResource(R.string.home_live_radio),
-                    actionLabel = stringResource(R.string.action_see_all),
-                    onActionClick = onRadioClick,
-                )
-            }
-            item(key = "radio_row", contentType = "radio_carousel") {
-                // Shimmer tiles first, then a soft cross-fade into the real stations.
-                Crossfade(
-                    targetState = radioStations == null,
-                    animationSpec = tween(320),
-                    label = "radioRowLoad",
-                ) { loading ->
-                    if (loading) {
-                        val shimmer = rememberShimmerProgress()
-                        Row(
-                            modifier = Modifier.padding(horizontal = SonoraSpacing.md),
-                            horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
-                        ) {
-                            repeat(6) {
-                                Column(modifier = Modifier.width(132.dp)) {
-                                    ShimmerBox(
-                                        progress = shimmer,
-                                        shape = RoundedCornerShape(20.dp),
-                                        modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                                    )
-                                    Spacer(modifier = Modifier.height(SonoraSpacing.xs))
-                                    ShimmerBox(progress = shimmer, modifier = Modifier.fillMaxWidth(0.7f).height(14.dp))
-                                    Spacer(modifier = Modifier.height(SonoraSpacing.xxs))
-                                    ShimmerBox(progress = shimmer, modifier = Modifier.fillMaxWidth(0.4f).height(10.dp))
-                                }
-                            }
-                        }
-                    } else {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
-                            horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
-                        ) {
-                            itemsIndexed(
-                                items = radioStations.orEmpty().take(12),
-                                key = { _, it -> "radio_${it.id}" },
-                                contentType = { _, _ -> "radio_tile" },
-                            ) { index, station ->
-                                SonoraAnimatedListItem(
-                                    index = index,
-                                    modifier = Modifier
-                                        .width(132.dp)
-                                        .animateItem(),
-                                ) {
-                                    RadioStationTile(
-                                        station = station,
-                                        isPlaying = station.id == currentPlayingTrackId,
-                                        onClick = { onStationClick(station) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(SonoraSpacing.md))
-            }
-        }
-
-        if (selectedMood == null) {
-            categoryRows.forEachIndexed { rowIndex, row ->
-                item(key = "browse_hdr_$rowIndex", contentType = "section_header") {
-                    SectionHeader(title = row.title)
-                }
-                item(key = "browse_row_$rowIndex", contentType = "genre_carousel") {
-                    val cardHeight = 72.dp
-                    if (row.cards.size > 8) {
-                        // Long sections (e.g. Genres) use two rows so more fit on screen.
-                        LazyHorizontalGrid(
-                            rows = GridCells.Fixed(2),
-                            contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
-                            horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
-                            verticalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
-                            modifier = Modifier.height(cardHeight * 2 + SonoraSpacing.sm),
-                        ) {
-                            items(
-                                items = row.cards,
-                                key = { "browse_${rowIndex}_${it.category.title}" },
-                                contentType = { "genre_card" },
-                            ) { card ->
-                                GenreCategoryCard(
-                                    category = card.category,
-                                    onClick = { onGenreClick(card.category.title, card.browseId, card.params) },
-                                    modifier = Modifier
-                                        .width(148.dp)
-                                        .animateItem(),
-                                    height = cardHeight,
-                                )
-                            }
-                        }
-                    } else {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
-                            horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
-                        ) {
-                            items(
-                                items = row.cards,
-                                key = { "browse_${rowIndex}_${it.category.title}" },
-                                contentType = { "genre_card" },
-                            ) { card ->
-                                GenreCategoryCard(
-                                    category = card.category,
-                                    onClick = { onGenreClick(card.category.title, card.browseId, card.params) },
-                                    modifier = Modifier
-                                        .width(148.dp)
-                                        .animateItem(),
-                                    height = 84.dp,
-                                )
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(SonoraSpacing.md))
-                }
-            }
-        }
-
-        if (favoriteArtists.isNotEmpty()) {
-            item(key = "fav_artists_hdr", contentType = "section_header") {
-                SectionHeader(title = stringResource(R.string.home_favorite_artists))
-            }
-            item(key = "fav_artists_row", contentType = "artist_carousel") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
-                ) {
-                    items(
-                        items = favoriteArtists,
-                        key = { "fav_artist_${it.id}" },
-                        contentType = { "favorite_artist_card" },
-                    ) { artist ->
-                        Column(
-                            modifier = Modifier
-                                .width(88.dp)
-                                .clip(SonoraShapes.medium)
-                                .clickable { onArtistClick(artist.id) }
-                                .padding(vertical = SonoraSpacing.xxs),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            ArtworkThumbnail(
-                                imageUrl = artist.artworkUrl,
-                                contentDescription = artist.name,
-                                size = 76.dp,
-                                shape = CircleShape,
-                            )
-                            Spacer(modifier = Modifier.height(SonoraSpacing.xs))
-                            Text(
-                                text = artist.name,
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(SonoraSpacing.md))
-            }
-        }
-
+        homeMoodSection(selectedMood, isMoodLoading, moodSongs, moodPlaylists, tracks)
+        homeRadioSection(radioStations, currentPlayingTrackId, onRadioClick, onStationClick)
+        if (selectedMood == null) homeBrowseSection(categoryRows, onGenreClick)
+        if (favoriteArtists.isNotEmpty()) homeFavoriteArtistsSection(favoriteArtists, onArtistClick)
         if (recentSongs.isNotEmpty() && selectedMood == null) {
-            item(key = "recent_songs_hdr", contentType = "section_header") {
-                SectionHeader(title = stringResource(R.string.home_recently_played))
-            }
-            item(key = "recent_songs_row", contentType = "recent_carousel") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
-                ) {
-                    items(
-                        items = recentSongs,
-                        key = { "recent_${it.id}" },
-                        contentType = { "recent_song_card" },
-                    ) { song ->
-                        SongCarouselCard(
-                            song = song,
-                            isCurrent = song.id == currentPlayingTrackId,
-                            onClick = { onRecentSongClick(song) },
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(SonoraSpacing.md))
-            }
+            homeSongCarouselSection(
+                headerKey = "recent_songs_hdr",
+                rowKey = "recent_songs_row",
+                itemKeyPrefix = "recent",
+                title = { stringResource(R.string.home_recently_played) },
+                songs = recentSongs,
+                currentPlayingTrackId = currentPlayingTrackId,
+                onSongClick = onRecentSongClick,
+            )
         }
-
         if (becauseYouListened != null && selectedMood == null) {
-            item(key = "because_hdr", contentType = "section_header") {
-                SectionHeader(title = stringResource(R.string.home_because_you_listened, becauseYouListened.seedTitle))
-            }
-            item(key = "because_row", contentType = "recent_carousel") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
-                ) {
-                    items(
-                        items = becauseYouListened.songs,
-                        key = { "because_${it.id}" },
-                        contentType = { "recent_song_card" },
-                    ) { song ->
-                        SongCarouselCard(
-                            song = song,
-                            isCurrent = song.id == currentPlayingTrackId,
-                            onClick = { onBecauseSongClick(song) },
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(SonoraSpacing.md))
-            }
+            homeSongCarouselSection(
+                headerKey = "because_hdr",
+                rowKey = "because_row",
+                itemKeyPrefix = "because",
+                title = { stringResource(R.string.home_because_you_listened, becauseYouListened.seedTitle) },
+                songs = becauseYouListened.songs,
+                currentPlayingTrackId = currentPlayingTrackId,
+                onSongClick = onBecauseSongClick,
+            )
         }
-
         if (shelves.isNotEmpty()) {
-            shelves.forEach { shelf ->
-                if (shelf.playlists.isNotEmpty()) {
-                    item(key = "${shelf.id}_pl_hdr", contentType = "section_header") {
-                        SectionHeader(
-                            title = shelf.title,
-                            actionLabel = if (!shelf.browseId.isNullOrBlank() || shelf.playlists.size > 4) stringResource(R.string.action_see_all) else null,
-                            onActionClick = if (!shelf.browseId.isNullOrBlank() || shelf.playlists.size > 4) {
-                                { onSeeAllClick(shelf) }
-                            } else {
-                                null
-                            },
-                        )
-                    }
-                    item(key = "${shelf.id}_pl_row", contentType = "carousel") {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
-                            horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
-                        ) {
-                            items(
-                                items = shelf.playlists,
-                                key = { "${shelf.id}_${it.id}" },
-                                contentType = { "playlist_card" },
-                            ) { playlist ->
-                                PlaylistCarouselCard(
-                                    playlist = playlist,
-                                    onClick = { onPlaylistClick(playlist.id) },
-                                    sharedKey = "pl:${shelf.id}:${playlist.id}",
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(SonoraSpacing.md))
-                    }
-                }
-                if (shelf.songs.isNotEmpty()) {
-                    val shelfSongs = shelf.songs.take(12)
-                    val rowCount = shelfSongs.size.coerceIn(1, 3)
-                    val gridHeight = (rowCount * 68).dp
-                    item(key = "${shelf.id}_songs_hdr", contentType = "section_header") {
-                        SectionHeader(
-                            title = shelf.title,
-                            actionLabel = stringResource(R.string.action_see_all),
-                            onActionClick = { onSeeAllClick(shelf) },
-                        )
-                    }
-                    item(key = "${shelf.id}_songs_grid", contentType = "songs_grid") {
-                        LazyHorizontalGrid(
-                            rows = GridCells.Fixed(rowCount),
-                            contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
-                            horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
-                            verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xxs),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(gridHeight),
-                        ) {
-                            items(
-                                items = shelfSongs,
-                                key = { "${shelf.id}_${it.id}" },
-                                contentType = { "grid_track_row" },
-                            ) { song ->
-                                Row(
-                                    modifier = Modifier.width(316.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    TrackRow(
-                                        title = song.title,
-                                        artist = song.artist,
-                                        artworkUrl = song.artworkUrl,
-                                        durationText = song.durationMs.takeIf { it > 0L }?.let(::formatDurationMs),
-                                        isPlaying = song.id == currentPlayingTrackId,
-                                        isDownloaded = song.id in downloadedSongIds,
-                                        onClick = { onSongClick(song) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    TrackOverflowMenuButton(
-                                        song = song,
-                                        isLiked = song.id in likedSongIds,
-                                        isDownloaded = song.id in downloadedSongIds,
-                                        onToggleLike = { onToggleLike(song) },
-                                        onDownloadClick = { onDownloadSong(song) },
-                                        onAddToQueueClick = { onAddToQueue(song) },
-                                        onGoToArtist = onArtistClick,
-                                        onGoToAlbum = onPlaylistClick,
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(SonoraSpacing.md))
-                    }
-                }
-            }
+            homeShelvesSection(shelves, tracks, onSeeAllClick)
         } else {
-            if (suggestedPlaylists.isNotEmpty()) {
-                item(key = "playlists_header", contentType = "section_header") {
-                    SectionHeader(title = stringResource(R.string.home_suggested_playlists))
-                }
-                item(key = "playlists_row", contentType = "carousel") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
-                        horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
-                    ) {
-                        items(
-                            items = suggestedPlaylists,
-                            key = { it.id },
-                            contentType = { "playlist_card" },
-                        ) { playlist ->
-                            PlaylistCarouselCard(
-                                playlist = playlist,
-                                onClick = { onPlaylistClick(playlist.id) },
-                                sharedKey = "pl:suggested:${playlist.id}",
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(SonoraSpacing.md))
-                }
-            }
-
-            if (recommendedSongs.isNotEmpty()) {
-                item(key = "songs_header", contentType = "section_header") {
-                    SectionHeader(title = stringResource(R.string.home_recommended_songs))
-                }
-                itemsIndexed(
-                    items = recommendedSongs,
-                    key = { _, it -> it.id },
-                    contentType = { _, _ -> "track_row" },
-                ) { index, song ->
-                    SonoraAnimatedListItem(
-                        index = index,
-                        modifier = Modifier.animateItem(),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            TrackRow(
-                                title = song.title,
-                                artist = song.artist,
-                                artworkUrl = song.artworkUrl,
-                                durationText = song.durationMs.takeIf { it > 0L }?.let(::formatDurationMs),
-                                isPlaying = song.id == currentPlayingTrackId,
-                                isDownloaded = song.id in downloadedSongIds,
-                                onClick = { onSongClick(song) },
-                                modifier = Modifier.weight(1f),
-                            )
-                            TrackOverflowMenuButton(
-                                song = song,
-                                isLiked = song.id in likedSongIds,
-                                isDownloaded = song.id in downloadedSongIds,
-                                onToggleLike = { onToggleLike(song) },
-                                onDownloadClick = { onDownloadSong(song) },
-                                onAddToQueueClick = { onAddToQueue(song) },
-                                onGoToArtist = onArtistClick,
-                                onGoToAlbum = onPlaylistClick,
-                            )
-                        }
-                    }
-                }
-            }
+            homeFallbackSection(suggestedPlaylists, recommendedSongs, tracks)
         }
     }
 
