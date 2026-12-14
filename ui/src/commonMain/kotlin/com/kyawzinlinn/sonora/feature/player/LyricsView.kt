@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.feature.player
 
+import kotlin.concurrent.Volatile
 import com.kyawzinlinn.sonora.ui.components.platformSupportsBlur
 import kotlin.time.TimeSource
 import com.kyawzinlinn.sonora.core.designsystem.resources.Res
