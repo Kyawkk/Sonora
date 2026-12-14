@@ -50,6 +50,20 @@ kotlin {
             dependencies {
                 implementation(libs.ktor.client.java)
                 implementation(libs.vlcj)
+                // Built-in decoder (FFmpeg through JavaCV): desktop plays without installing VLC.
+                // Only the natives for the machine that builds are pulled in.
+                val os = System.getProperty("os.name").lowercase()
+                val arch = System.getProperty("os.arch").lowercase()
+                val nativeClassifier = when {
+                    os.contains("mac") && (arch.contains("aarch64") || arch.contains("arm")) -> "macosx-arm64"
+                    os.contains("mac") -> "macosx-x86_64"
+                    os.contains("win") -> "windows-x86_64"
+                    arch.contains("aarch64") -> "linux-arm64"
+                    else -> "linux-x86_64"
+                }
+                implementation("org.bytedeco:javacv:1.5.12")
+                implementation("org.bytedeco:javacpp:1.5.12:$nativeClassifier")
+                implementation("org.bytedeco:ffmpeg:7.1.1-1.5.12:$nativeClassifier")
             }
         }
         iosMain.dependencies {

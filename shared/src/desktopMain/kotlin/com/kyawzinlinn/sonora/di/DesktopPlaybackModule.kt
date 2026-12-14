@@ -9,15 +9,15 @@ import com.kyawzinlinn.sonora.playback.AudioEngine
 import com.kyawzinlinn.sonora.playback.EnginePlaybackController
 import com.kyawzinlinn.sonora.playback.PlaybackController
 import com.kyawzinlinn.sonora.playback.StreamHeaderStore
-import com.kyawzinlinn.sonora.playback.VlcAudioEngine
+import com.kyawzinlinn.sonora.playback.FfmpegAudioEngine
 import org.koin.core.module.Module
 import org.koin.dsl.module
 
-/** Desktop playback (VLC) and the stand-ins for features not built there yet. */
+/** Desktop playback (built-in FFmpeg decoder) and the stand-ins for features not built there yet. */
 fun desktopPlaybackModule(): Module = module {
     single { StreamHeaderStore() }
     single<StreamHeaderSink> { get<StreamHeaderStore>() }
-    single<AudioEngine> { VlcAudioEngine() }
+    single<AudioEngine> { FfmpegAudioEngine() }
     single<PlaybackController> { EnginePlaybackController(get(), get()) }
     single<DownloadRepository> { UnsupportedDownloadRepository() }
     single<LocalAudioRepository> { UnsupportedLocalAudioRepository() }
