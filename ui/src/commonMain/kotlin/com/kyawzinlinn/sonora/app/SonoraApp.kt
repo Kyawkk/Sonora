@@ -1,5 +1,7 @@
 package com.kyawzinlinn.sonora.app
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -67,7 +69,7 @@ fun SonoraApp() {
         message = it
     }
     snapshot.error?.let { err ->
-        androidx.compose.runtime.LaunchedEffect(err) { showMessage("Playback error: ${err.message}") }
+        LaunchedEffect(err) { showMessage("Playback error: ${err.message}") }
     }
     SonoraTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
