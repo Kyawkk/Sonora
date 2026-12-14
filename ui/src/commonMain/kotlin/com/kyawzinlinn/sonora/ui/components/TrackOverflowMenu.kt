@@ -16,8 +16,8 @@ class TrackMenuParams(
     val onGoToAlbum: ((String) -> Unit)?,
 )
 
-/** Each app provides its own menu (Android: bottom sheet with share, playlists, details). */
-val LocalTrackOverflowMenu = compositionLocalOf<@Composable (TrackMenuParams) -> Unit> { {} }
+/** Each app can provide its own menu (Android: bottom sheet with share, playlists, details). The default is a simple dropdown. */
+val LocalTrackOverflowMenu = compositionLocalOf<@Composable (TrackMenuParams) -> Unit> { { SimpleTrackMenu(it) } }
 
 @Composable
 fun TrackOverflowMenuButton(
