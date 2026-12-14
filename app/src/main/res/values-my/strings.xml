@@ -426,4 +426,6 @@
     <string name="detail_offline_yes">ဒေါင်းလုဒ်လုပ်ပြီး</string>
     <string name="detail_offline_no">ဒေါင်းလုဒ်မလုပ်ရသေး</string>
     <string name="detail_video_id">ဗီဒီယို ID</string>
+    <string name="shared_song_title">သင့်ထံ မျှဝေထားသည်</string>
+    <string name="shared_song_play">ယခုဖွင့်ရန်</string>
 </resources>

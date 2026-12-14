@@ -27,6 +27,13 @@ import javax.inject.Inject
 
 data class UpdatePrompt(val release: ReleaseInfo, val currentVersion: String)
 
+/** A song someone shared with the app; shown for the listener to play or queue, never started on its own. */
+data class SharedSongPrompt(
+    val song: com.kyawzinlinn.sonora.domain.model.SongItem,
+    /** Songs that follow it (its YouTube Music radio), played after it if the listener chooses Play. */
+    val upNext: List<com.kyawzinlinn.sonora.domain.model.SongItem> = emptyList(),
+)
+
 @HiltViewModel
 class AppViewModel @Inject constructor(
     private val preferencesRepository: UserPreferencesRepository,
@@ -109,28 +116,69 @@ class AppViewModel @Inject constructor(
 
         when (parsed) {
             is ParsedExternalIntent.OpenPlaylist -> {
-                // Open the playlist page and start playing it right away.
+                // Open the playlist page and let the listener choose what to play.
                 parsed.startVideoId?.let { discoveryRepository?.rememberPlaylistStart(parsed.playlistId, it) }
-                playSharedPlaylist(parsed.playlistId, parsed.startVideoId)
+                openSharedPlaylist(parsed.playlistId, parsed.startVideoId)
             }
             is ParsedExternalIntent.OpenArtist -> {
                 _pendingArtistRoute.value = parsed.artistId
             }
-            is ParsedExternalIntent.PlayVideo -> {
-                val launcher = trackPlaybackLauncher ?: return
-                viewModelScope.launch {
-                    // Real title/artist/cover + radio queued after it, then show the player.
-                    if (launcher.playFromVideoId(parsed.videoId) == null) {
-                        _openNowPlayingRequest.value = true
-                    }
-                }
-            }
+            is ParsedExternalIntent.PlayVideo -> showSharedSong(parsed.videoId)
         }
     }
 
-    private fun playSharedPlaylist(playlistId: String, startVideoId: String?) {
+    private val _sharedSong = MutableStateFlow<SharedSongPrompt?>(null)
+
+    /** The song a shared link points at, waiting for the listener to play it, queue it or dismiss it. */
+    val sharedSong: StateFlow<SharedSongPrompt?> = _sharedSong.asStateFlow()
+
+    private fun showSharedSong(videoId: String) {
         val repo = discoveryRepository ?: return
+        // Show it straight away with the cover YouTube serves for any video, then fill in the real details.
+        _sharedSong.value = SharedSongPrompt(
+            song = com.kyawzinlinn.sonora.domain.model.SongItem(
+                id = videoId,
+                title = "YouTube Music",
+                artist = "",
+                artworkUrl = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg",
+            ),
+        )
+        viewModelScope.launch {
+            val radio = (repo.getRadio(videoId) as? AppResult.Success)?.data.orEmpty()
+            val seed = radio.firstOrNull { it.id == videoId } ?: return@launch
+            // Dismissed, or replaced by another shared song, while the lookup ran.
+            if (_sharedSong.value?.song?.id != videoId) return@launch
+            _sharedSong.value = SharedSongPrompt(seed, radio.filterNot { it.id == videoId })
+        }
+    }
+
+    fun dismissSharedSong() {
+        _sharedSong.value = null
+    }
+
+    fun playSharedSong() {
+        val prompt = _sharedSong.value ?: return
         val launcher = trackPlaybackLauncher ?: return
+        _sharedSong.value = null
+        viewModelScope.launch {
+            val error = if (prompt.upNext.isEmpty()) {
+                launcher.playSong(prompt.song)
+            } else {
+                launcher.playPlaylistSongs(listOf(prompt.song) + prompt.upNext, 0)
+            }
+            if (error == null) _openNowPlayingRequest.value = true
+        }
+    }
+
+    fun queueSharedSong() {
+        val prompt = _sharedSong.value ?: return
+        val launcher = trackPlaybackLauncher ?: return
+        _sharedSong.value = null
+        viewModelScope.launch { launcher.addToQueue(prompt.song) }
+    }
+
+    private fun openSharedPlaylist(playlistId: String, startVideoId: String?) {
+        val repo = discoveryRepository ?: return
         viewModelScope.launch {
             // YouTube Music playlists have a page with the full track list. Regular YouTube
             // playlists and mixes often don't, so fall back to the player's own queue for them.
@@ -138,18 +186,10 @@ class AppViewModel @Inject constructor(
             if (songs.isEmpty()) {
                 songs = (repo.getPlaylistQueue(playlistId, startVideoId) as? AppResult.Success)?.data.orEmpty()
             }
-            if (songs.isEmpty()) {
-                _pendingPlaylistRoute.value = playlistId
-                return@launch
-            }
-            // Hand the same songs to the playlist page so it never opens empty while they play.
-            repo.rememberPlaylistSongs(playlistId, songs)
+            // Hand the same songs to the playlist page so it never opens empty. Nothing plays until
+            // the listener taps a song or Play.
+            if (songs.isNotEmpty()) repo.rememberPlaylistSongs(playlistId, songs)
             _pendingPlaylistRoute.value = playlistId
-            val start = startVideoId
-                ?.let { id -> songs.indexOfFirst { it.id == id } }
-                ?.takeIf { it >= 0 }
-                ?: 0
-            launcher.playPlaylistSongs(songs, start)
         }
     }
 

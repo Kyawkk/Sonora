@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
             val pendingArtistId by appViewModel.pendingArtistRoute.collectAsStateWithLifecycle()
             val openNowPlayingRequest by appViewModel.openNowPlayingRequest.collectAsStateWithLifecycle()
             val updatePrompt by appViewModel.updatePrompt.collectAsStateWithLifecycle()
+            val sharedSong by appViewModel.sharedSong.collectAsStateWithLifecycle()
             val apkState by appViewModel.apkState.collectAsStateWithLifecycle()
 
             androidx.compose.runtime.LaunchedEffect(prefs.crossfadeSeconds) {
@@ -130,6 +131,14 @@ class MainActivity : ComponentActivity() {
                     currentDownload = currentDownload,
                     onDownloadCurrentTrack = playbackViewModel::downloadCurrentTrack,
                     overlay = {
+                        sharedSong?.let { shared ->
+                            com.kyawzinlinn.sonora.ui.components.SharedSongSheet(
+                                song = shared.song,
+                                onPlay = appViewModel::playSharedSong,
+                                onAddToQueue = appViewModel::queueSharedSong,
+                                onDismiss = appViewModel::dismissSharedSong,
+                            )
+                        }
                         updatePrompt?.let { prompt ->
                             com.kyawzinlinn.sonora.ui.components.UpdatePromptSheet(
                                 prompt = prompt,

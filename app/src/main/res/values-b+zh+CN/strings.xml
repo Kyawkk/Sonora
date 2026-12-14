@@ -426,4 +426,6 @@
     <string name="detail_offline_yes">已下载</string>
     <string name="detail_offline_no">未下载</string>
     <string name="detail_video_id">视频 ID</string>
+    <string name="shared_song_title">别人分享给你的歌曲</string>
+    <string name="shared_song_play">立即播放</string>
 </resources>

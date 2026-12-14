@@ -426,4 +426,6 @@
     <string name="detail_offline_yes">Đã tải xuống</string>
     <string name="detail_offline_no">Chưa tải xuống</string>
     <string name="detail_video_id">ID video</string>
+    <string name="shared_song_title">Được chia sẻ với bạn</string>
+    <string name="shared_song_play">Phát ngay</string>
 </resources>

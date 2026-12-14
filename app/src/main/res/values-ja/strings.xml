@@ -426,4 +426,6 @@
     <string name="detail_offline_yes">ダウンロード済み</string>
     <string name="detail_offline_no">未ダウンロード</string>
     <string name="detail_video_id">動画 ID</string>
+    <string name="shared_song_title">共有された曲</string>
+    <string name="shared_song_play">今すぐ再生</string>
 </resources>

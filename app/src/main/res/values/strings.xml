@@ -428,4 +428,6 @@
     <string name="detail_offline_yes">Downloaded</string>
     <string name="detail_offline_no">Not downloaded</string>
     <string name="detail_video_id">Video ID</string>
+    <string name="shared_song_title">Shared with you</string>
+    <string name="shared_song_play">Play now</string>
 </resources>

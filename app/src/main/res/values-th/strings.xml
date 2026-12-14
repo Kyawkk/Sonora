@@ -426,4 +426,6 @@
     <string name="detail_offline_yes">ดาวน์โหลดแล้ว</string>
     <string name="detail_offline_no">ยังไม่ได้ดาวน์โหลด</string>
     <string name="detail_video_id">รหัสวิดีโอ</string>
+    <string name="shared_song_title">แชร์ให้คุณ</string>
+    <string name="shared_song_play">เล่นเลย</string>
 </resources>

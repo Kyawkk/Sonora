@@ -426,4 +426,6 @@
     <string name="detail_offline_yes">다운로드됨</string>
     <string name="detail_offline_no">다운로드 안 됨</string>
     <string name="detail_video_id">동영상 ID</string>
+    <string name="shared_song_title">공유된 곡</string>
+    <string name="shared_song_play">지금 재생</string>
 </resources>
