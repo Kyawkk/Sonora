@@ -3,14 +3,11 @@ package com.kyawzinlinn.sonora.data.network
 import com.kyawzinlinn.sonora.data.lyrics.LrclibLyricsRepository
 import com.kyawzinlinn.sonora.data.lyrics.LyricsRepository
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
-import com.kyawzinlinn.sonora.data.radio.RadioRepositoryImpl
 import com.kyawzinlinn.sonora.data.sponsorblock.SponsorBlockRepository
 import com.kyawzinlinn.sonora.data.sponsorblock.SponsorBlockRepositoryImpl
 import com.kyawzinlinn.sonora.playback.StreamHeadersHolder
 import kotlinx.coroutines.flow.first
 import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
-import com.kyawzinlinn.sonora.domain.repository.RadioRepository
-import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -69,15 +66,4 @@ object NetworkProvidesModule {
         transport: OkHttpTransport,
         json: Json,
     ): SponsorBlockRepository = SponsorBlockRepositoryImpl(transport, json)
-}
-
-@Module
-@InstallIn(SingletonComponent::class)
-abstract class DiscoveryBindsModule {
-
-    @Binds
-    @Singleton
-    abstract fun bindRadioRepository(
-        impl: RadioRepositoryImpl,
-    ): RadioRepository
 }

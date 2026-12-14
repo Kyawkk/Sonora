@@ -1,7 +1,6 @@
 package com.kyawzinlinn.sonora.data.preferences
 
 import com.kyawzinlinn.sonora.common.runCatchingCancellable
-import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -9,20 +8,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import com.kyawzinlinn.sonora.core.designsystem.theme.ThemeModeConfig
 import com.kyawzinlinn.sonora.domain.model.AudioQualityConfig
-import dagger.Binds
-import dagger.Module
-import dagger.hilt.InstallIn
-import dagger.hilt.android.qualifiers.ApplicationContext
-import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import javax.inject.Inject
-import javax.inject.Singleton
-
-private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "sonora_settings")
 
 data class AppPreferences(
     val themeMode: ThemeModeConfig = ThemeModeConfig.DARK,
@@ -94,9 +83,8 @@ interface UserPreferencesRepository {
     suspend fun setSkippedUpdateVersion(version: String?) {}
 }
 
-@Singleton
-class AppPreferencesRepository @Inject constructor(
-    @ApplicationContext private val context: Context,
+class AppPreferencesRepository(
+    private val dataStore: DataStore<Preferences>,
 ) : UserPreferencesRepository {
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -125,7 +113,7 @@ class AppPreferencesRepository @Inject constructor(
         val SKIPPED_UPDATE = stringPreferencesKey("skipped_update_version")
     }
 
-    override val preferences: Flow<AppPreferences> = context.settingsDataStore.data.map { prefs ->
+    override val preferences: Flow<AppPreferences> = dataStore.data.map { prefs ->
         val mode = prefs[Keys.THEME_MODE]?.let { raw ->
             runCatchingCancellable { ThemeModeConfig.valueOf(raw) }.getOrNull()
         } ?: ThemeModeConfig.SYSTEM
@@ -163,115 +151,107 @@ class AppPreferencesRepository @Inject constructor(
     }
 
     override suspend fun setThemeMode(mode: ThemeModeConfig) {
-        context.settingsDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+        dataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
 
     override suspend fun setUseDynamicColor(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.USE_DYNAMIC_COLOR] = enabled }
+        dataStore.edit { it[Keys.USE_DYNAMIC_COLOR] = enabled }
     }
 
     override suspend fun setUsePureBlack(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.USE_PURE_BLACK] = enabled }
+        dataStore.edit { it[Keys.USE_PURE_BLACK] = enabled }
     }
 
     override suspend fun setOfflineMode(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.OFFLINE_MODE] = enabled }
+        dataStore.edit { it[Keys.OFFLINE_MODE] = enabled }
     }
 
     override suspend fun setSponsorBlockEnabled(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.SPONSOR_BLOCK] = enabled }
+        dataStore.edit { it[Keys.SPONSOR_BLOCK] = enabled }
     }
 
     override suspend fun setCrossfadeSeconds(seconds: Int) {
-        context.settingsDataStore.edit { it[Keys.CROSSFADE_SECONDS] = seconds.coerceIn(0, 12) }
+        dataStore.edit { it[Keys.CROSSFADE_SECONDS] = seconds.coerceIn(0, 12) }
     }
 
     override suspend fun setNormalizeVolume(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.NORMALIZE_VOLUME] = enabled }
+        dataStore.edit { it[Keys.NORMALIZE_VOLUME] = enabled }
     }
 
     override suspend fun setAudioQuality(quality: AudioQualityConfig) {
-        context.settingsDataStore.edit { it[Keys.AUDIO_QUALITY] = quality.name }
+        dataStore.edit { it[Keys.AUDIO_QUALITY] = quality.name }
     }
 
     override suspend fun setAutoDownloadLiked(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.AUTO_DOWNLOAD_LIKED] = enabled }
+        dataStore.edit { it[Keys.AUTO_DOWNLOAD_LIKED] = enabled }
     }
 
     override suspend fun setAutoDownloadWifiOnly(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.AUTO_DOWNLOAD_WIFI_ONLY] = enabled }
+        dataStore.edit { it[Keys.AUTO_DOWNLOAD_WIFI_ONLY] = enabled }
     }
 
     override suspend fun setMobileAudioQuality(quality: AudioQualityConfig) {
-        context.settingsDataStore.edit { it[Keys.MOBILE_AUDIO_QUALITY] = quality.name }
+        dataStore.edit { it[Keys.MOBILE_AUDIO_QUALITY] = quality.name }
     }
 
     override suspend fun setDownloadQuality(quality: AudioQualityConfig) {
-        context.settingsDataStore.edit { it[Keys.DOWNLOAD_QUALITY] = quality.name }
+        dataStore.edit { it[Keys.DOWNLOAD_QUALITY] = quality.name }
     }
 
     override suspend fun setContentRegion(region: String?) {
-        context.settingsDataStore.edit {
+        dataStore.edit {
             if (region.isNullOrBlank()) it.remove(Keys.CONTENT_REGION) else it[Keys.CONTENT_REGION] = region
         }
     }
 
     override suspend fun setContentLanguage(language: String?) {
-        context.settingsDataStore.edit {
+        dataStore.edit {
             if (language.isNullOrBlank()) it.remove(Keys.CONTENT_LANGUAGE) else it[Keys.CONTENT_LANGUAGE] = language
         }
     }
 
     override suspend fun setPauseHistory(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.PAUSE_HISTORY] = enabled }
+        dataStore.edit { it[Keys.PAUSE_HISTORY] = enabled }
     }
 
     override suspend fun setAutoplayRadio(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.AUTOPLAY_RADIO] = enabled }
+        dataStore.edit { it[Keys.AUTOPLAY_RADIO] = enabled }
     }
 
     override suspend fun setLyricsTextPercent(percent: Int) {
-        context.settingsDataStore.edit { it[Keys.LYRICS_TEXT_PERCENT] = percent.coerceIn(85, 150) }
+        dataStore.edit { it[Keys.LYRICS_TEXT_PERCENT] = percent.coerceIn(85, 150) }
     }
 
     override suspend fun setLyricsOverlayEnabled(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.LYRICS_OVERLAY] = enabled }
+        dataStore.edit { it[Keys.LYRICS_OVERLAY] = enabled }
     }
 
     override suspend fun setGeniusLyricsEnabled(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.GENIUS_LYRICS] = enabled }
+        dataStore.edit { it[Keys.GENIUS_LYRICS] = enabled }
     }
 
     override suspend fun setAutoCheckUpdates(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.AUTO_CHECK_UPDATES] = enabled }
+        dataStore.edit { it[Keys.AUTO_CHECK_UPDATES] = enabled }
     }
 
     override suspend fun setLastUpdateCheckMs(timeMs: Long) {
-        context.settingsDataStore.edit { it[Keys.LAST_UPDATE_CHECK] = timeMs }
+        dataStore.edit { it[Keys.LAST_UPDATE_CHECK] = timeMs }
     }
 
     override suspend fun setSkippedUpdateVersion(version: String?) {
-        context.settingsDataStore.edit {
+        dataStore.edit {
             if (version.isNullOrBlank()) it.remove(Keys.SKIPPED_UPDATE) else it[Keys.SKIPPED_UPDATE] = version
         }
     }
 
     override suspend fun setResumeLastSession(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.RESUME_LAST_SESSION] = enabled }
+        dataStore.edit { it[Keys.RESUME_LAST_SESSION] = enabled }
     }
 
     private fun String?.toQuality(): AudioQualityConfig? =
         this?.let { raw -> runCatchingCancellable { AudioQualityConfig.valueOf(raw) }.getOrNull() }
 
     override suspend fun setShowAudioQualityBadge(enabled: Boolean) {
-        context.settingsDataStore.edit { it[Keys.SHOW_AUDIO_QUALITY_BADGE] = enabled }
+        dataStore.edit { it[Keys.SHOW_AUDIO_QUALITY_BADGE] = enabled }
     }
-}
-
-@Module
-@InstallIn(SingletonComponent::class)
-abstract class PreferencesModule {
-    @Binds
-    @Singleton
-    abstract fun bindUserPreferencesRepository(impl: AppPreferencesRepository): UserPreferencesRepository
 }

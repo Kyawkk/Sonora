@@ -22,6 +22,7 @@ android {
 }
 
 dependencies {
+    api(project(":shared"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.core.ktx)
     api(libs.androidx.compose.material3)

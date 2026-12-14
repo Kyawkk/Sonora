@@ -9,12 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
-enum class ThemeModeConfig {
-    SYSTEM,
-    LIGHT,
-    DARK,
-}
-
 @Composable
 fun SonoraTheme(
     themeMode: ThemeModeConfig = ThemeModeConfig.DARK,

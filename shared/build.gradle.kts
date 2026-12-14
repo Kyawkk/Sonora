@@ -38,6 +38,8 @@ kotlin {
             api(libs.kotlinx.serialization.json)
             implementation(libs.ktor.client.core)
             api(libs.androidx.room.runtime)
+            api(libs.androidx.datastore.preferences)
+            implementation(libs.okio)
             api(libs.androidx.sqlite.bundled)
         }
         val desktopMain by getting {
