@@ -705,7 +705,7 @@ class InnerTubeMusicDiscoveryRepository(
         extraQuery: String = "",
     ): JsonObject {
         val url = "https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false$extraQuery"
-        fun post(body: JsonObject) = postJsonUrl(
+        suspend fun post(body: JsonObject) = postJsonUrl(
             url = url,
             payload = body,
             origin = "https://music.youtube.com",
