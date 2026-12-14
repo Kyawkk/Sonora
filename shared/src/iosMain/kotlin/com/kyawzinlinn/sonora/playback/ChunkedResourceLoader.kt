@@ -9,6 +9,7 @@ import io.ktor.client.request.url
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.http.HttpMethod
 import kotlinx.cinterop.BetaInteropApi
+import kotlinx.cinterop.ObjCSignatureOverride
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
@@ -52,6 +53,7 @@ class ChunkedResourceLoader(
         runCatching { client.close() }
     }
 
+    @ObjCSignatureOverride
     override fun resourceLoader(
         resourceLoader: AVAssetResourceLoader,
         shouldWaitForLoadingOfRequestedResource: AVAssetResourceLoadingRequest,
@@ -62,6 +64,7 @@ class ChunkedResourceLoader(
         return true
     }
 
+    @ObjCSignatureOverride
     override fun resourceLoader(
         resourceLoader: AVAssetResourceLoader,
         didCancelLoadingRequest: AVAssetResourceLoadingRequest,
@@ -109,7 +112,7 @@ class ChunkedResourceLoader(
         val response = client.request {
             url(realUrl)
             method = HttpMethod.Get
-            headers.forEach { (k, v) -> header(k, v) }
+            this@ChunkedResourceLoader.headers.forEach { (k, v) -> header(k, v) }
             header("Range", "bytes=0-1")
         }
         val status = response.status.value
@@ -125,7 +128,7 @@ class ChunkedResourceLoader(
         val response = client.request {
             url(realUrl)
             method = HttpMethod.Get
-            headers.forEach { (k, v) -> header(k, v) }
+            this@ChunkedResourceLoader.headers.forEach { (k, v) -> header(k, v) }
             header("Range", "bytes=$first-$last")
         }
         val status = response.status.value
