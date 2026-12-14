@@ -99,6 +99,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.drawBehind
+import com.kyawzinlinn.sonora.ui.components.BlurredArtworkBackdrop
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Box
@@ -361,33 +365,25 @@ private fun HomeContent(
     val background = MaterialTheme.colorScheme.background
     // Gentler on pure black, so it still reads as black.
     val washStrength = if (background == Color.Black) 0.22f else 0.38f
-    val washHeightPx = with(LocalDensity.current) { HomeTopWashHeight.toPx() }
 
     Box(modifier = modifier.fillMaxSize()) {
+    // Album-art wash behind the feed: the hero cover blurred, tinted with its colour and faded out
+    // with an eased gradient. It sits in the haze source, so the glass header blurs it too, and it
+    // moves/fades with the scroll through a graphicsLayer (no recomposition while scrolling).
+    HomeArtworkWash(
+        artworkUrl = heroArtwork,
+        tint = heroTint,
+        strength = washStrength,
+        heightDp = HomeTopWashHeight,
+        scrolledPx = { scrolledPx },
+        modifier = Modifier.hazeSource(state = headerHaze),
+    )
     LazyColumn(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
             .nestedScroll(scrollTracker)
-            // The wash is drawn inside the haze source, so the glass header blurs it too.
-            .hazeSource(state = headerHaze)
-            .drawBehind {
-                // Parallax: it moves up at half the feed's speed and fades as the header collapses.
-                val scrolled = scrolledPx
-                val shift = (scrolled * 0.5f).coerceAtMost(washHeightPx)
-                val fade = 1f - (scrolled / washHeightPx).coerceIn(0f, 1f) * 0.6f
-                val top = -shift
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0f to heroTint.copy(alpha = washStrength * fade),
-                        0.45f to heroTint.copy(alpha = washStrength * 0.45f * fade),
-                        1f to Color.Transparent,
-                        startY = top,
-                        endY = top + washHeightPx,
-                    ),
-                    size = size.copy(height = (washHeightPx - shift).coerceAtLeast(0f)),
-                )
-            },
+            .hazeSource(state = headerHaze),
         contentPadding = PaddingValues(
             top = statusBarStrip + HomeHeaderExpandedHeight + SonoraSpacing.xs,
             bottom = SonoraSpacing.md + LocalMiniPlayerBottomPadding.current,
@@ -1120,7 +1116,59 @@ private fun buildCategoryRows(
 
 internal val HomeHeaderExpandedHeight = 124.dp
 /** How far down the artwork-tinted wash at the top of Home reaches. */
-private val HomeTopWashHeight = 360.dp
+private val HomeTopWashHeight = 380.dp
+
+/** Smoothstep-eased stops so the gradient has no visible start/end edge (and less banding). */
+private fun easedWash(tint: Color, strength: Float): Array<Pair<Float, Color>> =
+    Array(9) { i ->
+        val t = i / 8f
+        val eased = 1f - t * t * (3f - 2f * t)
+        t to tint.copy(alpha = strength * eased)
+    }
+
+@Composable
+private fun HomeArtworkWash(
+    artworkUrl: String?,
+    tint: Color,
+    strength: Float,
+    heightDp: androidx.compose.ui.unit.Dp,
+    scrolledPx: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val fadeMask = remember {
+        Brush.verticalGradient(
+            colorStops = Array(9) { i ->
+                val t = i / 8f
+                t to Color.Black.copy(alpha = 1f - t * t * (3f - 2f * t))
+            },
+        )
+    }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(heightDp)
+            .graphicsLayer {
+                // Parallax at half the feed's speed, fading as the header collapses.
+                val scrolled = scrolledPx()
+                val h = size.height.coerceAtLeast(1f)
+                translationY = -(scrolled * 0.5f).coerceAtMost(h)
+                alpha = 1f - (scrolled / h).coerceIn(0f, 1f) * 0.7f
+                compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+            }
+            .drawWithContent {
+                drawContent()
+                // Fade the whole layer (blurred cover + tint) out toward the bottom.
+                drawRect(brush = fadeMask, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+            },
+    ) {
+        BlurredArtworkBackdrop(imageUrl = artworkUrl, alpha = 0.5f)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(colorStops = easedWash(tint, strength * 1.15f))),
+        )
+    }
+}
 internal val HomeHeaderCollapsedHeight = 60.dp
 
 /**
