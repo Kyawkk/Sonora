@@ -619,8 +619,9 @@ fun HomeMotionHeader(
         Spacer(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
-                .onSizeChanged { onStatusBarStripMeasured(with(density) { it.height.toDp() }) },
+                // Measure the padded size (the whole status-bar strip), not the empty spacer inside it.
+                .onSizeChanged { onStatusBarStripMeasured(with(density) { it.height.toDp() }) }
+                .statusBarsPadding(),
         )
         HomeHeaderLayout(progressProvider = progressProvider) {
             Text(

@@ -195,7 +195,15 @@ fun SonoraApp() {
                                     modifier = Modifier.fillMaxSize().hazeSource(state = hazeState),
                                     label = "pages",
                                 ) { current ->
-                                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                                    // Home and the detail pages draw under the status bar themselves; the rest are padded.
+                                    val edgeToEdge = current == AppTab.Home || current is Page.Playlist ||
+                                        current is Page.Artist || current is Page.Category
+                                    Box(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .background(MaterialTheme.colorScheme.background)
+                                            .then(if (edgeToEdge) Modifier else Modifier.statusBarsPadding()),
+                                    ) {
                                         when (current) {
                                             is Page.Playlist -> PlaylistDetailScreen(
                                                 currentPlayingTrackId = playingId,
@@ -258,9 +266,7 @@ fun SonoraApp() {
                                                 onShowMessage = showMessage,
                                                 viewModel = remember { koin.get<SearchViewModel>() },
                                             )
-                                            AppTab.Settings -> Box(Modifier.statusBarsPadding()) {
-                                                SharedSettingsScreen(settingsRepository)
-                                            }
+                                            AppTab.Settings -> SharedSettingsScreen(settingsRepository)
                                             else -> Unit
                                         }
                                     }
