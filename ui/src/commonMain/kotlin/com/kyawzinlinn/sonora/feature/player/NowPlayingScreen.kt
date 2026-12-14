@@ -1,13 +1,15 @@
 package com.kyawzinlinn.sonora.feature.player
 
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.core.designsystem.resources.lyrics_close_full_screen
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_pause
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_play
 import androidx.compose.animation.Crossfade
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.ui.semantics.contentDescription
 import com.kyawzinlinn.sonora.data.local.entity.DownloadStatus
 import com.kyawzinlinn.sonora.domain.repository.DownloadItem
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -105,17 +107,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
 import com.kyawzinlinn.sonora.core.designsystem.component.EmptyState
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraSeekBar
@@ -147,19 +146,19 @@ import androidx.compose.foundation.lazy.LazyListScope
 import com.kyawzinlinn.sonora.domain.model.SongItem
 import com.kyawzinlinn.sonora.ui.components.BlurredArtworkBackdrop
 import com.kyawzinlinn.sonora.ui.components.LightSystemBarIconsWhile
+import com.kyawzinlinn.sonora.ui.components.PlatformBackHandler
 import com.kyawzinlinn.sonora.ui.components.ImmersiveArtworkTheme
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import com.kyawzinlinn.sonora.ui.components.ImmersiveArtworkBackground
 
-internal enum class NowPlayingCompactPane {
+enum class NowPlayingCompactPane {
     PLAYER,
     QUEUE,
     LYRICS,
 }
 
-internal enum class NowPlayingSidePane {
+enum class NowPlayingSidePane {
     QUEUE,
     LYRICS,
 }
@@ -203,7 +202,7 @@ fun NowPlayingScreen(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val track = snapshot.currentTrack ?: return
-    val context = LocalContext.current
+    val platformActions = LocalPlayerPlatformActions.current
     var compactPane by rememberSaveable { mutableStateOf(NowPlayingCompactPane.PLAYER) }
     var sidePane by rememberSaveable { mutableStateOf(NowPlayingSidePane.QUEUE) }
     var isSidePaneVisible by rememberSaveable { mutableStateOf(true) }
@@ -230,7 +229,7 @@ fun NowPlayingScreen(
         dragOffsetY.snapTo(0f)
     }
 
-    BackHandler(enabled = !lyricsFullScreen) {
+    PlatformBackHandler(enabled = !lyricsFullScreen) {
         onCollapse()
     }
 
@@ -343,13 +342,10 @@ fun NowPlayingScreen(
                     playbackSpeed = snapshot.playbackSpeed,
                     onCollapse = onCollapse,
                     onCastClick = {
-                        val castIntent = Intent(Settings.ACTION_CAST_SETTINGS).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        runCatching { context.startActivity(castIntent) }
+                        platformActions.openCastSettings()
                     },
                     onShareTrack = {
-                        ShareUtils.shareTrack(context, track.id, track.title, track.artist)
+                        platformActions.shareTrack(track.id, track.title, track.artist)
                     },
                     onOpenPlaybackOptions = { showPlaybackOptions = true },
                     onOpenEqualizer = onOpenEqualizer,
@@ -584,7 +580,7 @@ fun NowPlayingScreen(
                         IconButton(onClick = { lyricsFullScreen = false }) {
                             Icon(
                                 imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = stringResource(R.string.lyrics_close_full_screen),
+                                contentDescription = stringResource(Res.string.lyrics_close_full_screen),
                             )
                         }
                         ArtworkThumbnail(
@@ -614,7 +610,7 @@ fun NowPlayingScreen(
                             Icon(
                                 imageVector = if (snapshot.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = stringResource(
-                                    if (snapshot.isPlaying) R.string.player_pause else R.string.player_play,
+                                    if (snapshot.isPlaying) Res.string.player_pause else Res.string.player_play,
                                 ),
                             )
                         }
@@ -653,10 +649,7 @@ fun NowPlayingScreen(
                     )
                 },
                 onCast = {
-                    val castIntent = Intent(Settings.ACTION_CAST_SETTINGS).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    runCatching { context.startActivity(castIntent) }
+                    platformActions.openCastSettings()
                 },
                 onOpenEqualizer = onOpenEqualizer,
                 onGoToArtist = if (canOpenArtist) {
@@ -692,47 +685,5 @@ fun NowPlayingScreen(
     }
 }
 
-@Preview(showBackground = true, name = "NowPlaying Compact")
-@Preview(showBackground = true, widthDp = 900, heightDp = 600, name = "NowPlaying Tablet")
-@Composable
-internal fun NowPlayingScreenPreview() {
-    val sampleTrack = PlaybackTrack(
-        id = "1",
-        title = "Midnight City",
-        artist = "M83",
-        durationMs = 243_000L,
-        mediaUri = "",
-    )
-    SonoraTheme(useDynamicColor = false) {
-        NowPlayingScreen(
-            snapshot = PlaybackSnapshot(
-                currentTrack = sampleTrack,
-                queue = listOf(sampleTrack, sampleTrack.copy(id = "2", title = "Wait")),
-                currentIndex = 0,
-                isPlaying = true,
-                shuffleEnabled = true,
-                repeatMode = RepeatModeConfig.ALL,
-            ),
-            positionFlow = flowOf(PlaybackPosition(positionMs = 95_000L, durationMs = 243_000L)),
-            lyricsState = LyricsUiState.Empty,
-            isCurrentTrackLiked = true,
-            isExpandedWidth = false,
-            onCollapse = {},
-            onToggleLike = {},
-            onOpenEqualizer = {},
-            onRetryLyrics = {},
-            onPlayPauseClick = {},
-            onSeekTo = {},
-            onNextClick = {},
-            onPreviousClick = {},
-            onShuffleClick = {},
-            onRepeatClick = {},
-            onQueueItemClick = {},
-            onRemoveQueueItem = {},
-            onSetSleepTimer = {},
-            onSetSleepTimerEndOfSong = {},
-            onCancelSleepTimer = {},
-        )
-    }
-}
+
 

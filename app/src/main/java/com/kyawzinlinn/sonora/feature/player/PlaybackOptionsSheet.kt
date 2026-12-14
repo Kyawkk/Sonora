@@ -101,7 +101,7 @@ private enum class OptionsPage { Options, Playlists }
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun PlaybackOptionsSheet(
+fun AndroidPlaybackOptionsSheet(
     song: SongItem,
     playbackSpeed: Float,
     sleepTimerRemainingMs: Long?,
@@ -435,4 +435,24 @@ fun PlaybackOptionsPill(
             }
         }
     }
+}
+
+/** Plugs the Android options sheet into the shared player through [LocalPlaybackOptionsSheet]. */
+val AndroidPlaybackOptionsSheetSlot: @Composable (PlaybackOptionsParams) -> Unit = { p ->
+    AndroidPlaybackOptionsSheet(
+        song = p.song,
+        playbackSpeed = p.playbackSpeed,
+        sleepTimerRemainingMs = p.sleepTimerRemainingMs,
+        sleepTimerEndOfSong = p.sleepTimerEndOfSong,
+        onSetPlaybackSpeed = p.onSetPlaybackSpeed,
+        onSetSleepTimer = p.onSetSleepTimer,
+        onSetSleepTimerEndOfSong = p.onSetSleepTimerEndOfSong,
+        onCancelSleepTimer = p.onCancelSleepTimer,
+        onCast = p.onCast,
+        onOpenEqualizer = p.onOpenEqualizer,
+        onGoToArtist = p.onGoToArtist,
+        onDismiss = p.onDismiss,
+        downloadItem = p.downloadItem,
+        onDownload = p.onDownload,
+    )
 }

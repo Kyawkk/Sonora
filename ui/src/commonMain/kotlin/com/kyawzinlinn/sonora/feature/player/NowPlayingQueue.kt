@@ -1,13 +1,20 @@
 package com.kyawzinlinn.sonora.feature.player
 
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_clear_up_next
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_history
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_now_playing
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_queue
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_queue_empty
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_remove_from_queue
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_up_next
+import com.kyawzinlinn.sonora.core.designsystem.resources.queue_drag_to_reorder
 import androidx.compose.animation.Crossfade
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.ui.semantics.contentDescription
 import com.kyawzinlinn.sonora.data.local.entity.DownloadStatus
 import com.kyawzinlinn.sonora.domain.repository.DownloadItem
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -105,17 +112,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
 import com.kyawzinlinn.sonora.core.designsystem.component.EmptyState
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraSeekBar
@@ -147,21 +151,21 @@ import androidx.compose.foundation.lazy.LazyListScope
 import com.kyawzinlinn.sonora.domain.model.SongItem
 import com.kyawzinlinn.sonora.ui.components.BlurredArtworkBackdrop
 import com.kyawzinlinn.sonora.ui.components.LightSystemBarIconsWhile
+import com.kyawzinlinn.sonora.ui.components.PlatformBackHandler
 import com.kyawzinlinn.sonora.ui.components.ImmersiveArtworkTheme
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import com.kyawzinlinn.sonora.ui.components.ImmersiveArtworkBackground
 
 /** What the drag in progress may do: its first and last allowed slots and how to move a song. */
-internal class QueueDragSpec(
+class QueueDragSpec(
     val min: () -> Int,
     val max: () -> Int,
     val move: (Int, Int) -> Unit,
 )
 
 @Composable
-internal fun QueuePane(
+fun QueuePane(
     queue: List<PlaybackTrack>,
     currentIndex: Int,
     onQueueItemClick: (Int) -> Unit,
@@ -176,8 +180,8 @@ internal fun QueuePane(
 ) {
     if (queue.isEmpty() && upcoming.isEmpty()) {
         EmptyState(
-            title = stringResource(R.string.player_queue),
-            subtitle = stringResource(R.string.player_queue_empty),
+            title = stringResource(Res.string.player_queue),
+            subtitle = stringResource(Res.string.player_queue_empty),
             icon = Icons.AutoMirrored.Rounded.QueueMusic,
             modifier = modifier,
         )
@@ -347,12 +351,12 @@ internal fun QueuePane(
         if (upNextCount > 0) {
             item(key = "hdr_next", contentType = "queue_header") {
                 QueueHeader(
-                    title = stringResource(R.string.player_up_next),
+                    title = stringResource(Res.string.player_up_next),
                     detail = buildString {
                         append(if (upNextCount == 1) "1 song" else "$upNextCount songs")
                         if (upNextMinutes > 0) append(" · $upNextMinutes min")
                     },
-                    actionLabel = stringResource(R.string.player_clear_up_next),
+                    actionLabel = stringResource(Res.string.player_clear_up_next),
                     onAction = onClearUpNext ?: {
                         // Remove from the end so indices stay valid.
                         for (i in queue.lastIndex downTo safeCurrent + 1) onRemoveQueueItem(i)
@@ -367,13 +371,13 @@ internal fun QueuePane(
         if (queue.isEmpty()) upNextHeader()
         if (safeCurrent > 0) {
             item(key = "hdr_history", contentType = "queue_header") {
-                QueueHeader(title = stringResource(R.string.player_history), modifier = Modifier.animateItem())
+                QueueHeader(title = stringResource(Res.string.player_history), modifier = Modifier.animateItem())
             }
         }
         entries.forEachIndexed { index, entry ->
             if (index == safeCurrent) {
                 item(key = "hdr_now", contentType = "queue_header") {
-                    QueueHeader(title = stringResource(R.string.player_now_playing), modifier = Modifier.animateItem())
+                    QueueHeader(title = stringResource(Res.string.player_now_playing), modifier = Modifier.animateItem())
                 }
             }
             item(key = entry.key, contentType = "queue_track_row") {
@@ -442,7 +446,7 @@ internal fun QueuePane(
 
 /** One queue row: swipe left to remove, optional drag handle, lifted while dragged. */
 @Composable
-internal fun LazyItemScope.QueueRow(
+fun LazyItemScope.QueueRow(
     title: String,
     artist: String,
     artworkUrl: String?,
@@ -457,7 +461,7 @@ internal fun LazyItemScope.QueueRow(
     dragHandle: Modifier?,
 ) {
     val elevation by animateDpAsState(if (isDragging) 10.dp else 0.dp, label = "queueDragElevation")
-    val removeLabel = stringResource(R.string.player_remove_from_queue)
+    val removeLabel = stringResource(Res.string.player_remove_from_queue)
     QueueSwipeToRemove(
         enabled = onRemove != null && !isDragging,
         onRemove = { onRemove?.invoke() },
@@ -508,7 +512,7 @@ internal fun LazyItemScope.QueueRow(
             if (dragHandle != null) {
                 Icon(
                     imageVector = Icons.Rounded.DragHandle,
-                    contentDescription = stringResource(R.string.queue_drag_to_reorder),
+                    contentDescription = stringResource(Res.string.queue_drag_to_reorder),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .padding(end = SonoraSpacing.sm)
@@ -521,10 +525,10 @@ internal fun LazyItemScope.QueueRow(
     }
 }
 
-internal data class QueueEntry(val key: String, val track: PlaybackTrack)
+data class QueueEntry(val key: String, val track: PlaybackTrack)
 
 @Composable
-internal fun QueueHeader(
+fun QueueHeader(
     title: String,
     modifier: Modifier = Modifier,
     detail: String? = null,
@@ -559,7 +563,7 @@ internal fun QueueHeader(
 
 /** Swipe left to remove, with a red "remove" background that fades in as you swipe. */
 @Composable
-internal fun QueueSwipeToRemove(
+fun QueueSwipeToRemove(
     enabled: Boolean,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,

@@ -110,6 +110,20 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.kyawzinlinn.sonora.feature.player.LocalLyricsTextScale provides (prefs.lyricsTextPercent / 100f),
                     com.kyawzinlinn.sonora.ui.components.LocalTrackOverflowMenu provides com.kyawzinlinn.sonora.ui.components.AndroidTrackOverflowMenu,
+                    com.kyawzinlinn.sonora.feature.player.LocalPlayerPlatformActions provides androidx.compose.runtime.remember {
+                        com.kyawzinlinn.sonora.feature.player.PlayerPlatformActions(
+                            openCastSettings = {
+                                val intent = android.content.Intent(android.provider.Settings.ACTION_CAST_SETTINGS)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                runCatching { startActivity(intent) }
+                            },
+                            shareTrack = { id, title, artist ->
+                                com.kyawzinlinn.sonora.feature.player.ShareUtils.shareTrack(this@MainActivity, id, title, artist)
+                            },
+                        )
+                    },
+                    com.kyawzinlinn.sonora.feature.player.LocalPlaybackOptionsSheet provides com.kyawzinlinn.sonora.feature.player.AndroidPlaybackOptionsSheetSlot,
+                    com.kyawzinlinn.sonora.feature.player.LocalShareLyricCardSheet provides com.kyawzinlinn.sonora.feature.player.AndroidShareLyricCardSheetSlot,
                 ) {
                 androidx.compose.foundation.layout.Box(
                     modifier = androidx.compose.ui.Modifier.graphicsLayer { alpha = languageFade.value },

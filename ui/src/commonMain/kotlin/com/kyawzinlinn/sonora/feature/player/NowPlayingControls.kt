@@ -1,13 +1,25 @@
 package com.kyawzinlinn.sonora.feature.player
 
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_like
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_more
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_unlike
+import com.kyawzinlinn.sonora.core.designsystem.resources.lyrics_title
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_collapse
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_next
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_now_playing
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_pause
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_play
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_previous
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_queue
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_repeat
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_shuffle
 import androidx.compose.animation.Crossfade
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.ui.semantics.contentDescription
 import com.kyawzinlinn.sonora.data.local.entity.DownloadStatus
 import com.kyawzinlinn.sonora.domain.repository.DownloadItem
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -105,17 +117,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
 import com.kyawzinlinn.sonora.core.designsystem.component.EmptyState
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraSeekBar
@@ -147,14 +156,14 @@ import androidx.compose.foundation.lazy.LazyListScope
 import com.kyawzinlinn.sonora.domain.model.SongItem
 import com.kyawzinlinn.sonora.ui.components.BlurredArtworkBackdrop
 import com.kyawzinlinn.sonora.ui.components.LightSystemBarIconsWhile
+import com.kyawzinlinn.sonora.ui.components.PlatformBackHandler
 import com.kyawzinlinn.sonora.ui.components.ImmersiveArtworkTheme
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import com.kyawzinlinn.sonora.ui.components.ImmersiveArtworkBackground
 
 @Composable
-internal fun NowPlayingTopBar(
+fun NowPlayingTopBar(
     isCompactWidth: Boolean,
     audioQualityBadge: String?,
     isQueueActive: Boolean,
@@ -179,7 +188,7 @@ internal fun NowPlayingTopBar(
         IconButton(onClick = onCollapse) {
             Icon(
                 imageVector = Icons.Rounded.KeyboardArrowDown,
-                contentDescription = stringResource(R.string.player_collapse),
+                contentDescription = stringResource(Res.string.player_collapse),
             )
         }
         Row(
@@ -188,7 +197,7 @@ internal fun NowPlayingTopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = stringResource(R.string.player_now_playing),
+                text = stringResource(Res.string.player_now_playing),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
@@ -216,7 +225,7 @@ internal fun NowPlayingTopBar(
             IconButton(onClick = onToggleLyrics) {
                 Icon(
                     imageVector = Icons.Rounded.Lyrics,
-                    contentDescription = stringResource(R.string.lyrics_title),
+                    contentDescription = stringResource(Res.string.lyrics_title),
                     tint = if (isLyricsActive) {
                         MaterialTheme.colorScheme.primary
                     } else {
@@ -227,7 +236,7 @@ internal fun NowPlayingTopBar(
             IconButton(onClick = onToggleQueue) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                    contentDescription = stringResource(R.string.player_queue),
+                    contentDescription = stringResource(Res.string.player_queue),
                     tint = if (isQueueActive) {
                         MaterialTheme.colorScheme.primary
                     } else {
@@ -239,7 +248,7 @@ internal fun NowPlayingTopBar(
             IconButton(onClick = onOpenPlaybackOptions) {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = stringResource(R.string.action_more),
+                    contentDescription = stringResource(Res.string.action_more),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -249,7 +258,7 @@ internal fun NowPlayingTopBar(
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-internal fun PlayerMainPane(
+fun PlayerMainPane(
     track: PlaybackTrack,
     highResArtworkUrl: String?,
     accentColor: Color,
@@ -444,7 +453,7 @@ internal fun PlayerMainPane(
                             Icons.Rounded.FavoriteBorder
                         },
                         contentDescription = stringResource(
-                            if (isCurrentTrackLiked) R.string.action_unlike else R.string.action_like,
+                            if (isCurrentTrackLiked) Res.string.action_unlike else Res.string.action_like,
                         ),
                         tint = if (isCurrentTrackLiked) {
                             accentColor
@@ -498,7 +507,7 @@ internal fun PlayerMainPane(
 }
 
 @Composable
-internal fun PlaybackSeekBar(
+fun PlaybackSeekBar(
     positionFlow: Flow<PlaybackPosition>,
     isLiveStream: Boolean,
     accentColor: Color,
@@ -559,7 +568,7 @@ internal fun PlaybackSeekBar(
 }
 
 @Composable
-internal fun TransportControls(
+fun TransportControls(
     isPlaying: Boolean,
     isBuffering: Boolean,
     hasNext: Boolean,
@@ -581,7 +590,7 @@ internal fun TransportControls(
         IconButton(onClick = onShuffleClick) {
             Icon(
                 imageVector = Icons.Rounded.Shuffle,
-                contentDescription = stringResource(R.string.player_shuffle),
+                contentDescription = stringResource(Res.string.player_shuffle),
                 tint = if (shuffleEnabled) {
                     accentColor
                 } else {
@@ -596,7 +605,7 @@ internal fun TransportControls(
         ) {
             Icon(
                 imageVector = Icons.Rounded.SkipPrevious,
-                contentDescription = stringResource(R.string.player_previous),
+                contentDescription = stringResource(Res.string.player_previous),
                 modifier = Modifier.size(40.dp),
             )
         }
@@ -625,7 +634,7 @@ internal fun TransportControls(
                 Icon(
                     imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = stringResource(
-                        if (isPlaying) R.string.player_pause else R.string.player_play,
+                        if (isPlaying) Res.string.player_pause else Res.string.player_play,
                     ),
                     modifier = Modifier.size(38.dp),
                 )
@@ -638,7 +647,7 @@ internal fun TransportControls(
         ) {
             Icon(
                 imageVector = Icons.Rounded.SkipNext,
-                contentDescription = stringResource(R.string.player_next),
+                contentDescription = stringResource(Res.string.player_next),
                 modifier = Modifier.size(40.dp),
             )
         }
@@ -650,7 +659,7 @@ internal fun TransportControls(
                 } else {
                     Icons.Rounded.Repeat
                 },
-                contentDescription = stringResource(R.string.player_repeat),
+                contentDescription = stringResource(Res.string.player_repeat),
                 tint = if (repeatMode != RepeatModeConfig.OFF) {
                     accentColor
                 } else {

@@ -56,7 +56,7 @@ import androidx.compose.ui.res.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ShareLyricCardSheet(
+fun AndroidShareLyricCardSheet(
     allLines: List<String>,
     initialIndex: Int,
     trackTitle: String,
@@ -287,4 +287,17 @@ fun ShareLyricCardSheet(
             }
         }
     }
+}
+
+/** Plugs the Android lyric share card into the shared player through [LocalShareLyricCardSheet]. */
+val AndroidShareLyricCardSheetSlot: @Composable (ShareLyricCardParams) -> Unit = { p ->
+    AndroidShareLyricCardSheet(
+        allLines = p.allLines,
+        initialIndex = p.initialIndex,
+        trackTitle = p.trackTitle,
+        trackArtist = p.trackArtist,
+        artworkUrl = p.artworkUrl,
+        accentColor = p.accentColor,
+        onDismiss = p.onDismiss,
+    )
 }

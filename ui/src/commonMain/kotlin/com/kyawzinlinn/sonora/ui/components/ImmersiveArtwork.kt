@@ -1,8 +1,5 @@
 package com.kyawzinlinn.sonora.ui.components
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,14 +8,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import com.kyawzinlinn.sonora.feature.player.contrastingContentColor
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 
 /*
  * The immersive "album art" look shared by Now Playing and the artist / album / category pages:
@@ -118,33 +112,4 @@ fun ImmersiveArtworkBackground(
                 ),
         )
     }
-}
-
-/** Switches status/navigation bar icons to white while composed, and restores them afterwards. */
-@Composable
-fun LightSystemBarIconsWhile() {
-    val view = LocalView.current
-    if (view.isInEditMode) return
-    DisposableEffect(view) {
-        val window = view.context.findActivity()?.window
-        if (window == null) {
-            onDispose { }
-        } else {
-            val controller = WindowCompat.getInsetsController(window, view)
-            val lightStatus = controller.isAppearanceLightStatusBars
-            val lightNav = controller.isAppearanceLightNavigationBars
-            controller.isAppearanceLightStatusBars = false
-            controller.isAppearanceLightNavigationBars = false
-            onDispose {
-                controller.isAppearanceLightStatusBars = lightStatus
-                controller.isAppearanceLightNavigationBars = lightNav
-            }
-        }
-    }
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
 }
