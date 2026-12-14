@@ -1,6 +1,8 @@
 package com.kyawzinlinn.sonora.di
 
-import com.kyawzinlinn.sonora.data.local.UnsupportedDownloadRepository
+import com.kyawzinlinn.sonora.common.NetworkStatus
+import com.kyawzinlinn.sonora.data.local.SharedDownloadRepository
+import com.kyawzinlinn.sonora.data.preferences.iosDocumentsDirectory
 import com.kyawzinlinn.sonora.data.local.UnsupportedLocalAudioRepository
 import com.kyawzinlinn.sonora.data.network.StreamHeaderSink
 import com.kyawzinlinn.sonora.domain.repository.DownloadRepository
@@ -21,6 +23,15 @@ fun iosPlaybackModule(): Module = module {
     single<AudioEngine> { AvPlayerAudioEngine() }
     single<PlaybackController> { EnginePlaybackController(get(), get()) }
     single(createdAtStart = true) { IosNowPlayingBridge(get()).also { it.start() } }
-    single<DownloadRepository> { UnsupportedDownloadRepository() }
+    single<DownloadRepository> {
+        SharedDownloadRepository(
+            dao = get(),
+            discovery = get(),
+            preferences = get(),
+            streamHeaders = getOrNull<StreamHeaderStore>(),
+            networkStatus = getOrNull<NetworkStatus>(),
+            downloadsDir = iosDocumentsDirectory() + "/downloads",
+        )
+    }
     single<LocalAudioRepository> { UnsupportedLocalAudioRepository() }
 }

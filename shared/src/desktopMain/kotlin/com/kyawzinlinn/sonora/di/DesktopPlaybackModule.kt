@@ -1,6 +1,7 @@
 package com.kyawzinlinn.sonora.di
 
-import com.kyawzinlinn.sonora.data.local.UnsupportedDownloadRepository
+import com.kyawzinlinn.sonora.common.NetworkStatus
+import com.kyawzinlinn.sonora.data.local.SharedDownloadRepository
 import com.kyawzinlinn.sonora.data.local.UnsupportedLocalAudioRepository
 import com.kyawzinlinn.sonora.data.network.StreamHeaderSink
 import com.kyawzinlinn.sonora.domain.repository.DownloadRepository
@@ -19,6 +20,15 @@ fun desktopPlaybackModule(): Module = module {
     single<StreamHeaderSink> { get<StreamHeaderStore>() }
     single<AudioEngine> { FfmpegAudioEngine() }
     single<PlaybackController> { EnginePlaybackController(get(), get()) }
-    single<DownloadRepository> { UnsupportedDownloadRepository() }
+    single<DownloadRepository> {
+        SharedDownloadRepository(
+            dao = get(),
+            discovery = get(),
+            preferences = get(),
+            streamHeaders = getOrNull<StreamHeaderStore>(),
+            networkStatus = getOrNull<NetworkStatus>(),
+            downloadsDir = java.io.File(System.getProperty("user.home"), ".sonora/downloads").path,
+        )
+    }
     single<LocalAudioRepository> { UnsupportedLocalAudioRepository() }
 }
