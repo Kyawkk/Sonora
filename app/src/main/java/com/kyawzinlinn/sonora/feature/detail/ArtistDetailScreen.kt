@@ -7,6 +7,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -171,31 +173,19 @@ fun ArtistDetailScreen(
                         is ArtistDetailUiState.Content -> {
                             val detail = state.detail
                             var showAllTopSongs by rememberSaveable(detail.id) { mutableStateOf(false) }
-                            val trackColumns = rememberTrackColumns()
-                            // Even number on tablets so the two-column grid has no gap.
-                            val topSongsPreview = if (trackColumns > 1) 6 else 5
-                            DetailMotionScaffold(
-                                title = detail.name,
-                                artworkUrl = detail.artworkUrl,
-                                artworkShape = CircleShape,
-                                artworkSize = 184.dp,
-                                sharedKey = handoff?.key,
-                                subtitle = detail.monthlyListeners ?: detail.subscriberCount,
-                                onBackClick = onBackClick,
-                                isRefreshing = isRefreshing,
-                                onRefresh = viewModel::refresh,
-                                actionsContent = { progress ->
-                                    ArtistHeaderActions(
-                                        collapsed = progress > 0.6f,
-                                        isFollowing = isFavoriteArtist,
-                                        canPlay = detail.topSongs.isNotEmpty(),
-                                        onPlay = { viewModel.playTopSongs(shuffled = false) },
-                                        onShuffle = { viewModel.playTopSongs(shuffled = true) },
-                                        onRadio = viewModel::startArtistRadio,
-                                        onToggleFollow = viewModel::toggleFavoriteArtist,
-                                    )
-                                },
-                            ) {
+                            val aboutText = detail.description
+                            val stats = listOfNotNull(detail.monthlyListeners, detail.subscriberCount)
+                            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                // Wide screens: artwork, buttons and About stay pinned in a side panel.
+                                val twoPane = maxWidth >= DetailTwoPaneMinWidth
+                                val trackColumns = when {
+                                    !twoPane -> rememberTrackColumns()
+                                    maxWidth - DetailSidePaneWidth >= 760.dp -> 2
+                                    else -> 1
+                                }
+                                // Even number with two columns so the grid has no gap.
+                                val topSongsPreview = if (trackColumns > 1) 6 else 5
+                                val listBody: LazyListScope.() -> Unit = {
                                 if (detail.topSongs.isNotEmpty()) {
                                     item(key = "top_songs_header") {
                                         val allSongsId = detail.allSongsPlaylistId
@@ -317,13 +307,65 @@ fun ArtistDetailScreen(
                                     }
                                 }
 
-                                val aboutText = detail.description
-                                val stats = listOfNotNull(detail.monthlyListeners, detail.subscriberCount)
-                                if (aboutText != null || stats.isNotEmpty()) {
+                                if (!twoPane && (aboutText != null || stats.isNotEmpty())) {
                                     item(key = "artist_about") {
                                         ArtistAboutSection(description = aboutText, stats = stats)
                                     }
                                 }
+                                }
+                                if (twoPane) {
+                                    DetailTwoPaneScaffold(
+                                        title = detail.name,
+                                        artworkUrl = detail.artworkUrl,
+                                        artworkShape = CircleShape,
+                                        sharedKey = handoff?.key,
+                                        subtitle = detail.monthlyListeners ?: detail.subscriberCount,
+                                        onBackClick = onBackClick,
+                                        isRefreshing = isRefreshing,
+                                        onRefresh = viewModel::refresh,
+                                        actionsContent = {
+                                            ArtistHeaderActions(
+                                                collapsed = false,
+                                                isFollowing = isFavoriteArtist,
+                                                canPlay = detail.topSongs.isNotEmpty(),
+                                                onPlay = { viewModel.playTopSongs(shuffled = false) },
+                                                onShuffle = { viewModel.playTopSongs(shuffled = true) },
+                                                onRadio = viewModel::startArtistRadio,
+                                                onToggleFollow = viewModel::toggleFavoriteArtist,
+                                            )
+                                        },
+                                        sidePaneExtra = {
+                                            if (aboutText != null || stats.isNotEmpty()) {
+                                                ArtistAboutSection(description = aboutText, stats = stats)
+                                            }
+                                        },
+                                        listContent = listBody,
+                                    )
+                                } else {
+                                    DetailMotionScaffold(
+                                        title = detail.name,
+                                        artworkUrl = detail.artworkUrl,
+                                        artworkShape = CircleShape,
+                                        artworkSize = 184.dp,
+                                        sharedKey = handoff?.key,
+                                        subtitle = detail.monthlyListeners ?: detail.subscriberCount,
+                                        onBackClick = onBackClick,
+                                        isRefreshing = isRefreshing,
+                                        onRefresh = viewModel::refresh,
+                                        actionsContent = { progress ->
+                                            ArtistHeaderActions(
+                                                collapsed = progress > 0.6f,
+                                                isFollowing = isFavoriteArtist,
+                                                canPlay = detail.topSongs.isNotEmpty(),
+                                                onPlay = { viewModel.playTopSongs(shuffled = false) },
+                                                onShuffle = { viewModel.playTopSongs(shuffled = true) },
+                                                onRadio = viewModel::startArtistRadio,
+                                                onToggleFollow = viewModel::toggleFavoriteArtist,
+                                            )
+                                        },
+                                    ) { listBody() }
+                                }
+                            }
                             }
                         }
                     }
