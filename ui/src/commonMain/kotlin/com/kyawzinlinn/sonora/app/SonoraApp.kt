@@ -3,6 +3,9 @@ package com.kyawzinlinn.sonora.app
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.Column
@@ -91,9 +94,12 @@ fun SonoraApp() {
                 pages.add(Page.Category(CategoryDetailArgs(it.title, it.browseId, it.browseParams)))
             }
             val playingId = snapshot.currentTrack?.id
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+            val compact = maxWidth < 600.dp
+            val selectTab: (String) -> Unit = { pages.clear(); tab = it }
             Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
-                SonoraTopBar(selected = tab, onSelect = { pages.clear(); tab = it }, modifier = Modifier.zIndex(1f))
+                if (!compact) SonoraTopBar(selected = tab, onSelect = selectTab, modifier = Modifier.zIndex(1f))
                 Box(Modifier.weight(1f).clipToBounds()) {
                     val page = pages.lastOrNull()
                     if (page != null) {
@@ -159,7 +165,7 @@ fun SonoraApp() {
                             onShowMessage = showMessage,
                             viewModel = remember { koin.get<SearchViewModel>() },
                         )
-                        "settings" -> SharedSettingsScreen(settingsRepository)
+                        "settings" -> Box(Modifier.statusBarsPadding()) { SharedSettingsScreen(settingsRepository) }
                         else -> RadioScreen(
                             currentPlayingTrackId = playingId,
                             onBackClick = { tab = "home" },
@@ -185,6 +191,7 @@ fun SonoraApp() {
                         onNextClick = playback::skipToNext,
                     )
                 }
+                if (compact) SonoraBottomBar(selected = tab, onSelect = selectTab)
             }
             if (nowPlayingOpen && snapshot.currentTrack != null) {
                 NowPlayingScreen(
@@ -194,7 +201,7 @@ fun SonoraApp() {
                     isCurrentTrackLiked = liked,
                     downloadItem = download,
                     onDownload = playback::downloadCurrentTrack,
-                    isExpandedWidth = true,
+                    isExpandedWidth = !compact,
                     onCollapse = { nowPlayingOpen = false },
                     onToggleLike = playback::toggleLikeCurrentTrack,
                     onOpenEqualizer = {},
@@ -218,6 +225,7 @@ fun SonoraApp() {
                     onCancelSleepTimer = playback::cancelSleepTimer,
                     onSetPlaybackSpeed = playback::setPlaybackSpeed,
                 )
+            }
             }
             }
         }
