@@ -1,7 +1,17 @@
 package com.kyawzinlinn.sonora.feature.player
 
-import android.os.SystemClock
-import android.os.Build
+import com.kyawzinlinn.sonora.ui.components.platformSupportsBlur
+import kotlin.time.TimeSource
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_retry
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_share
+import com.kyawzinlinn.sonora.core.designsystem.resources.lyrics_full_screen
+import com.kyawzinlinn.sonora.core.designsystem.resources.lyrics_not_synced
+import com.kyawzinlinn.sonora.core.designsystem.resources.lyrics_search_web
+import com.kyawzinlinn.sonora.core.designsystem.resources.lyrics_share_card
+import com.kyawzinlinn.sonora.core.designsystem.resources.lyrics_sync
+import com.kyawzinlinn.sonora.core.designsystem.resources.lyrics_title
+import com.kyawzinlinn.sonora.core.designsystem.resources.lyrics_unavailable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
@@ -85,11 +95,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.EmptyState
 import com.kyawzinlinn.sonora.core.designsystem.component.ErrorState
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraShapes
@@ -141,23 +149,23 @@ fun LyricsPane(
     when (state) {
         LyricsUiState.Loading -> LyricsSkeleton(modifier = Modifier.fillMaxSize())
         LyricsUiState.Empty -> EmptyState(
-            title = stringResource(R.string.lyrics_title),
-            subtitle = stringResource(R.string.lyrics_unavailable),
+            title = stringResource(Res.string.lyrics_title),
+            subtitle = stringResource(Res.string.lyrics_unavailable),
             icon = Icons.Rounded.Lyrics,
-            actionLabel = searchQuery?.let { stringResource(R.string.lyrics_search_web) },
+            actionLabel = searchQuery?.let { stringResource(Res.string.lyrics_search_web) },
             onAction = searchQuery?.let { q ->
                 {
                     runCatching {
-                        uriHandler.openUri("https://www.google.com/search?q=" + java.net.URLEncoder.encode(q, "UTF-8"))
+                        uriHandler.openUri("https://www.google.com/search?q=" + encodeUrlComponent(q))
                     }
                 }
             },
             modifier = Modifier.fillMaxSize(),
         )
         is LyricsUiState.Error -> ErrorState(
-            title = stringResource(R.string.lyrics_title),
+            title = stringResource(Res.string.lyrics_title),
             message = state.message,
-            retryLabel = stringResource(R.string.action_retry),
+            retryLabel = stringResource(Res.string.action_retry),
             onRetry = onRetry,
             modifier = Modifier.fillMaxSize(),
         )
@@ -194,7 +202,7 @@ fun LyricsPane(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.OpenInFull,
-                        contentDescription = stringResource(R.string.lyrics_full_screen),
+                        contentDescription = stringResource(Res.string.lyrics_full_screen),
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -272,7 +280,7 @@ private class LyricsClock {
         private set
 
     fun update(positionMs: Long) {
-        val nowWall = SystemClock.uptimeMillis()
+        val nowWall = uptimeMillis()
         val delta = positionMs - anchorPos
         val wall = nowWall - anchorAt
         advancing = delta in 1L..2_500L
@@ -287,7 +295,7 @@ private class LyricsClock {
 
     fun now(): Long {
         val value = if (advancing) {
-            anchorPos + ((SystemClock.uptimeMillis() - anchorAt).coerceIn(0L, MAX_EXTRAPOLATION_MS) * rate).toLong()
+            anchorPos + ((uptimeMillis() - anchorAt).coerceIn(0L, MAX_EXTRAPOLATION_MS) * rate).toLong()
         } else {
             anchorPos
         }
@@ -358,7 +366,7 @@ fun SyncedLyricsView(
     val textColor = MaterialTheme.colorScheme.onSurface
     val haptics = LocalHapticFeedback.current
     val anchorFraction = if (fullScreen) 0.33f else 0.40f
-    val blurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val blurSupported = platformSupportsBlur()
 
     val listState = rememberLazyListState()
     val isDragged by listState.interactionSource.collectIsDraggedAsState()
@@ -486,7 +494,7 @@ fun SyncedLyricsView(
                     horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
                 ) {
                     Icon(Icons.Rounded.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(stringResource(R.string.lyrics_sync), style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(Res.string.lyrics_sync), style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -578,7 +586,7 @@ private fun LyricLineItem(
                 this.alpha = alpha * entrance
                 translationY = (1f - entrance) * 22.dp.toPx()
                 transformOrigin = TransformOrigin(0f, 0.5f)
-                renderEffect = if (blurDp > 0.05f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                renderEffect = if (blurDp > 0.05f && platformSupportsBlur()) {
                     val radius = blurDp.dp.toPx()
                     BlurEffect(radius, radius, TileMode.Decal)
                 } else {
@@ -613,7 +621,7 @@ private fun LyricLineItem(
             IconButton(onClick = { onShare?.invoke() }, modifier = Modifier.size(32.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.Share,
-                    contentDescription = stringResource(R.string.action_share),
+                    contentDescription = stringResource(Res.string.action_share),
                     tint = textColor,
                     modifier = Modifier.size(18.dp),
                 )
@@ -811,7 +819,7 @@ fun PlainLyricsView(
         ) {
             // Plain lyrics are the fallback when no timed version exists.
             Text(
-                text = stringResource(R.string.lyrics_not_synced),
+                text = stringResource(Res.string.lyrics_not_synced),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
@@ -824,7 +832,7 @@ fun PlainLyricsView(
                 IconButton(onClick = { onShareLyric(plainLines, 0) }) {
                     Icon(
                         imageVector = Icons.Rounded.Share,
-                        contentDescription = stringResource(R.string.lyrics_share_card),
+                        contentDescription = stringResource(Res.string.lyrics_share_card),
                         tint = MaterialTheme.colorScheme.primary,
                     )
                 }
@@ -849,22 +857,20 @@ fun PlainLyricsView(
     }
 }
 
-@Preview(showBackground = true)
-@Composable
-private fun SyncedLyricsViewPreview() {
-    SonoraTheme(useDynamicColor = false) {
-        Surface {
-            SyncedLyricsView(
-                lines = listOf(
-                    LyricsLine(0L, "Waiting in a car"),
-                    LyricsLine(4_000L, "Waiting for a ride in the dark"),
-                    LyricsLine(8_000L, "The night city grows"),
-                    LyricsLine(12_000L, "Look at the horizon glow"),
-                ),
-                source = "lrclib.net",
-                positionFlow = flowOf(PlaybackPosition(positionMs = 4_500L, durationMs = 20_000L)),
-                onSeekTo = {},
-            )
+private val clockOrigin = TimeSource.Monotonic.markNow()
+
+private fun uptimeMillis(): Long = clockOrigin.elapsedNow().inWholeMilliseconds
+
+private fun encodeUrlComponent(text: String): String = buildString {
+    for (byte in text.encodeToByteArray()) {
+        val b = byte.toInt() and 0xFF
+        val c = b.toChar()
+        if (c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '-' || c == '_' || c == '.' || c == '~') {
+            append(c)
+        } else {
+            append('%')
+            append("0123456789ABCDEF"[b shr 4])
+            append("0123456789ABCDEF"[b and 15])
         }
     }
 }
