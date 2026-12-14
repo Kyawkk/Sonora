@@ -106,4 +106,5 @@ fun SongItem.toPlaybackTrack(resolvedMediaUri: String): PlaybackTrack = Playback
     durationMs = durationMs,
     mediaUri = resolvedMediaUri,
     isLiveStream = isLive,
+    artistId = artistId,
 )

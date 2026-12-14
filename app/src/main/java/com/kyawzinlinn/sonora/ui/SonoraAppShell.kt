@@ -143,7 +143,8 @@ fun SonoraAppShell(
     openNowPlayingRequest: Boolean = false,
     onOpenNowPlayingConsumed: () -> Unit = {},
     onPendingArtistConsumed: () -> Unit = {},
-    onOpenArtistByName: (String, () -> Unit) -> Unit = { _, _ -> },
+    onOpenArtistForTrack: (trackId: String, artistName: String, artistId: String?, onUnavailable: () -> Unit) -> Unit =
+        { _, _, _, _ -> },
     onRetryLyrics: () -> Unit,
     onToggleLikeCurrentTrack: () -> Unit,
     onPlayPauseClick: () -> Unit,
@@ -763,9 +764,9 @@ fun SonoraAppShell(
                 isExpandedWidth = isExpandedWidth,
                 onCollapse = { isNowPlayingOpen = false },
                 onToggleLike = onToggleLikeCurrentTrack,
-                onArtistClick = { artistName ->
-                    onOpenArtistByName(artistName) {
-                        showMessage(AppText.get(R.string.msg_artist_unavailable, artistName))
+                onArtistClick = { track ->
+                    onOpenArtistForTrack(track.id, track.artist, track.artistId) {
+                        showMessage(AppText.get(R.string.msg_artist_unavailable, track.artist))
                     }
                 },
                 onOpenEqualizer = {

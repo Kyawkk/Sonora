@@ -159,7 +159,7 @@ class MainActivity : ComponentActivity() {
                     onPendingArtistConsumed = appViewModel::consumePendingArtistRoute,
                     openNowPlayingRequest = openNowPlayingRequest,
                     onOpenNowPlayingConsumed = appViewModel::consumeOpenNowPlayingRequest,
-                    onOpenArtistByName = appViewModel::openArtistByName,
+                    onOpenArtistForTrack = appViewModel::openArtistForTrack,
                     onRetryLyrics = playbackViewModel::retryLyrics,
                     onToggleLikeCurrentTrack = playbackViewModel::toggleLikeCurrentTrack,
                     onPlayPauseClick = playbackViewModel::togglePlayPause,

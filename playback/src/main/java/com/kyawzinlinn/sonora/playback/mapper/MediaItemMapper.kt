@@ -12,6 +12,7 @@ private const val EXTRA_DURATION_MS = "sonora.duration_ms"
 private const val EXTRA_IS_LOCAL = "sonora.is_local"
 private const val EXTRA_IS_LIVE = "sonora.is_live"
 private const val EXTRA_MEDIA_URI = "sonora.media_uri"
+private const val EXTRA_ARTIST_ID = "sonora.artist_id"
 
 fun PlaybackTrack.toMediaItem(): MediaItem {
     val extras = Bundle().apply {
@@ -19,6 +20,7 @@ fun PlaybackTrack.toMediaItem(): MediaItem {
         putBoolean(EXTRA_IS_LOCAL, isLocal)
         putBoolean(EXTRA_IS_LIVE, isLiveStream)
         putString(EXTRA_MEDIA_URI, mediaUri)
+        artistId?.let { putString(EXTRA_ARTIST_ID, it) }
     }
 
     val metadata = MediaMetadata.Builder()
@@ -52,6 +54,7 @@ fun MediaItem.toPlaybackTrack(): PlaybackTrack {
         mediaUri = uriString,
         isLocal = extras?.getBoolean(EXTRA_IS_LOCAL, false) ?: false,
         isLiveStream = extras?.getBoolean(EXTRA_IS_LIVE, false) ?: false,
+        artistId = extras?.getString(EXTRA_ARTIST_ID),
     )
 }
 

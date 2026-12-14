@@ -20,6 +20,7 @@ data class PersistedPlaybackTrack(
     val mediaUri: String,
     val isLocal: Boolean = false,
     val isLiveStream: Boolean = false,
+    val artistId: String? = null,
 ) {
     fun toPlaybackTrack(): PlaybackTrack = PlaybackTrack(
         id = id,
@@ -31,6 +32,7 @@ data class PersistedPlaybackTrack(
         mediaUri = mediaUri,
         isLocal = isLocal,
         isLiveStream = isLiveStream,
+        artistId = artistId,
     )
 
     companion object {
@@ -44,6 +46,7 @@ data class PersistedPlaybackTrack(
             mediaUri = track.mediaUri,
             isLocal = track.isLocal,
             isLiveStream = track.isLiveStream,
+            artistId = track.artistId,
         )
     }
 }

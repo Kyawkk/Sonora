@@ -10,6 +10,8 @@ data class PlaybackTrack(
     val mediaUri: String,
     val isLocal: Boolean = false,
     val isLiveStream: Boolean = false,
+    /** YouTube Music id of the artist, when the song came with one (lets "Go to artist" open the exact profile). */
+    val artistId: String? = null,
 )
 
 enum class PlaybackStatus {

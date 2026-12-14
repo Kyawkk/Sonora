@@ -197,7 +197,7 @@ fun NowPlayingScreen(
     onSetSleepTimerEndOfSong: () -> Unit,
     onCancelSleepTimer: () -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit = {},
-    onArtistClick: (String) -> Unit = {},
+    onArtistClick: (PlaybackTrack) -> Unit = {},
     modifier: Modifier = Modifier,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
@@ -660,7 +660,7 @@ fun NowPlayingScreen(
                 },
                 onOpenEqualizer = onOpenEqualizer,
                 onGoToArtist = if (canOpenArtist) {
-                    { onArtistClick(track.artist) }
+                    { onArtistClick(track) }
                 } else {
                     null
                 },
@@ -796,7 +796,7 @@ private fun PlayerMainPane(
     positionFlow: Flow<PlaybackPosition>,
     isCurrentTrackLiked: Boolean,
     onToggleLike: () -> Unit,
-    onArtistClick: (String) -> Unit,
+    onArtistClick: (PlaybackTrack) -> Unit,
     onPlayPauseClick: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onNextClick: () -> Unit,
@@ -916,7 +916,7 @@ private fun PlayerMainPane(
                         modifier = if (canOpenArtist) {
                             Modifier
                                 .clip(SonoraShapes.small)
-                                .clickable { onArtistClick(track.artist) }
+                                .clickable { onArtistClick(track) }
                                 .padding(vertical = 2.dp)
                         } else {
                             Modifier

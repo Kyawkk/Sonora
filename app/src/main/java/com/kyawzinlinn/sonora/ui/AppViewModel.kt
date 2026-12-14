@@ -206,27 +206,56 @@ class AppViewModel @Inject constructor(
         _pendingPlaylistRoute.value = null
     }
 
+    /**
+     * "Go to artist" for the song that is playing. The artist id travels with the song; if it does
+     * not (older queue entries), the song's own YouTube Music entry is asked for it. Only when both
+     * fail is the artist looked up by name, and a name search never opens an artist that does not
+     * match the name.
+     */
+    fun openArtistForTrack(
+        trackId: String,
+        artistName: String,
+        artistId: String?,
+        onUnavailable: () -> Unit = {},
+    ) {
+        artistId?.takeIf { it.isNotBlank() }?.let {
+            _pendingArtistRoute.value = it
+            return
+        }
+        val repo = discoveryRepository ?: return onUnavailable()
+        viewModelScope.launch {
+            if (VIDEO_ID_REGEX.matches(trackId)) {
+                val fromSong = (repo.getRadio(trackId) as? AppResult.Success)?.data
+                    ?.firstOrNull { it.id == trackId }?.artistId
+                if (!fromSong.isNullOrBlank()) {
+                    _pendingArtistRoute.value = fromSong
+                    return@launch
+                }
+            }
+            openArtistByName(artistName, onUnavailable)
+        }
+    }
+
     fun openArtistByName(artistName: String, onUnavailable: () -> Unit = {}) {
         val repo = discoveryRepository ?: return onUnavailable()
-        val trimmed = artistName.trim()
-        if (trimmed.isEmpty()) {
+        val full = artistName.trim()
+        if (full.isEmpty()) {
             onUnavailable()
             return
         }
+        // "A, B & C" or "A feat. B": the first name is the main artist.
+        val primary = full.split(Regex("""\s*(,|&|;|\bfeat\.?\b|\bft\.?\b|\bx\b)\s*""", RegexOption.IGNORE_CASE))
+            .firstOrNull { it.isNotBlank() }?.trim() ?: full
         viewModelScope.launch {
-            when (val res = repo.search(trimmed)) {
-                is AppResult.Success -> {
-                    val match = res.data.artists.firstOrNull {
-                        it.name.equals(trimmed, ignoreCase = true)
-                    } ?: res.data.artists.firstOrNull()
-                    if (match != null) {
-                        _pendingArtistRoute.value = match.id
-                    } else {
-                        onUnavailable()
-                    }
+            for (name in listOf(full, primary).distinct()) {
+                val artists = (repo.search(name) as? AppResult.Success)?.data?.artists.orEmpty()
+                val match = artists.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                if (match != null) {
+                    _pendingArtistRoute.value = match.id
+                    return@launch
                 }
-                is AppResult.Failure -> onUnavailable()
             }
+            onUnavailable()
         }
     }
 
@@ -234,5 +263,7 @@ class AppViewModel @Inject constructor(
         _pendingArtistRoute.value = null
     }
 }
+
+private val VIDEO_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
 
 private const val EXTRA_OPEN_NOW_PLAYING = "com.kyawzinlinn.sonora.OPEN_NOW_PLAYING"
