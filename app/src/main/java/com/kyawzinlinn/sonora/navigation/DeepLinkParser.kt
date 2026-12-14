@@ -39,6 +39,13 @@ object DeepLinkParser {
             }
         }
 
+        if (scheme == "https" && host == ShareLink.HOST) {
+            val path = uri.path.orEmpty()
+            if (!path.startsWith(ShareLink.PATH_PREFIX)) return null
+            val code = path.removePrefix(ShareLink.PATH_PREFIX).trim('/')
+            return ShareLink.decode(code)?.let { ParsedExternalIntent.PlayVideo(it) }
+        }
+
         if ((scheme == "https" || scheme == "http") && host in ALLOWED_YT_HOSTS) {
             if (host == "youtu.be") {
                 val id = uri.path.orEmpty().trim('/').substringBefore('/')

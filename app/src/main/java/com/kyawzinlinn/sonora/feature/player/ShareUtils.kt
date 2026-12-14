@@ -45,7 +45,8 @@ object ShareUtils {
         title: String,
         artist: String,
     ) {
-        val url = "https://music.youtube.com/watch?v=$trackId"
+        val url = com.kyawzinlinn.sonora.navigation.ShareLink.urlFor(trackId)
+            ?: "https://music.youtube.com/watch?v=$trackId"
         val shareText = "$title — $artist\n$url"
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"

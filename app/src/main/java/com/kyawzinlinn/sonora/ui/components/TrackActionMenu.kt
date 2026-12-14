@@ -620,7 +620,8 @@ private fun DetailLine(label: String, value: String?) {
 }
 
 internal fun copyTrackLink(context: Context, song: SongItem) {
-    val url = "https://music.youtube.com/watch?v=${song.id}"
+    val url = com.kyawzinlinn.sonora.navigation.ShareLink.urlFor(song.id)
+        ?: "https://music.youtube.com/watch?v=${song.id}"
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     clipboard.setPrimaryClip(ClipData.newPlainText(song.title, url))
     Toast.makeText(context.applicationContext, R.string.track_action_link_copied, Toast.LENGTH_SHORT).show()
