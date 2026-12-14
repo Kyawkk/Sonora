@@ -10,6 +10,13 @@ plugins {
 kotlin {
     jvm("desktop")
 
+    // The media-controls library is built with Kotlin 2.4 (metadata 2.4.0); this project compiles with
+    // 2.2. Its API is plain, so reading it with the version check off is safe, and this only affects
+    // the desktop launcher module.
+    compilerOptions {
+        freeCompilerArgs.add("-Xskip-metadata-version-check")
+    }
+
     sourceSets {
         val desktopMain by getting {
             dependencies {
