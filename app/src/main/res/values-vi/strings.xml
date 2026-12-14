@@ -426,4 +426,5 @@
     <string name="home_account_liked">Nhạc bạn đã thích</string>
     <string name="settings_account_expired">Phiên YouTube Music của bạn đã hết hạn. Hãy đăng nhập lại để xem tài khoản trên Trang chủ.</string>
     <string name="library_from_account">Từ tài khoản YouTube Music của bạn</string>
+    <string name="error_youtube_blocked">YouTube đang tạm chặn phát nhạc trên mạng này. Hãy thử lại sau hoặc đổi mạng.</string>
 </resources>

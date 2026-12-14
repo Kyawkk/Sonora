@@ -426,4 +426,5 @@
     <string name="home_account_liked">高く評価した曲</string>
     <string name="settings_account_expired">YouTube Music のセッションが終了しました。ホームでアカウントを表示するには、もう一度ログインしてください。</string>
     <string name="library_from_account">YouTube Music アカウントから</string>
+    <string name="error_youtube_blocked">このネットワークでは YouTube が再生を一時的にブロックしています。しばらくしてから再試行するか、ネットワークを切り替えてください。</string>
 </resources>

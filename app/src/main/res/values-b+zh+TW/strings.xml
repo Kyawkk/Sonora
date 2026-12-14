@@ -426,4 +426,5 @@
     <string name="home_account_liked">你喜歡的音樂</string>
     <string name="settings_account_expired">你的 YouTube Music 工作階段已失效。請重新登入，以便在首頁查看你的帳號。</string>
     <string name="library_from_account">來自你的 YouTube Music 帳號</string>
+    <string name="error_youtube_blocked">YouTube 暫時封鎖了此網路上的播放。請稍後再試或切換網路。</string>
 </resources>

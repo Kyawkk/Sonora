@@ -426,4 +426,5 @@
     <string name="home_account_liked">เพลงที่คุณถูกใจ</string>
     <string name="settings_account_expired">เซสชัน YouTube Music ของคุณสิ้นสุดแล้ว ลงชื่อเข้าใช้อีกครั้งเพื่อดูบัญชีของคุณในหน้าหลัก</string>
     <string name="library_from_account">จากบัญชี YouTube Music ของคุณ</string>
+    <string name="error_youtube_blocked">YouTube กำลังบล็อกการเล่นบนเครือข่ายนี้ชั่วคราว ลองใหม่ภายหลังหรือเปลี่ยนเครือข่าย</string>
 </resources>
