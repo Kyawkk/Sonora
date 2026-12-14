@@ -16,13 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
-import android.os.Build
-import android.view.View
-import android.view.WindowManager
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -86,36 +80,6 @@ fun SonoraGlassSheet(
     }
 }
 
-/**
- * A sheet lives in its own window, so Haze (which blurs content of the main window) often has
- * nothing to sample there. Ask the system compositor to blur whatever is behind the sheet's
- * window instead (Android 12+, when cross-window blur is enabled on the device).
- */
+/** Android asks the system compositor to blur behind the sheet's window; other platforms do nothing. */
 @Composable
-private fun SheetWindowBlur(radiusPx: Int) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-    val view = LocalView.current
-    DisposableEffect(view) {
-        try {
-            val wm = view.context.getSystemService(WindowManager::class.java)
-            if (wm != null && wm.isCrossWindowBlurEnabled) {
-                val dialogWindow = (view.parent as? DialogWindowProvider)?.window
-                if (dialogWindow != null) {
-                    dialogWindow.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                    dialogWindow.setBackgroundBlurRadius(radiusPx)
-                    dialogWindow.attributes = dialogWindow.attributes.also { it.blurBehindRadius = radiusPx }
-                } else {
-                    val root: View = view.rootView
-                    val lp = root.layoutParams as? WindowManager.LayoutParams
-                    if (lp != null) {
-                        lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                        lp.blurBehindRadius = radiusPx
-                        wm.updateViewLayout(root, lp)
-                    }
-                }
-            }
-        } catch (_: Throwable) {
-        }
-        onDispose { }
-    }
-}
+expect fun SheetWindowBlur(radiusPx: Int)

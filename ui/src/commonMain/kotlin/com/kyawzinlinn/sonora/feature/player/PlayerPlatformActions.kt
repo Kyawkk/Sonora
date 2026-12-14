@@ -10,6 +10,8 @@ import com.kyawzinlinn.sonora.domain.repository.DownloadItem
 class PlayerPlatformActions(
     val openCastSettings: () -> Unit = {},
     val shareTrack: (id: String, title: String, artist: String) -> Unit = { _, _, _ -> },
+    /** The link shown/copied for a song. */
+    val trackLink: (id: String) -> String = { "https://music.youtube.com/watch?v=$it" },
 )
 
 val LocalPlayerPlatformActions = compositionLocalOf { PlayerPlatformActions() }

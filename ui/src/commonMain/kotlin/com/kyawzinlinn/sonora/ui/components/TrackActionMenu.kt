@@ -1,10 +1,46 @@
 package com.kyawzinlinn.sonora.ui.components
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
-import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import org.jetbrains.compose.resources.stringResource
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.feature.player.LocalPlayerPlatformActions
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_add_to_playlist
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_add_to_queue_short
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_back
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_cancel
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_copy_link
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_create
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_download
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_go_to_album
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_go_to_artist
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_like
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_liked_short
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_more
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_play_next
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_share
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_song_details
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_start_radio
+import com.kyawzinlinn.sonora.core.designsystem.resources.detail_album
+import com.kyawzinlinn.sonora.core.designsystem.resources.detail_artist
+import com.kyawzinlinn.sonora.core.designsystem.resources.detail_availability
+import com.kyawzinlinn.sonora.core.designsystem.resources.detail_duration
+import com.kyawzinlinn.sonora.core.designsystem.resources.detail_offline_no
+import com.kyawzinlinn.sonora.core.designsystem.resources.detail_offline_yes
+import com.kyawzinlinn.sonora.core.designsystem.resources.detail_source
+import com.kyawzinlinn.sonora.core.designsystem.resources.detail_source_live
+import com.kyawzinlinn.sonora.core.designsystem.resources.detail_source_local
+import com.kyawzinlinn.sonora.core.designsystem.resources.detail_source_youtube
+import com.kyawzinlinn.sonora.core.designsystem.resources.detail_title
+import com.kyawzinlinn.sonora.core.designsystem.resources.detail_video_id
+import com.kyawzinlinn.sonora.core.designsystem.resources.download_status_completed
+import com.kyawzinlinn.sonora.core.designsystem.resources.library_new_playlist
+import com.kyawzinlinn.sonora.core.designsystem.resources.library_playlist_name_hint
+import com.kyawzinlinn.sonora.core.designsystem.resources.track_action_added_to_playlist
+import com.kyawzinlinn.sonora.core.designsystem.resources.track_action_link_copied
+import com.kyawzinlinn.sonora.core.designsystem.resources.track_action_no_playlists
+import com.kyawzinlinn.sonora.core.designsystem.resources.track_action_playing_next
+import com.kyawzinlinn.sonora.core.designsystem.resources.track_action_radio_started
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
@@ -70,23 +106,19 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.koin.compose.viewmodel.koinViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraMotion
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraShapes
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
 import com.kyawzinlinn.sonora.domain.model.SongItem
 import com.kyawzinlinn.sonora.domain.repository.LibraryPlaylist
-import com.kyawzinlinn.sonora.feature.player.ShareUtils
 import com.kyawzinlinn.sonora.feature.player.formatDurationMs
 
 import kotlinx.coroutines.launch
@@ -116,7 +148,7 @@ fun PlatformTrackOverflowMenuButton(
     IconButton(onClick = { showSheet = true }) {
         Icon(
             imageVector = Icons.Rounded.MoreVert,
-            contentDescription = stringResource(R.string.action_more),
+            contentDescription = stringResource(Res.string.action_more),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -153,7 +185,6 @@ private fun TrackActionsSheet(
     onGoToAlbum: ((String) -> Unit)?,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
     val hazeState = LocalHazeState.current
     val actions: TrackActionsViewModel? =
         if (LocalInspectionMode.current) null else koinViewModel<TrackActionsViewModel>()
@@ -167,15 +198,22 @@ private fun TrackActionsSheet(
     val artistId = song.artistId?.takeIf { it.isNotBlank() }
     val albumId = song.albumId?.takeIf { it.isNotBlank() }
 
+    val toast = LocalToaster.current
+    val msgPlayingNext = stringResource(Res.string.track_action_playing_next)
+    val msgRadioStarted = stringResource(Res.string.track_action_radio_started)
+    val msgAddedTemplate = stringResource(Res.string.track_action_added_to_playlist)
+    val msgLinkCopied = stringResource(Res.string.track_action_link_copied)
+    val platform = LocalPlayerPlatformActions.current
+    val clipboard = LocalClipboardManager.current
     val onResult: (TrackActionEvent) -> Unit = { event ->
         val message = when (event) {
-            TrackActionEvent.PlayingNext -> context.getString(R.string.track_action_playing_next)
-            TrackActionEvent.RadioStarted -> context.getString(R.string.track_action_radio_started)
+            TrackActionEvent.PlayingNext -> msgPlayingNext
+            TrackActionEvent.RadioStarted -> msgRadioStarted
             is TrackActionEvent.AddedToPlaylist ->
-                context.getString(R.string.track_action_added_to_playlist, event.playlistTitle)
+                msgAddedTemplate.replace(Regex("%(1\\$)?s"), event.playlistTitle)
             is TrackActionEvent.Error -> event.message
         }
-        Toast.makeText(context.applicationContext, message, Toast.LENGTH_SHORT).show()
+        toast(message)
     }
 
     // Animate the sheet away, then run the action (so navigation happens after it's gone).
@@ -216,18 +254,18 @@ private fun TrackActionsSheet(
                             if (!song.isLive) {
                                 QuickActionTile(
                                     icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
-                                    label = stringResource(R.string.action_play_next),
+                                    label = stringResource(Res.string.action_play_next),
                                     onClick = { closeThen { actions?.playNext(song, onResult) } },
                                 )
                             }
                             QuickActionTile(
                                 icon = Icons.AutoMirrored.Rounded.QueueMusic,
-                                label = stringResource(R.string.action_add_to_queue_short),
+                                label = stringResource(Res.string.action_add_to_queue_short),
                                 onClick = { closeThen(onAddToQueueClick) },
                             )
                             QuickActionTile(
                                 icon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                label = stringResource(if (isLiked) R.string.action_liked_short else R.string.action_like),
+                                label = stringResource(if (isLiked) Res.string.action_liked_short else Res.string.action_like),
                                 tint = if (isLiked) MaterialTheme.colorScheme.secondary else null,
                                 onClick = { closeThen(onToggleLike) },
                             )
@@ -235,7 +273,7 @@ private fun TrackActionsSheet(
                                 QuickActionTile(
                                     icon = if (isDownloaded) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
                                     label = stringResource(
-                                        if (isDownloaded) R.string.download_status_completed else R.string.action_download,
+                                        if (isDownloaded) Res.string.download_status_completed else Res.string.action_download,
                                     ),
                                     enabled = !isDownloaded,
                                     onClick = { closeThen(onDownloadClick) },
@@ -251,54 +289,57 @@ private fun TrackActionsSheet(
                         if (!song.isLive && !isLocal && actions != null) {
                             SheetRow(
                                 icon = Icons.Rounded.Radio,
-                                text = stringResource(R.string.action_start_radio),
+                                text = stringResource(Res.string.action_start_radio),
                                 onClick = { closeThen { actions.startRadio(song, onResult) } },
                             )
                         }
                         if (!song.isLive && actions != null) {
                             SheetRow(
                                 icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                                text = stringResource(R.string.action_add_to_playlist),
+                                text = stringResource(Res.string.action_add_to_playlist),
                                 onClick = { page = SheetPage.Playlists },
                             )
                         }
                         if (artistId != null && onGoToArtist != null) {
                             SheetRow(
                                 icon = Icons.Rounded.Person,
-                                text = stringResource(R.string.action_go_to_artist),
+                                text = stringResource(Res.string.action_go_to_artist),
                                 onClick = { closeThen { onGoToArtist(artistId) } },
                             )
                         }
                         if (albumId != null && onGoToAlbum != null) {
                             SheetRow(
                                 icon = Icons.Rounded.Album,
-                                text = stringResource(R.string.action_go_to_album),
+                                text = stringResource(Res.string.action_go_to_album),
                                 onClick = { closeThen { onGoToAlbum(albumId) } },
                             )
                         }
                         SheetRow(
                             icon = Icons.Rounded.Info,
-                            text = stringResource(R.string.action_song_details),
+                            text = stringResource(Res.string.action_song_details),
                             onClick = { page = SheetPage.Details },
                         )
                         if (canShare) {
                             SheetRow(
                                 icon = Icons.Rounded.Share,
-                                text = stringResource(R.string.action_share),
+                                text = stringResource(Res.string.action_share),
                                 onClick = {
-                                    closeThen { ShareUtils.shareTrack(context, song.id, song.title, song.artist) }
+                                    closeThen { platform.shareTrack(song.id, song.title, song.artist) }
                                 },
                             )
                             SheetRow(
                                 icon = Icons.Rounded.Link,
-                                text = stringResource(R.string.action_copy_link),
-                                onClick = { closeThen { copyTrackLink(context, song) } },
+                                text = stringResource(Res.string.action_copy_link),
+                                onClick = { closeThen {
+                                        clipboard.setText(AnnotatedString(platform.trackLink(song.id)))
+                                        toast(msgLinkCopied)
+                                    } },
                             )
                         }
                     }
 
                     SheetPage.Details -> {
-                        BackHandler { page = SheetPage.Actions }
+                        PlatformBackHandler { page = SheetPage.Actions }
                         SongDetailsPage(
                             song = song,
                             isLocal = isLocal,
@@ -308,7 +349,7 @@ private fun TrackActionsSheet(
                     }
 
                     SheetPage.Playlists -> {
-                        BackHandler { page = SheetPage.Actions }
+                        PlatformBackHandler { page = SheetPage.Actions }
                         if (actions != null) {
                             val playlists by actions.customPlaylists.collectAsStateWithLifecycle()
                             PlaylistPickerPage(
@@ -329,7 +370,7 @@ private fun TrackActionsSheet(
 }
 
 @Composable
-internal fun SongHeader(song: SongItem) {
+fun SongHeader(song: SongItem) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -426,7 +467,7 @@ private fun SheetRow(
 }
 
 @Composable
-internal fun PlaylistPickerPage(
+fun PlaylistPickerPage(
     playlists: List<LibraryPlaylist>,
     onBack: () -> Unit,
     onPlaylistSelected: (LibraryPlaylist) -> Unit,
@@ -445,11 +486,11 @@ internal fun PlaylistPickerPage(
             IconButton(onClick = { if (creating) creating = false else onBack() }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(R.string.action_back),
+                    contentDescription = stringResource(Res.string.action_back),
                 )
             }
             Text(
-                text = stringResource(if (creating) R.string.library_new_playlist else R.string.action_add_to_playlist),
+                text = stringResource(if (creating) Res.string.library_new_playlist else Res.string.action_add_to_playlist),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -465,7 +506,7 @@ internal fun PlaylistPickerPage(
                     value = newName,
                     onValueChange = { newName = it },
                     singleLine = true,
-                    placeholder = { Text(stringResource(R.string.library_playlist_name_hint)) },
+                    placeholder = { Text(stringResource(Res.string.library_playlist_name_hint)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(
@@ -475,25 +516,25 @@ internal fun PlaylistPickerPage(
                         .padding(top = SonoraSpacing.xs),
                 ) {
                     TextButton(onClick = { creating = false }) {
-                        Text(stringResource(R.string.action_cancel))
+                        Text(stringResource(Res.string.action_cancel))
                     }
                     TextButton(
                         onClick = { onCreatePlaylist(newName) },
                         enabled = newName.isNotBlank(),
                     ) {
-                        Text(stringResource(R.string.action_create))
+                        Text(stringResource(Res.string.action_create))
                     }
                 }
             }
         } else {
             SheetRow(
                 icon = Icons.Rounded.Add,
-                text = stringResource(R.string.library_new_playlist),
+                text = stringResource(Res.string.library_new_playlist),
                 onClick = { creating = true },
             )
             if (playlists.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.track_action_no_playlists),
+                    text = stringResource(Res.string.track_action_no_playlists),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = SonoraSpacing.lg, vertical = SonoraSpacing.sm),
@@ -562,19 +603,19 @@ private fun SongDetailsPage(
             IconButton(onClick = onBack) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(R.string.action_back),
+                    contentDescription = stringResource(Res.string.action_back),
                 )
             }
             Text(
-                text = stringResource(R.string.action_song_details),
+                text = stringResource(Res.string.action_song_details),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
         }
         val source = when {
-            isLocal -> stringResource(R.string.detail_source_local)
-            song.isLive -> stringResource(R.string.detail_source_live)
-            else -> stringResource(R.string.detail_source_youtube)
+            isLocal -> stringResource(Res.string.detail_source_local)
+            song.isLive -> stringResource(Res.string.detail_source_live)
+            else -> stringResource(Res.string.detail_source_youtube)
         }
         Column(
             modifier = Modifier
@@ -582,19 +623,19 @@ private fun SongDetailsPage(
                 .padding(horizontal = SonoraSpacing.lg, vertical = SonoraSpacing.xs),
             verticalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
         ) {
-            DetailLine(stringResource(R.string.detail_title), song.title)
-            DetailLine(stringResource(R.string.detail_artist), song.artist.takeIf { it.isNotBlank() })
-            DetailLine(stringResource(R.string.detail_album), song.album?.takeIf { it.isNotBlank() })
+            DetailLine(stringResource(Res.string.detail_title), song.title)
+            DetailLine(stringResource(Res.string.detail_artist), song.artist.takeIf { it.isNotBlank() })
+            DetailLine(stringResource(Res.string.detail_album), song.album?.takeIf { it.isNotBlank() })
             if (!song.isLive && song.durationMs > 0L) {
-                DetailLine(stringResource(R.string.detail_duration), formatDurationMs(song.durationMs))
+                DetailLine(stringResource(Res.string.detail_duration), formatDurationMs(song.durationMs))
             }
-            DetailLine(stringResource(R.string.detail_source), source)
+            DetailLine(stringResource(Res.string.detail_source), source)
             if (!isLocal && !song.isLive) {
                 DetailLine(
-                    stringResource(R.string.detail_availability),
-                    stringResource(if (isDownloaded) R.string.detail_offline_yes else R.string.detail_offline_no),
+                    stringResource(Res.string.detail_availability),
+                    stringResource(if (isDownloaded) Res.string.detail_offline_yes else Res.string.detail_offline_no),
                 )
-                DetailLine(stringResource(R.string.detail_video_id), song.id)
+                DetailLine(stringResource(Res.string.detail_video_id), song.id)
             }
         }
         Spacer(Modifier.size(SonoraSpacing.sm))
@@ -617,26 +658,4 @@ private fun DetailLine(label: String, value: String?) {
             )
         }
     }
-}
-
-internal fun copyTrackLink(context: Context, song: SongItem) {
-    val url = com.kyawzinlinn.sonora.navigation.ShareLink.urlFor(song.id)
-        ?: "https://music.youtube.com/watch?v=${song.id}"
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-    clipboard.setPrimaryClip(ClipData.newPlainText(song.title, url))
-    Toast.makeText(context.applicationContext, R.string.track_action_link_copied, Toast.LENGTH_SHORT).show()
-}
-
-/** The Android "more actions" menu, plugged into the shared screens through [LocalTrackOverflowMenu]. */
-val AndroidTrackOverflowMenu: @Composable (TrackMenuParams) -> Unit = { p ->
-    PlatformTrackOverflowMenuButton(
-        song = p.song,
-        isLiked = p.isLiked,
-        isDownloaded = p.isDownloaded,
-        onToggleLike = p.onToggleLike,
-        onDownloadClick = p.onDownloadClick,
-        onAddToQueueClick = p.onAddToQueueClick,
-        onGoToArtist = p.onGoToArtist,
-        onGoToAlbum = p.onGoToAlbum,
-    )
 }

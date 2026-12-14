@@ -109,7 +109,9 @@ class MainActivity : ComponentActivity() {
             ) {
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.kyawzinlinn.sonora.feature.player.LocalLyricsTextScale provides (prefs.lyricsTextPercent / 100f),
-                    com.kyawzinlinn.sonora.ui.components.LocalTrackOverflowMenu provides com.kyawzinlinn.sonora.ui.components.AndroidTrackOverflowMenu,
+                    com.kyawzinlinn.sonora.ui.components.LocalToaster provides androidx.compose.runtime.remember<(String) -> Unit> {
+                        { message -> android.widget.Toast.makeText(applicationContext, message, android.widget.Toast.LENGTH_SHORT).show() }
+                    },
                     com.kyawzinlinn.sonora.feature.player.LocalPlayerPlatformActions provides androidx.compose.runtime.remember {
                         com.kyawzinlinn.sonora.feature.player.PlayerPlatformActions(
                             openCastSettings = {
@@ -119,6 +121,9 @@ class MainActivity : ComponentActivity() {
                             },
                             shareTrack = { id, title, artist ->
                                 com.kyawzinlinn.sonora.feature.player.ShareUtils.shareTrack(this@MainActivity, id, title, artist)
+                            },
+                            trackLink = { id ->
+                                com.kyawzinlinn.sonora.navigation.ShareLink.urlFor(id) ?: "https://music.youtube.com/watch?v=$id"
                             },
                         )
                     },

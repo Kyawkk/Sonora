@@ -1,6 +1,9 @@
 package com.kyawzinlinn.sonora.app
 
 import androidx.compose.runtime.Composable
+import com.kyawzinlinn.sonora.feature.player.LocalPlayerPlatformActions
+import com.kyawzinlinn.sonora.feature.player.rememberPlayerPlatformActions
+import com.kyawzinlinn.sonora.ui.components.LocalToaster
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -118,6 +121,9 @@ fun SonoraApp() {
         useDynamicColor = appPrefs.useDynamicColor,
         usePureBlack = appPrefs.usePureBlack,
     ) {
+        CompositionLocalProvider(LocalToaster provides showMessage) {
+        val platformActions = rememberPlayerPlatformActions()
+        CompositionLocalProvider(LocalPlayerPlatformActions provides platformActions) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             var tab by remember { mutableStateOf(AppTab.Home) }
             val pages = remember { mutableStateListOf<Page>() }
@@ -339,6 +345,8 @@ fun SonoraApp() {
                     }
                 }
             }
+        }
+        }
         }
     }
 }
