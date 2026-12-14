@@ -66,7 +66,7 @@ class FfmpegAudioEngine : AudioEngine {
             if (!isCurrent(gen)) return
             sampleRate = g.sampleRate.takeIf { it > 0 } ?: 44_100
             length = (g.lengthInTime / 1_000L).coerceAtLeast(0L)
-            if (startPositionMs > 0L) g.audioTimestamp = startPositionMs * 1_000L
+            if (startPositionMs > 0L) g.setAudioTimestamp(startPositionMs * 1_000L)
 
             val format = AudioFormat(sampleRate.toFloat(), 16, 2, true, false)
             val sdl = AudioSystem.getSourceDataLine(format)
@@ -82,7 +82,7 @@ class FfmpegAudioEngine : AudioEngine {
                 val seek = seekRequestMs
                 if (seek >= 0L) {
                     seekRequestMs = -1L
-                    g.audioTimestamp = seek * 1_000L
+                    g.setAudioTimestamp(seek * 1_000L)
                     sdl.flush()
                     baseMs = seek
                     baseFrames = sdl.longFramePosition
