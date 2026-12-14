@@ -18,6 +18,10 @@ import com.kyawzinlinn.sonora.feature.settings.LocalSettingsPlatform
 import com.kyawzinlinn.sonora.feature.settings.SettingsActions
 import com.kyawzinlinn.sonora.feature.settings.SettingsContent
 import com.kyawzinlinn.sonora.feature.settings.SettingsPlatform
+import com.kyawzinlinn.sonora.feature.settings.SharedUpdatesPage
+import com.kyawzinlinn.sonora.feature.settings.sharedUpdatesSummary
+import com.kyawzinlinn.sonora.data.update.SharedUpdateState
+import com.kyawzinlinn.sonora.data.update.SharedUpdateTracker
 import com.kyawzinlinn.sonora.feature.settings.platformDefaultRegion
 import com.kyawzinlinn.sonora.ui.components.LocalToaster
 import kotlinx.coroutines.launch
@@ -25,7 +29,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.mp.KoinPlatform
 
 /** App version shown on Desktop and iOS. */
-private const val SONORA_VERSION = "1.0.3"
+private const val SONORA_VERSION = com.kyawzinlinn.sonora.di.APP_VERSION
 
 /**
  * Settings for Desktop and iOS: the same pages as Android. Rows that need Android-only features
@@ -80,12 +84,29 @@ fun SharedSettingsScreen(repository: UserPreferencesRepository, modifier: Modifi
             onShowMessage = toast,
         )
     }
-    CompositionLocalProvider(LocalSettingsPlatform provides SettingsPlatform()) {
+    val tracker = remember { koin.getOrNull<SharedUpdateTracker>() }
+    val update by (tracker?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(SharedUpdateState(currentVersion = SONORA_VERSION)) }).collectAsState()
+    val platform = if (tracker == null) {
+        SettingsPlatform()
+    } else {
+        SettingsPlatform(
+            updatesPage = {
+                SharedUpdatesPage(
+                    update = update,
+                    tracker = tracker,
+                    autoCheck = state.autoCheckUpdates,
+                    onAutoCheckChanged = { scope.launch { repository.setAutoCheckUpdates(it) } },
+                )
+            },
+        )
+    }
+    CompositionLocalProvider(LocalSettingsPlatform provides platform) {
         SettingsContent(
             state = state,
             actions = actions,
             automaticRegion = platformDefaultRegion(),
             versionName = SONORA_VERSION,
+            updatesSummary = if (tracker != null) sharedUpdatesSummary(update) else null,
             modifier = modifier,
         )
     }

@@ -111,6 +111,8 @@ fun RadioScreen(
                     )
                 }
             },
+            // The page wrapper already pads for the status bar.
+            windowInsets = androidx.compose.foundation.layout.WindowInsets(0),
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
         )
 

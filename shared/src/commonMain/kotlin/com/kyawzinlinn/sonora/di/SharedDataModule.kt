@@ -26,6 +26,7 @@ import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
 import com.kyawzinlinn.sonora.domain.repository.RadioRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
+import com.kyawzinlinn.sonora.data.update.SharedUpdateTracker
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
 
@@ -44,6 +45,9 @@ object StorageNames {
  * `DataStore<Preferences>` and two `TextFileStore`s named in [StorageNames], `NetworkStatus`,
  * and (optionally) `PlaybackController`, `DownloadRepository`, `LocalAudioRepository`.
  */
+/** Version shown and compared by the update check on Desktop and iOS. */
+const val APP_VERSION = "1.0.3"
+
 val sharedDataModule = module {
     single {
         Json {
@@ -65,6 +69,7 @@ val sharedDataModule = module {
     }
     single<SponsorBlockRepository> { SponsorBlockRepositoryImpl(get(), get()) }
 
+    single { SharedUpdateTracker(get(), get(), get<UserPreferencesRepository>(), APP_VERSION) }
     single { get<SonoraDatabase>().libraryDao() }
     single<LibraryRepository> { LibraryRepositoryImpl(get()) }
 

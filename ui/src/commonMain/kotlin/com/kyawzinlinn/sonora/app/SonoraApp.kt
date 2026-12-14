@@ -128,6 +128,7 @@ fun SonoraApp() {
         useDynamicColor = appPrefs.useDynamicColor,
         usePureBlack = appPrefs.usePureBlack,
     ) {
+        UpdatePrompt()
         CompositionLocalProvider(LocalToaster provides showMessage) {
         val platformActions = rememberPlayerPlatformActions()
         CompositionLocalProvider(LocalPlayerPlatformActions provides platformActions) {
