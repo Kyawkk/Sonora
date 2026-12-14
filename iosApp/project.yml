@@ -37,3 +37,15 @@ targets:
         script: |
           cd "$SRCROOT/.."
           ./gradlew :ui:embedAndSignAppleFrameworkForXcode
+schemes:
+  # Runs from Xcode use the optimized Release build (Debug Kotlin/Compose is far slower on a phone).
+  Sonora:
+    build:
+      targets:
+        Sonora: all
+    run:
+      config: Release
+    profile:
+      config: Release
+    archive:
+      config: Release
