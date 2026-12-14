@@ -1,7 +1,7 @@
 package com.kyawzinlinn.sonora.feature.player
 
 import kotlin.concurrent.Volatile
-import com.kyawzinlinn.sonora.ui.components.platformSupportsBlur
+import com.kyawzinlinn.sonora.ui.components.platformSupportsLineBlur
 import kotlin.time.TimeSource
 import com.kyawzinlinn.sonora.core.designsystem.resources.Res
 import com.kyawzinlinn.sonora.core.designsystem.resources.action_retry
@@ -367,7 +367,7 @@ fun SyncedLyricsView(
     val textColor = MaterialTheme.colorScheme.onSurface
     val haptics = LocalHapticFeedback.current
     val anchorFraction = if (fullScreen) 0.33f else 0.40f
-    val blurSupported = platformSupportsBlur()
+    val blurSupported = platformSupportsLineBlur()
 
     val listState = rememberLazyListState()
     val isDragged by listState.interactionSource.collectIsDraggedAsState()
@@ -587,7 +587,7 @@ private fun LyricLineItem(
                 this.alpha = alpha * entrance
                 translationY = (1f - entrance) * 22.dp.toPx()
                 transformOrigin = TransformOrigin(0f, 0.5f)
-                renderEffect = if (blurDp > 0.05f && platformSupportsBlur()) {
+                renderEffect = if (blurDp > 0.05f && platformSupportsLineBlur()) {
                     val radius = blurDp.dp.toPx()
                     BlurEffect(radius, radius, TileMode.Decal)
                 } else {

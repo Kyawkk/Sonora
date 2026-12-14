@@ -3,6 +3,14 @@ package com.kyawzinlinn.sonora.playback
 import com.kyawzinlinn.sonora.common.logWarn
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import platform.AVFoundation.AVPlayerItemFailedToPlayToEndTimeNotification
+import platform.AVFoundation.asset
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionCategoryPlayback
 import platform.AVFAudio.setActive
@@ -39,8 +47,11 @@ class AvPlayerAudioEngine : AudioEngine {
     private val player = AVPlayer()
     private var rate: Float = 1f
     private var observer: Any? = null
+    private var failObserver: Any? = null
     private var wantsPlaying = false
     private var readyReported = false
+    private var endedReported = false
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     init {
         runCatching {
@@ -48,6 +59,35 @@ class AvPlayerAudioEngine : AudioEngine {
             session.setCategory(AVAudioSessionCategoryPlayback, null)
             session.setActive(true, null)
         }.onFailure { logWarn("Sonora.Playback", "Audio session setup failed", it) }
+        // Readiness, failure and the end of a track are checked on a timer as well as through
+        // notifications, so a missed notification never leaves a finished song hanging.
+        scope.launch {
+            while (isActive) {
+                pollState()
+                checkEnded()
+                delay(400L)
+            }
+        }
+    }
+
+    private fun reportEnded() {
+        if (endedReported) return
+        endedReported = true
+        wantsPlaying = false
+        listener?.onEnded()
+    }
+
+    private fun checkEnded() {
+        if (endedReported || !readyReported || !wantsPlaying) return
+        val duration = durationMs
+        if (duration <= 0L) return
+        val position = rawPositionMs()
+        if (position >= duration - 300L && player.rate == 0f) reportEnded()
+    }
+
+    private fun rawPositionMs(): Long {
+        val seconds = CMTimeGetSeconds(player.currentTime())
+        return if (seconds.isNaN()) 0L else (seconds * 1000).toLong()
     }
 
     override fun load(uri: String, headers: Map<String, String>, autoPlay: Boolean, startPositionMs: Long) {
@@ -57,7 +97,9 @@ class AvPlayerAudioEngine : AudioEngine {
             return
         }
         observer?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
+        failObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
         readyReported = false
+        endedReported = false
         wantsPlaying = autoPlay
         val options: Map<Any?, *> = if (headers.isEmpty()) {
             emptyMap<Any?, Any?>()
@@ -69,7 +111,12 @@ class AvPlayerAudioEngine : AudioEngine {
             name = AVPlayerItemDidPlayToEndTimeNotification,
             `object` = item,
             queue = NSOperationQueue.mainQueue,
-        ) { _ -> listener?.onEnded() }
+        ) { _ -> reportEnded() }
+        failObserver = NSNotificationCenter.defaultCenter.addObserverForName(
+            name = AVPlayerItemFailedToPlayToEndTimeNotification,
+            `object` = item,
+            queue = NSOperationQueue.mainQueue,
+        ) { _ -> listener?.onError("Playback stopped unexpectedly.") }
         player.replaceCurrentItemWithPlayerItem(item)
         if (startPositionMs > 0L) seekTo(startPositionMs)
         listener?.onBuffering(true)
@@ -123,22 +170,25 @@ class AvPlayerAudioEngine : AudioEngine {
     }
 
     override val positionMs: Long
-        get() {
-            pollState()
-            val seconds = CMTimeGetSeconds(player.currentTime())
-            return if (seconds.isNaN()) 0L else (seconds * 1000).toLong()
-        }
+        get() = rawPositionMs()
 
     override val bufferedPositionMs: Long get() = positionMs
 
     override val durationMs: Long
         get() {
             val item = player.currentItem ?: return 0L
-            val seconds = CMTimeGetSeconds(item.duration)
+            val fromItem = CMTimeGetSeconds(item.duration)
+            val seconds = if (!fromItem.isNaN() && !fromItem.isInfinite() && fromItem > 0.0) {
+                fromItem
+            } else {
+                CMTimeGetSeconds(item.asset.duration)
+            }
             return if (seconds.isNaN() || seconds.isInfinite()) 0L else (seconds * 1000).toLong()
         }
 
     override fun release() {
+        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        failObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
         observer?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
         player.pause()
     }

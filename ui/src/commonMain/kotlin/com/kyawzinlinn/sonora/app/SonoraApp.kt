@@ -1,6 +1,12 @@
 package com.kyawzinlinn.sonora.app
 
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.runtime.Composable
+import com.kyawzinlinn.sonora.ui.motion.ArtworkHandoff
+import com.kyawzinlinn.sonora.ui.motion.LocalArtworkHandoff
+import com.kyawzinlinn.sonora.ui.motion.LocalSharedTransitionScope
+import com.kyawzinlinn.sonora.ui.motion.ProvideNavAnimatedScope
 import com.kyawzinlinn.sonora.feature.player.LocalPlayerPlatformActions
 import com.kyawzinlinn.sonora.feature.player.rememberPlayerPlatformActions
 import com.kyawzinlinn.sonora.ui.components.LocalToaster
@@ -95,6 +101,7 @@ private sealed interface Page {
 
 
 /** The whole Sonora app for Desktop and iOS: tabs, detail pages, MiniPlayer and Now Playing. */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun SonoraApp() {
     val koin = remember { KoinPlatform.getKoin() }
@@ -146,6 +153,8 @@ fun SonoraApp() {
             LaunchedEffect(snapshot.currentTrack == null) {
                 if (snapshot.currentTrack == null) nowPlayingOpen = false
             }
+            val artworkHandoff = remember { ArtworkHandoff() }
+            SharedTransitionLayout(Modifier.fillMaxSize()) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val useRail = maxWidth >= 600.dp
                 val isExpanded = maxWidth >= 840.dp
@@ -173,6 +182,8 @@ fun SonoraApp() {
                             CompositionLocalProvider(
                                 LocalMiniPlayerBottomPadding provides (bottomNavHeight + miniExtra),
                                 LocalHazeState provides hazeState,
+                                LocalSharedTransitionScope provides this@SharedTransitionLayout,
+                                LocalArtworkHandoff provides artworkHandoff,
                             ) {
                                 val target: Any = pages.lastOrNull() ?: tab
                                 fun depth(x: Any): Int = if (x is Page) {
@@ -198,12 +209,7 @@ fun SonoraApp() {
                                     // Home and the detail pages draw under the status bar themselves; the rest are padded.
                                     val edgeToEdge = current == AppTab.Home || current is Page.Playlist ||
                                         current is Page.Artist || current is Page.Category
-                                    Box(
-                                        Modifier
-                                            .fillMaxSize()
-                                            .background(MaterialTheme.colorScheme.background)
-                                            .then(if (edgeToEdge) Modifier else Modifier.statusBarsPadding()),
-                                    ) {
+                                    ProvideNavAnimatedScope(this, edgeToEdge = edgeToEdge) {
                                         when (current) {
                                             is Page.Playlist -> PlaylistDetailScreen(
                                                 currentPlayingTrackId = playingId,
@@ -293,6 +299,8 @@ fun SonoraApp() {
                                     onPlayPauseClick = playback::togglePlayPause,
                                     onNextClick = playback::skipToNext,
                                     hazeState = hazeState,
+                                    sharedTransitionScope = this@SharedTransitionLayout,
+                                    animatedVisibilityScope = this@AnimatedVisibility,
                                 )
                             }
                         }
@@ -346,10 +354,13 @@ fun SonoraApp() {
                     onSetSleepTimerEndOfSong = playback::setSleepTimerEndOfSong,
                     onCancelSleepTimer = playback::cancelSleepTimer,
                     onSetPlaybackSpeed = playback::setPlaybackSpeed,
+                    sharedTransitionScope = this@SharedTransitionLayout,
+                    animatedVisibilityScope = this@AnimatedVisibility,
                 )
                         }
                     }
                 }
+            }
             }
         }
         }
