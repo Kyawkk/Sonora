@@ -32,6 +32,8 @@ kotlin {
             api(project(":core:designsystem"))
             api(libs.koin.compose.viewmodel)
             api(libs.androidx.lifecycle.runtime.compose.kmp)
+            api(libs.haze)
+            api(libs.haze.materials)
         }
         androidMain.dependencies {
             implementation(libs.androidx.palette.ktx)
