@@ -688,6 +688,10 @@ object InnerTubeParser {
                 sorted.lastOrNull { audioCompatibilityScore(it) == maxScore } ?: sorted.last()
             }
         }
+        println(
+            "Sonora: stream mime=${chosen["mimeType"]?.asStringOrNull()} bitrate=${chosen["bitrate"]?.asIntOrNull()} " +
+                "rate=${chosen["audioSampleRate"]?.asStringOrNull()} approxMs=${chosen["approxDurationMs"]?.asStringOrNull()} quality=$quality",
+        )
         return chosen["url"]?.asStringOrNull()
     }
 

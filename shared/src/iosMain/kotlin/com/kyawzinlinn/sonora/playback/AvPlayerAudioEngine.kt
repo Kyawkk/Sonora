@@ -170,6 +170,7 @@ class AvPlayerAudioEngine : AudioEngine {
         when (item.status) {
             AVPlayerItemStatusReadyToPlay -> if (!readyReported) {
                 readyReported = true
+                println("Sonora: ready, player length=${durationMs} ms, rate=${player.rate}")
                 listener?.onBuffering(false)
                 listener?.onReady(durationMs)
             }
