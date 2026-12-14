@@ -366,7 +366,6 @@ fun ArtistDetailScreen(
                                     ) { listBody() }
                                 }
                             }
-                            }
                         }
                     }
                 }
