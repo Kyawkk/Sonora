@@ -10,7 +10,7 @@ class SyncCryptoTest {
     @Test
     fun sealAndOpen_roundtripRestoresPlaintext() {
         val pin = SyncCrypto.generatePairingPin()
-        assertEquals(6, pin.length)
+        assertEquals(SyncCrypto.PIN_LENGTH, pin.length)
         assertTrue(pin.all { it.isDigit() })
 
         val salt = SyncCrypto.generateSalt()
