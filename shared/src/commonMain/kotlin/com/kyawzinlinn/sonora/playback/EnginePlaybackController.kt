@@ -31,8 +31,18 @@ class EnginePlaybackController(
 ) : PlaybackController, AudioEngine.Listener {
 
     private val lock = SimpleLock()
-    private val _snapshot = MutableStateFlow(PlaybackSnapshot())
-    override val snapshot: StateFlow<PlaybackSnapshot> = _snapshot.asStateFlow()
+    /** The snapshot, with `currentTrack` always kept in step with the queue and current index. */
+    private class SnapshotHolder {
+        val flow = MutableStateFlow(PlaybackSnapshot())
+        var value: PlaybackSnapshot
+            get() = flow.value
+            set(next) {
+                flow.value = next.copy(currentTrack = next.queue.getOrNull(next.currentIndex))
+            }
+    }
+
+    private val _snapshot = SnapshotHolder()
+    override val snapshot: StateFlow<PlaybackSnapshot> = _snapshot.flow.asStateFlow()
 
     override val positionFlow: Flow<PlaybackPosition> = flow {
         while (true) {
