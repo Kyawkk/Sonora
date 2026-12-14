@@ -1,5 +1,12 @@
 package com.kyawzinlinn.sonora.feature.home
 
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_see_all
+import com.kyawzinlinn.sonora.core.designsystem.resources.home_favorite_artists
+import com.kyawzinlinn.sonora.core.designsystem.resources.home_live_radio
+import com.kyawzinlinn.sonora.core.designsystem.resources.home_mood_empty
+import com.kyawzinlinn.sonora.core.designsystem.resources.home_recommended_songs
+import com.kyawzinlinn.sonora.core.designsystem.resources.home_suggested_playlists
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animate
@@ -75,18 +82,15 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
 import com.kyawzinlinn.sonora.core.designsystem.component.EmptyState
 import com.kyawzinlinn.sonora.core.designsystem.component.ErrorState
@@ -247,7 +251,7 @@ internal fun LazyListScope.homeMoodSection(
                     }
                     if (!loading && moodTracks.isEmpty() && playlists.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.home_mood_empty),
+                            text = stringResource(Res.string.home_mood_empty),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.sm),
@@ -280,8 +284,8 @@ internal fun LazyListScope.homeRadioSection(
         // Live radio: station logos you can start with one tap; "See all" opens the radio screen.
         item(key = "radio_hdr", contentType = "section_header") {
             SectionHeader(
-                title = stringResource(R.string.home_live_radio),
-                actionLabel = stringResource(R.string.action_see_all),
+                title = stringResource(Res.string.home_live_radio),
+                actionLabel = stringResource(Res.string.action_see_all),
                 onActionClick = onRadioClick,
             )
         }
@@ -410,7 +414,7 @@ internal fun LazyListScope.homeFavoriteArtistsSection(
     onArtistClick: (String) -> Unit,
 ) {
     item(key = "fav_artists_hdr", contentType = "section_header") {
-        SectionHeader(title = stringResource(R.string.home_favorite_artists))
+        SectionHeader(title = stringResource(Res.string.home_favorite_artists))
     }
     item(key = "fav_artists_row", contentType = "artist_carousel") {
         LazyRow(
@@ -496,7 +500,7 @@ internal fun LazyListScope.homeShelvesSection(
             item(key = "${shelf.id}_pl_hdr", contentType = "section_header") {
                 SectionHeader(
                     title = shelf.title,
-                    actionLabel = if (!shelf.browseId.isNullOrBlank() || shelf.playlists.size > 4) stringResource(R.string.action_see_all) else null,
+                    actionLabel = if (!shelf.browseId.isNullOrBlank() || shelf.playlists.size > 4) stringResource(Res.string.action_see_all) else null,
                     onActionClick = if (!shelf.browseId.isNullOrBlank() || shelf.playlists.size > 4) {
                         { onSeeAllClick(shelf) }
                     } else {
@@ -531,7 +535,7 @@ internal fun LazyListScope.homeShelvesSection(
             item(key = "${shelf.id}_songs_hdr", contentType = "section_header") {
                 SectionHeader(
                     title = shelf.title,
-                    actionLabel = stringResource(R.string.action_see_all),
+                    actionLabel = stringResource(Res.string.action_see_all),
                     onActionClick = { onSeeAllClick(shelf) },
                 )
             }
@@ -568,7 +572,7 @@ internal fun LazyListScope.homeFallbackSection(
     val onPlaylistClick = tracks.onPlaylistClick
     if (suggestedPlaylists.isNotEmpty()) {
         item(key = "playlists_header", contentType = "section_header") {
-            SectionHeader(title = stringResource(R.string.home_suggested_playlists))
+            SectionHeader(title = stringResource(Res.string.home_suggested_playlists))
         }
         item(key = "playlists_row", contentType = "carousel") {
             LazyRow(
@@ -593,7 +597,7 @@ internal fun LazyListScope.homeFallbackSection(
 
     if (recommendedSongs.isNotEmpty()) {
         item(key = "songs_header", contentType = "section_header") {
-            SectionHeader(title = stringResource(R.string.home_recommended_songs))
+            SectionHeader(title = stringResource(Res.string.home_recommended_songs))
         }
         itemsIndexed(
             items = recommendedSongs,

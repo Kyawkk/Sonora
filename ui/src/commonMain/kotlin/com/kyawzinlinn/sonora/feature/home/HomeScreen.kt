@@ -1,5 +1,14 @@
 package com.kyawzinlinn.sonora.feature.home
 
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_retry
+import com.kyawzinlinn.sonora.core.designsystem.resources.home_because_you_listened
+import com.kyawzinlinn.sonora.core.designsystem.resources.home_browse_genres
+import com.kyawzinlinn.sonora.core.designsystem.resources.home_empty_subtitle
+import com.kyawzinlinn.sonora.core.designsystem.resources.home_empty_title
+import com.kyawzinlinn.sonora.core.designsystem.resources.home_mood_all
+import com.kyawzinlinn.sonora.core.designsystem.resources.home_recently_played
+import com.kyawzinlinn.sonora.core.designsystem.resources.home_title
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -55,13 +64,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.kyawzinlinn.sonora.feature.player.rememberArtworkAccentColor
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import org.koin.compose.viewmodel.koinViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
 import com.kyawzinlinn.sonora.core.designsystem.component.EmptyState
 import com.kyawzinlinn.sonora.core.designsystem.component.GenreCategory
@@ -194,9 +201,9 @@ fun HomeScreen(
                 HomeUiState.Loading -> HomeLoadingSkeleton(modifier = Modifier.statusBarsPadding())
                 is HomeUiState.Error -> ErrorState(
                     modifier = Modifier.statusBarsPadding(),
-                    title = stringResource(R.string.home_title),
+                    title = stringResource(Res.string.home_title),
                     message = state.message,
-                    retryLabel = stringResource(R.string.action_retry),
+                    retryLabel = stringResource(Res.string.action_retry),
                     onRetry = { viewModel.refresh() },
                 )
                 is HomeUiState.Content -> {
@@ -204,8 +211,8 @@ fun HomeScreen(
                     if (feed.shelves.isEmpty() && feed.suggestedPlaylists.isEmpty() && feed.recommendedSongs.isEmpty()) {
                         EmptyState(
                             modifier = Modifier.statusBarsPadding(),
-                            title = stringResource(R.string.home_empty_title),
-                            subtitle = stringResource(R.string.home_empty_subtitle),
+                            title = stringResource(Res.string.home_empty_title),
+                            subtitle = stringResource(Res.string.home_empty_subtitle),
                         )
                     } else {
                         HomeContent(
@@ -280,7 +287,7 @@ internal fun HomeContent(
     onRadioClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val fallbackTitle = stringResource(R.string.home_browse_genres)
+    val fallbackTitle = stringResource(Res.string.home_browse_genres)
     val categoryRows = remember(browseSections, fallbackTitle) {
         buildCategoryRows(browseSections, fallbackTitle)
     }
@@ -415,7 +422,7 @@ internal fun HomeContent(
                 headerKey = "recent_songs_hdr",
                 rowKey = "recent_songs_row",
                 itemKeyPrefix = "recent",
-                title = { stringResource(R.string.home_recently_played) },
+                title = { stringResource(Res.string.home_recently_played) },
                 songs = recentSongs,
                 currentPlayingTrackId = currentPlayingTrackId,
                 onSongClick = onRecentSongClick,
@@ -426,7 +433,7 @@ internal fun HomeContent(
                 headerKey = "because_hdr",
                 rowKey = "because_row",
                 itemKeyPrefix = "because",
-                title = { stringResource(R.string.home_because_you_listened, becauseYouListened.seedTitle) },
+                title = { stringResource(Res.string.home_because_you_listened, becauseYouListened.seedTitle) },
                 songs = becauseYouListened.songs,
                 currentPlayingTrackId = currentPlayingTrackId,
                 onSongClick = onBecauseSongClick,
@@ -452,57 +459,7 @@ internal fun HomeContent(
     }
 }
 
-@Preview(showBackground = true)
-@Composable
-internal fun HomeContentPreview() {
-    SonoraTheme(useDynamicColor = false) {
-        Surface {
-            HomeContent(
-                shelves = listOf(
-                    HomeShelf(
-                        id = "popular",
-                        title = "Popular now",
-                        playlists = listOf(
-                            PlaylistSummary(id = "1", title = "Top Hits", subtitle = "Trending"),
-                            PlaylistSummary(id = "2", title = "Night Drive", subtitle = "Synthwave"),
-                        ),
-                    ),
-                    HomeShelf(
-                        id = "recommended",
-                        title = "Recommended for you",
-                        songs = listOf(
-                            SongItem(id = "s1", title = "Midnight City", artist = "M83", durationMs = 243_000L),
-                            SongItem(id = "s2", title = "Resonance", artist = "HOME", durationMs = 212_000L),
-                        ),
-                    ),
-                ),
-                suggestedPlaylists = emptyList(),
-                recommendedSongs = emptyList(),
-                currentPlayingTrackId = "s1",
-                likedSongIds = setOf("s1"),
-                downloadedSongIds = setOf("s2"),
-                onPlaylistClick = {},
-                onArtistClick = {},
-                favoriteArtists = emptyList(),
-                recentSongs = emptyList(),
-                selectedMood = null,
-                moodChips = HomeMood.FALLBACK,
-                moodSongs = emptyList(),
-                moodPlaylists = emptyList(),
-                isMoodLoading = false,
-                browseSections = emptyList(),
-                becauseYouListened = null,
-                onMoodSelected = {},
-                onSongClick = {},
-                onRecentSongClick = {},
-                onToggleLike = {},
-                onDownloadSong = {},
-                onAddToQueue = {},
-                onRadioClick = {},
-            )
-        }
-    }
-}
+
 
 internal data class MoodSectionState(
     val mood: HomeMood?,
@@ -667,7 +624,7 @@ internal fun HomeMotionHeader(
         )
         HomeHeaderLayout(progressProvider = progressProvider) {
             Text(
-                text = stringResource(R.string.home_title),
+                text = stringResource(Res.string.home_title),
                 style = MaterialTheme.typography.displaySmall.copy(
                     fontWeight = FontWeight.Bold,
                     fontSize = HomeTitleExpandedSize,
@@ -763,7 +720,7 @@ internal fun MoodChipsRow(
             SonoraPillTab(
                 selected = selectedMood == null,
                 onClick = { onMoodSelected(null) },
-                label = stringResource(R.string.home_mood_all),
+                label = stringResource(Res.string.home_mood_all),
             )
         }
         items(

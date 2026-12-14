@@ -1,6 +1,5 @@
 package com.kyawzinlinn.sonora.ui.components
 
-import android.os.Build
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -30,7 +29,7 @@ fun BlurredArtworkBackdrop(
     alpha: Float,
     modifier: Modifier = Modifier,
 ) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    if (!platformSupportsBlur()) return
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val base = 40.dp
         // Cover the longer side (artwork is square), with a little bleed past the edges.
