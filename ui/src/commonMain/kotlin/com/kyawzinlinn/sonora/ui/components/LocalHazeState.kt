@@ -27,7 +27,8 @@ fun Modifier.sonoraFrostedGlass(
     hazeState: HazeState? = LocalHazeState.current,
     block: (HazeEffectScope.() -> Unit)? = null,
 ): Modifier {
-    val glassModifier = if (hazeState != null) {
+    val live = hazeState != null && platformSupportsGlassBlur()
+    val glassModifier = if (live && hazeState != null) {
         if (block != null) {
             Modifier.hazeEffect(
                 state = hazeState,
@@ -44,7 +45,7 @@ fun Modifier.sonoraFrostedGlass(
         Modifier
     }
 
-    val fallbackModifier = if (hazeState == null) {
+    val fallbackModifier = if (!live) {
         Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f))
     } else {
         Modifier

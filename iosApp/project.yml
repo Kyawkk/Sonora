@@ -21,7 +21,6 @@ targets:
       properties:
         CFBundleDisplayName: Sonora
         UILaunchScreen: {}
-        CADisableMinimumFrameDurationOnPhone: true
         UIBackgroundModes: [audio]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         NSAppTransportSecurity:

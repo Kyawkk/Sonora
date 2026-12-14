@@ -8,3 +8,9 @@ expect fun platformSupportsBlur(): Boolean
  * (Desktop, iOS) one blur layer per line makes scrolling stutter, so depth there is opacity and scale only.
  */
 expect fun platformSupportsLineBlur(): Boolean
+
+/**
+ * Whether bars and the mini player may blur the content behind them live. On iPhone the per-frame
+ * background blur is the biggest energy cost, so there they use a flat translucent surface instead.
+ */
+expect fun platformSupportsGlassBlur(): Boolean
