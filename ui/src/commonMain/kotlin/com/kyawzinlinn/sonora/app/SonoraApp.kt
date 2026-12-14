@@ -42,6 +42,8 @@ import com.kyawzinlinn.sonora.feature.search.SearchScreen
 import com.kyawzinlinn.sonora.feature.search.SearchViewModel
 import com.kyawzinlinn.sonora.playback.model.PlaybackStatus
 import org.koin.mp.KoinPlatform
+import com.kyawzinlinn.sonora.data.preferences.AppPreferences
+import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
 
 /** A page opened on top of the tabs. */
 private sealed interface Page {
@@ -71,7 +73,13 @@ fun SonoraApp() {
     snapshot.error?.let { err ->
         LaunchedEffect(err) { showMessage("Playback error: ${err.message}") }
     }
-    SonoraTheme {
+    val settingsRepository = remember { koin.get<UserPreferencesRepository>() }
+    val appPrefs by remember { settingsRepository.preferences }.collectAsState(AppPreferences())
+    SonoraTheme(
+        themeMode = appPrefs.themeMode,
+        useDynamicColor = appPrefs.useDynamicColor,
+        usePureBlack = appPrefs.usePureBlack,
+    ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             var tab by remember { mutableStateOf("home") }
             val pages = remember { mutableStateListOf<Page>() }
@@ -88,6 +96,7 @@ fun SonoraApp() {
                     TextButton(onClick = { pages.clear(); tab = "search" }) { Text("Search") }
                     TextButton(onClick = { pages.clear(); tab = "library" }) { Text("Library") }
                     TextButton(onClick = { pages.clear(); tab = "radio" }) { Text("Radio") }
+                    TextButton(onClick = { pages.clear(); tab = "settings" }) { Text("Settings") }
                 }
                 Box(Modifier.weight(1f)) {
                     val page = pages.lastOrNull()
