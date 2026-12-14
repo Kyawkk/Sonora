@@ -248,7 +248,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeContent(
+internal fun HomeContent(
     shelves: List<HomeShelf>,
     suggestedPlaylists: List<PlaylistSummary>,
     recommendedSongs: List<SongItem>,
@@ -880,136 +880,9 @@ private fun HomeContent(
     }
 }
 
-@Composable
-private fun SongCarouselCard(
-    song: SongItem,
-    isCurrent: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .width(132.dp)
-            .clip(SonoraShapes.medium)
-            .clickable(onClick = onClick)
-            .padding(bottom = SonoraSpacing.xxs),
-    ) {
-        ArtworkThumbnail(
-            imageUrl = song.artworkUrl,
-            contentDescription = song.title,
-            size = 132.dp,
-            shape = SonoraShapes.medium,
-        )
-        Spacer(modifier = Modifier.height(SonoraSpacing.xs))
-        Text(
-            text = song.title,
-            style = MaterialTheme.typography.titleSmall,
-            color = if (isCurrent) {
-                MaterialTheme.colorScheme.secondary
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = song.artist,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun RadioQuickCard(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = SonoraShapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Row(
-            modifier = Modifier.padding(SonoraSpacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Radio,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.home_radio_banner),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.home_radio_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun PlaylistCarouselCard(
-    playlist: PlaylistSummary,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    /** Unique on screen (include the row); enables the cover → page header transition. */
-    sharedKey: String? = null,
-) {
-    val handoff = LocalArtworkHandoff.current
-    Column(
-        modifier = modifier
-            .width(SonoraIconSize.artworkLarge)
-            .clickable {
-                if (sharedKey != null) {
-                    handoff?.prepare(PendingArtwork(playlist.id, sharedKey, playlist.artworkUrl, playlist.title))
-                }
-                onClick()
-            },
-    ) {
-        ArtworkThumbnail(
-            imageUrl = playlist.artworkUrl,
-            contentDescription = playlist.title,
-            size = SonoraIconSize.artworkLarge,
-            shape = SonoraShapes.medium,
-            modifier = Modifier.sharedArtwork(sharedKey, SonoraShapes.medium),
-        )
-        Spacer(modifier = Modifier.height(SonoraSpacing.xs))
-        Text(
-            text = playlist.title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (playlist.subtitle.isNotBlank()) {
-            Text(
-                text = playlist.subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
 @Preview(showBackground = true)
 @Composable
-private fun HomeContentPreview() {
+internal fun HomeContentPreview() {
     SonoraTheme(useDynamicColor = false) {
         Surface {
             HomeContent(
@@ -1059,20 +932,20 @@ private fun HomeContentPreview() {
     }
 }
 
-private data class MoodSectionState(
+internal data class MoodSectionState(
     val mood: HomeMood?,
     val loading: Boolean,
     val songs: List<SongItem>,
     val playlists: List<PlaylistSummary>,
 )
 
-private data class HomeCategoryCard(
+internal data class HomeCategoryCard(
     val category: GenreCategory,
     val browseId: String?,
     val params: String?,
 )
 
-private data class HomeCategoryRow(
+internal data class HomeCategoryRow(
     val title: String,
     val cards: List<HomeCategoryCard>,
 )
@@ -1082,7 +955,7 @@ private data class HomeCategoryRow(
  * (darkened into a gradient so white text stays readable). Falls back to the built-in genre list
  * when nothing could be loaded, in which case tapping a card runs a search for its title.
  */
-private fun buildCategoryRows(
+internal fun buildCategoryRows(
     sections: List<BrowseCategorySection>,
     fallbackTitle: String,
 ): List<HomeCategoryRow> {
@@ -1116,10 +989,10 @@ private fun buildCategoryRows(
 
 internal val HomeHeaderExpandedHeight = 124.dp
 /** How far down the artwork-tinted wash at the top of Home reaches. */
-private val HomeTopWashHeight = 380.dp
+internal val HomeTopWashHeight = 380.dp
 
 /** Smoothstep-eased stops so the gradient has no visible start/end edge (and less banding). */
-private fun easedWash(tint: Color, strength: Float): Array<Pair<Float, Color>> =
+internal fun easedWash(tint: Color, strength: Float): Array<Pair<Float, Color>> =
     Array(9) { i ->
         val t = i / 8f
         val eased = 1f - t * t * (3f - 2f * t)
@@ -1127,7 +1000,7 @@ private fun easedWash(tint: Color, strength: Float): Array<Pair<Float, Color>> =
     }
 
 @Composable
-private fun HomeArtworkWash(
+internal fun HomeArtworkWash(
     artworkUrl: String?,
     tint: Color,
     strength: Float,
@@ -1181,7 +1054,7 @@ internal val HomeHeaderCollapsedHeight = 60.dp
  * scaled with a graphics layer instead of changing its font size, so no text is re-laid-out.
  */
 @Composable
-private fun HomeMotionHeader(
+internal fun HomeMotionHeader(
     progressProvider: () -> Float,
     hazeState: HazeState,
     selectedMood: HomeMood?,
@@ -1246,12 +1119,12 @@ private fun HomeMotionHeader(
     }
 }
 
-private val HomeTitleExpandedSize = 36.sp
-private const val HomeTitleCollapsedScale = 22f / 36f
+internal val HomeTitleExpandedSize = 36.sp
+internal const val HomeTitleCollapsedScale = 22f / 36f
 
 /** Lays out the title and the chips for the current scroll progress, entirely in the layout phase. */
 @Composable
-private fun HomeHeaderLayout(
+internal fun HomeHeaderLayout(
     progressProvider: () -> Float,
     content: @Composable () -> Unit,
 ) {
@@ -1299,7 +1172,7 @@ private fun HomeHeaderLayout(
 
 /** Mood chips (All + YouTube Music moods); keeps the selected chip in view. */
 @Composable
-private fun MoodChipsRow(
+internal fun MoodChipsRow(
     selectedMood: HomeMood?,
     moodChips: List<HomeMood>,
     onMoodSelected: (HomeMood?) -> Unit,

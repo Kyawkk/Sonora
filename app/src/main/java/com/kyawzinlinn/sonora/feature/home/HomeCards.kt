@@ -1,0 +1,253 @@
+package com.kyawzinlinn.sonora.feature.home
+
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.animation.core.animate
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import com.kyawzinlinn.sonora.feature.player.rememberArtworkAccentColor
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyawzinlinn.sonora.R
+import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
+import com.kyawzinlinn.sonora.core.designsystem.component.EmptyState
+import com.kyawzinlinn.sonora.core.designsystem.component.GenreCategory
+import com.kyawzinlinn.sonora.core.designsystem.component.GenreCategoryCard
+import com.kyawzinlinn.sonora.core.designsystem.component.SonoraGenreCategories
+import com.kyawzinlinn.sonora.core.designsystem.component.SonoraAnimatedListItem
+import com.kyawzinlinn.sonora.core.designsystem.component.ErrorState
+import com.kyawzinlinn.sonora.core.designsystem.component.HomeLoadingSkeleton
+import com.kyawzinlinn.sonora.core.designsystem.component.SectionHeader
+import com.kyawzinlinn.sonora.core.designsystem.component.ShimmerBox
+import com.kyawzinlinn.sonora.core.designsystem.component.SonoraPillTab
+import com.kyawzinlinn.sonora.core.designsystem.component.TrackRow
+import com.kyawzinlinn.sonora.core.designsystem.component.rememberShimmerProgress
+import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraIconSize
+import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraMotion
+import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraShapes
+import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
+import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraTheme
+import com.kyawzinlinn.sonora.domain.model.PlaylistSummary
+import com.kyawzinlinn.sonora.domain.model.SongItem
+import com.kyawzinlinn.sonora.domain.repository.BrowseCategorySection
+import com.kyawzinlinn.sonora.domain.repository.FavoriteArtist
+import com.kyawzinlinn.sonora.ui.components.LocalMiniPlayerBottomPadding
+import com.kyawzinlinn.sonora.domain.repository.HomeShelf
+import com.kyawzinlinn.sonora.feature.player.formatDurationMs
+import com.kyawzinlinn.sonora.ui.components.TrackOverflowMenuButton
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import com.kyawzinlinn.sonora.domain.model.RadioStation
+import com.kyawzinlinn.sonora.feature.radio.RadioStationTile
+import com.kyawzinlinn.sonora.ui.motion.LocalArtworkHandoff
+import com.kyawzinlinn.sonora.ui.motion.PendingArtwork
+import com.kyawzinlinn.sonora.ui.motion.sharedArtwork
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawBehind
+import com.kyawzinlinn.sonora.ui.components.BlurredArtworkBackdrop
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.Box
+import kotlinx.coroutines.launch
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.runtime.snapshotFlow
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import com.kyawzinlinn.sonora.ui.components.sonoraFrostedGlass
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Dp
+
+@Composable
+internal fun SongCarouselCard(
+    song: SongItem,
+    isCurrent: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .width(132.dp)
+            .clip(SonoraShapes.medium)
+            .clickable(onClick = onClick)
+            .padding(bottom = SonoraSpacing.xxs),
+    ) {
+        ArtworkThumbnail(
+            imageUrl = song.artworkUrl,
+            contentDescription = song.title,
+            size = 132.dp,
+            shape = SonoraShapes.medium,
+        )
+        Spacer(modifier = Modifier.height(SonoraSpacing.xs))
+        Text(
+            text = song.title,
+            style = MaterialTheme.typography.titleSmall,
+            color = if (isCurrent) {
+                MaterialTheme.colorScheme.secondary
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = song.artist,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+internal fun RadioQuickCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        shape = SonoraShapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.padding(SonoraSpacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Radio,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.home_radio_banner),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.home_radio_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PlaylistCarouselCard(
+    playlist: PlaylistSummary,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** Unique on screen (include the row); enables the cover → page header transition. */
+    sharedKey: String? = null,
+) {
+    val handoff = LocalArtworkHandoff.current
+    Column(
+        modifier = modifier
+            .width(SonoraIconSize.artworkLarge)
+            .clickable {
+                if (sharedKey != null) {
+                    handoff?.prepare(PendingArtwork(playlist.id, sharedKey, playlist.artworkUrl, playlist.title))
+                }
+                onClick()
+            },
+    ) {
+        ArtworkThumbnail(
+            imageUrl = playlist.artworkUrl,
+            contentDescription = playlist.title,
+            size = SonoraIconSize.artworkLarge,
+            shape = SonoraShapes.medium,
+            modifier = Modifier.sharedArtwork(sharedKey, SonoraShapes.medium),
+        )
+        Spacer(modifier = Modifier.height(SonoraSpacing.xs))
+        Text(
+            text = playlist.title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (playlist.subtitle.isNotBlank()) {
+            Text(
+                text = playlist.subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
