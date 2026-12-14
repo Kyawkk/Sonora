@@ -37,6 +37,7 @@ kotlin {
         }
         androidMain.dependencies {
             implementation(libs.androidx.palette.ktx)
+            implementation(libs.androidx.activity.compose)
         }
     }
 }

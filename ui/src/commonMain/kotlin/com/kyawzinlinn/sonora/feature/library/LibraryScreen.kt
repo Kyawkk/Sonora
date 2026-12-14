@@ -1,9 +1,45 @@
 package com.kyawzinlinn.sonora.feature.library
 
-import android.Manifest
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_cancel
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_create
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_delete
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_more
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_pin
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_unlike
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_unpin
+import com.kyawzinlinn.sonora.core.designsystem.resources.download_cancel_pending
+import com.kyawzinlinn.sonora.core.designsystem.resources.download_retry_failed
+import com.kyawzinlinn.sonora.core.designsystem.resources.download_status_cancelled
+import com.kyawzinlinn.sonora.core.designsystem.resources.download_status_completed
+import com.kyawzinlinn.sonora.core.designsystem.resources.download_status_downloading
+import com.kyawzinlinn.sonora.core.designsystem.resources.download_status_failed
+import com.kyawzinlinn.sonora.core.designsystem.resources.download_status_queued
+import com.kyawzinlinn.sonora.core.designsystem.resources.library_add_local_files
+import com.kyawzinlinn.sonora.core.designsystem.resources.library_artists_empty_subtitle
+import com.kyawzinlinn.sonora.core.designsystem.resources.library_empty_subtitle
+import com.kyawzinlinn.sonora.core.designsystem.resources.library_empty_title
+import com.kyawzinlinn.sonora.core.designsystem.resources.library_import_spotify
+import com.kyawzinlinn.sonora.core.designsystem.resources.library_new_playlist
+import com.kyawzinlinn.sonora.core.designsystem.resources.library_no_results
+import com.kyawzinlinn.sonora.core.designsystem.resources.library_playlist_name_hint
+import com.kyawzinlinn.sonora.core.designsystem.resources.library_scan_device
+import com.kyawzinlinn.sonora.core.designsystem.resources.library_search_clear
+import com.kyawzinlinn.sonora.core.designsystem.resources.library_search_hint
+import com.kyawzinlinn.sonora.core.designsystem.resources.library_tab_artists
+import com.kyawzinlinn.sonora.core.designsystem.resources.library_tab_downloads
+import com.kyawzinlinn.sonora.core.designsystem.resources.library_tab_history
+import com.kyawzinlinn.sonora.core.designsystem.resources.library_tab_liked
+import com.kyawzinlinn.sonora.core.designsystem.resources.library_tab_local
+import com.kyawzinlinn.sonora.core.designsystem.resources.library_tab_playlists
+import com.kyawzinlinn.sonora.core.designsystem.resources.library_title
+import com.kyawzinlinn.sonora.core.designsystem.resources.recap_title
+import com.kyawzinlinn.sonora.core.designsystem.resources.smart_mix_liked_subtitle
+import com.kyawzinlinn.sonora.core.designsystem.resources.smart_mix_most_played
+import com.kyawzinlinn.sonora.core.designsystem.resources.smart_mix_most_played_subtitle
+import com.kyawzinlinn.sonora.core.designsystem.resources.smart_mix_offline_ready
+import com.kyawzinlinn.sonora.core.designsystem.resources.smart_mix_offline_subtitle
+import com.kyawzinlinn.sonora.core.designsystem.resources.smart_mix_recently_added
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,12 +93,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.koin.compose.viewmodel.koinViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
 import com.kyawzinlinn.sonora.core.designsystem.component.EmptyState
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraAnimatedListItem
@@ -91,19 +126,10 @@ fun LibraryScreen(
     val message by viewModel.message.collectAsStateWithLifecycle()
     var showNewPlaylistDialog by remember { mutableStateOf(false) }
 
-    val audioPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments(),
-    ) { uris ->
-        viewModel.importLocalUris(uris.map { it.toString() })
-    }
-
-    val audioPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
-            viewModel.scanDeviceAudio()
-        }
-    }
+    val audioActions = rememberLocalAudioActions(
+        onFilesPicked = { viewModel.importLocalUris(it) },
+        onScanAllowed = { viewModel.scanDeviceAudio() },
+    )
 
     LaunchedEffect(message) {
         val msg = message
@@ -135,7 +161,7 @@ fun LibraryScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = stringResource(R.string.library_title),
+                    text = stringResource(Res.string.library_title),
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -143,20 +169,20 @@ fun LibraryScreen(
                     IconButton(onClick = { showNewPlaylistDialog = true }) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
-                            contentDescription = stringResource(R.string.library_new_playlist),
+                            contentDescription = stringResource(Res.string.library_new_playlist),
                         )
                     }
                     IconButton(onClick = onRecapClick) {
                         Icon(
                             imageVector = Icons.Rounded.AutoGraph,
-                            contentDescription = stringResource(R.string.recap_title),
+                            contentDescription = stringResource(Res.string.recap_title),
                         )
                     }
                     Box {
                         IconButton(onClick = { showMoreMenu = true }) {
                             Icon(
                                 imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = stringResource(R.string.action_more),
+                                contentDescription = stringResource(Res.string.action_more),
                             )
                         }
                         DropdownMenu(
@@ -164,7 +190,7 @@ fun LibraryScreen(
                             onDismissRequest = { showMoreMenu = false },
                         ) {
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.library_import_spotify)) },
+                                text = { Text(stringResource(Res.string.library_import_spotify)) },
                                 leadingIcon = { Icon(Icons.Rounded.FileUpload, contentDescription = null) },
                                 onClick = {
                                     showMoreMenu = false
@@ -185,12 +211,12 @@ fun LibraryScreen(
             ) {
                 items(LibraryTab.entries, key = { it.name }) { tab ->
                     val labelRes = when (tab) {
-                        LibraryTab.PLAYLISTS -> R.string.library_tab_playlists
-                        LibraryTab.ARTISTS -> R.string.library_tab_artists
-                        LibraryTab.LIKED -> R.string.library_tab_liked
-                        LibraryTab.DOWNLOADS -> R.string.library_tab_downloads
-                        LibraryTab.LOCAL -> R.string.library_tab_local
-                        LibraryTab.HISTORY -> R.string.library_tab_history
+                        LibraryTab.PLAYLISTS -> Res.string.library_tab_playlists
+                        LibraryTab.ARTISTS -> Res.string.library_tab_artists
+                        LibraryTab.LIKED -> Res.string.library_tab_liked
+                        LibraryTab.DOWNLOADS -> Res.string.library_tab_downloads
+                        LibraryTab.LOCAL -> Res.string.library_tab_local
+                        LibraryTab.HISTORY -> Res.string.library_tab_history
                     }
                     SonoraPillTab(
                         selected = state.selectedTab == tab,
@@ -209,8 +235,8 @@ fun LibraryScreen(
                     query = state.query,
                     onQueryChange = viewModel::setQuery,
                     onSearch = {},
-                    placeholder = stringResource(R.string.library_search_hint),
-                    clearContentDescription = stringResource(R.string.library_search_clear),
+                    placeholder = stringResource(Res.string.library_search_hint),
+                    clearContentDescription = stringResource(Res.string.library_search_clear),
                     modifier = Modifier.padding(
                         horizontal = SonoraSpacing.md,
                         vertical = SonoraSpacing.xs,
@@ -227,24 +253,24 @@ fun LibraryScreen(
                     ) {
                         item(key = "smart_most_played") {
                             SmartMixRow(
-                                title = stringResource(R.string.smart_mix_most_played),
-                                subtitle = stringResource(R.string.smart_mix_most_played_subtitle),
+                                title = stringResource(Res.string.smart_mix_most_played),
+                                subtitle = stringResource(Res.string.smart_mix_most_played_subtitle),
                                 icon = Icons.Rounded.TrendingUp,
                                 onClick = { onPlaylistClick("smart_most_played") },
                             )
                         }
                         item(key = "smart_recently_added") {
                             SmartMixRow(
-                                title = stringResource(R.string.smart_mix_recently_added),
-                                subtitle = stringResource(R.string.smart_mix_liked_subtitle, state.likedSongs.size),
+                                title = stringResource(Res.string.smart_mix_recently_added),
+                                subtitle = stringResource(Res.string.smart_mix_liked_subtitle, state.likedSongs.size),
                                 icon = Icons.Rounded.Favorite,
                                 onClick = { onPlaylistClick("smart_recently_added") },
                             )
                         }
                         item(key = "smart_offline_ready") {
                             SmartMixRow(
-                                title = stringResource(R.string.smart_mix_offline_ready),
-                                subtitle = stringResource(R.string.smart_mix_offline_subtitle, offlineCount),
+                                title = stringResource(Res.string.smart_mix_offline_ready),
+                                subtitle = stringResource(Res.string.smart_mix_offline_subtitle, offlineCount),
                                 icon = Icons.Rounded.DownloadDone,
                                 onClick = { onPlaylistClick("smart_offline_ready") },
                             )
@@ -253,8 +279,8 @@ fun LibraryScreen(
                         if (state.playlists.isEmpty()) {
                             item(key = "playlists_empty_hint") {
                                 EmptyState(
-                                    title = stringResource(R.string.library_empty_title),
-                                    subtitle = stringResource(R.string.library_empty_subtitle),
+                                    title = stringResource(Res.string.library_empty_title),
+                                    subtitle = stringResource(Res.string.library_empty_subtitle),
                                     icon = Icons.Rounded.LibraryMusic,
                                     modifier = Modifier.padding(top = SonoraSpacing.lg),
                                 )
@@ -280,7 +306,7 @@ fun LibraryScreen(
                                             Icon(
                                                 imageVector = Icons.Rounded.PushPin,
                                                 contentDescription = stringResource(
-                                                    if (playlist.isPinned) R.string.action_unpin else R.string.action_pin,
+                                                    if (playlist.isPinned) Res.string.action_unpin else Res.string.action_pin,
                                                 ),
                                                 tint = if (playlist.isPinned) {
                                                     MaterialTheme.colorScheme.primary
@@ -292,7 +318,7 @@ fun LibraryScreen(
                                         IconButton(onClick = { viewModel.deletePlaylist(playlist.id) }) {
                                             Icon(
                                                 imageVector = Icons.Rounded.DeleteOutline,
-                                                contentDescription = stringResource(R.string.action_delete),
+                                                contentDescription = stringResource(Res.string.action_delete),
                                             )
                                         }
                                     }
@@ -305,8 +331,8 @@ fun LibraryScreen(
                 LibraryTab.ARTISTS -> {
                     if (state.favoriteArtists.isEmpty()) {
                         EmptyState(
-                            title = stringResource(R.string.library_tab_artists),
-                            subtitle = stringResource(R.string.library_artists_empty_subtitle),
+                            title = stringResource(Res.string.library_tab_artists),
+                            subtitle = stringResource(Res.string.library_artists_empty_subtitle),
                         )
                     } else {
                         LazyColumn(
@@ -357,7 +383,7 @@ fun LibraryScreen(
                                         IconButton(onClick = { viewModel.toggleFavoriteArtist(artist) }) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Favorite,
-                                                contentDescription = stringResource(R.string.action_unlike),
+                                                contentDescription = stringResource(Res.string.action_unlike),
                                                 tint = MaterialTheme.colorScheme.secondary,
                                             )
                                         }
@@ -372,9 +398,9 @@ fun LibraryScreen(
                     if (state.likedSongs.isEmpty()) {
                         EmptyState(
                             title = stringResource(
-                                if (state.query.isBlank()) R.string.library_tab_liked else R.string.library_no_results,
+                                if (state.query.isBlank()) Res.string.library_tab_liked else Res.string.library_no_results,
                             ),
-                            subtitle = stringResource(R.string.library_empty_subtitle),
+                            subtitle = stringResource(Res.string.library_empty_subtitle),
                         )
                     } else {
                         LazyColumn(
@@ -408,9 +434,9 @@ fun LibraryScreen(
                     if (state.downloads.isEmpty()) {
                         EmptyState(
                             title = stringResource(
-                                if (state.query.isBlank()) R.string.library_tab_downloads else R.string.library_no_results,
+                                if (state.query.isBlank()) Res.string.library_tab_downloads else Res.string.library_no_results,
                             ),
-                            subtitle = stringResource(R.string.library_empty_subtitle),
+                            subtitle = stringResource(Res.string.library_empty_subtitle),
                         )
                     } else {
                         LazyColumn(
@@ -433,12 +459,12 @@ fun LibraryScreen(
                                     ) {
                                         if (failedCount > 0) {
                                             FilledTonalButton(onClick = viewModel::retryFailedDownloads) {
-                                                Text(stringResource(R.string.download_retry_failed, failedCount))
+                                                Text(stringResource(Res.string.download_retry_failed, failedCount))
                                             }
                                         }
                                         if (pendingCount > 0) {
                                             TextButton(onClick = viewModel::cancelPendingDownloads) {
-                                                Text(stringResource(R.string.download_cancel_pending, pendingCount))
+                                                Text(stringResource(Res.string.download_cancel_pending, pendingCount))
                                             }
                                         }
                                     }
@@ -450,14 +476,14 @@ fun LibraryScreen(
                                     modifier = Modifier.animateItem(),
                                 ) {
                                     val statusText = when (item.status) {
-                                        DownloadStatus.QUEUED -> stringResource(R.string.download_status_queued)
+                                        DownloadStatus.QUEUED -> stringResource(Res.string.download_status_queued)
                                         DownloadStatus.DOWNLOADING -> stringResource(
-                                            R.string.download_status_downloading,
+                                            Res.string.download_status_downloading,
                                             item.progressPercent,
                                         )
-                                        DownloadStatus.COMPLETED -> stringResource(R.string.download_status_completed)
-                                        DownloadStatus.FAILED -> stringResource(R.string.download_status_failed)
-                                        DownloadStatus.CANCELLED -> stringResource(R.string.download_status_cancelled)
+                                        DownloadStatus.COMPLETED -> stringResource(Res.string.download_status_completed)
+                                        DownloadStatus.FAILED -> stringResource(Res.string.download_status_failed)
+                                        DownloadStatus.CANCELLED -> stringResource(Res.string.download_status_cancelled)
                                     }
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -479,7 +505,7 @@ fun LibraryScreen(
                                         IconButton(onClick = { viewModel.removeDownload(item.song.id) }) {
                                             Icon(
                                                 imageVector = Icons.Rounded.DeleteOutline,
-                                                contentDescription = stringResource(R.string.action_delete),
+                                                contentDescription = stringResource(Res.string.action_delete),
                                             )
                                         }
                                     }
@@ -496,31 +522,24 @@ fun LibraryScreen(
                             .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
                         horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
                     ) {
-                        Button(onClick = { audioPicker.launch(arrayOf("audio/*")) }) {
+                        Button(onClick = { audioActions.pickFiles() }) {
                             Icon(Icons.Rounded.FolderOpen, contentDescription = null)
                             Text(
-                                text = stringResource(R.string.library_add_local_files),
+                                text = stringResource(Res.string.library_add_local_files),
                                 modifier = Modifier.padding(start = SonoraSpacing.xxs),
                             )
                         }
                         FilledTonalButton(
-                            onClick = {
-                                val perm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    Manifest.permission.READ_MEDIA_AUDIO
-                                } else {
-                                    Manifest.permission.READ_EXTERNAL_STORAGE
-                                }
-                                audioPermissionLauncher.launch(perm)
-                            },
+                            onClick = { audioActions.scanDevice() },
                         ) {
-                            Text(stringResource(R.string.library_scan_device))
+                            Text(stringResource(Res.string.library_scan_device))
                         }
                     }
 
                     if (state.localTracks.isEmpty()) {
                         EmptyState(
-                            title = stringResource(R.string.library_tab_local),
-                            subtitle = stringResource(R.string.library_empty_subtitle),
+                            title = stringResource(Res.string.library_tab_local),
+                            subtitle = stringResource(Res.string.library_empty_subtitle),
                         )
                     } else {
                         LazyColumn(
@@ -549,7 +568,7 @@ fun LibraryScreen(
                                         IconButton(onClick = { viewModel.removeLocalTrack(local.id) }) {
                                             Icon(
                                                 imageVector = Icons.Rounded.DeleteOutline,
-                                                contentDescription = stringResource(R.string.action_delete),
+                                                contentDescription = stringResource(Res.string.action_delete),
                                             )
                                         }
                                     }
@@ -562,8 +581,8 @@ fun LibraryScreen(
                 LibraryTab.HISTORY -> {
                     if (state.history.isEmpty()) {
                         EmptyState(
-                            title = stringResource(R.string.library_tab_history),
-                            subtitle = stringResource(R.string.library_empty_subtitle),
+                            title = stringResource(Res.string.library_tab_history),
+                            subtitle = stringResource(Res.string.library_empty_subtitle),
                         )
                     } else {
                         LazyColumn(
@@ -611,14 +630,14 @@ private fun NewPlaylistDialog(
     var title by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.library_new_playlist)) },
+        title = { Text(stringResource(Res.string.library_new_playlist)) },
         text = {
             Column {
                 Spacer(modifier = Modifier.height(SonoraSpacing.xs))
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text(stringResource(R.string.library_playlist_name_hint)) },
+                    label = { Text(stringResource(Res.string.library_playlist_name_hint)) },
                     singleLine = true,
                 )
             }
@@ -628,12 +647,12 @@ private fun NewPlaylistDialog(
                 onClick = { onCreate(title) },
                 enabled = title.isNotBlank(),
             ) {
-                Text(stringResource(R.string.action_create))
+                Text(stringResource(Res.string.action_create))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
+                Text(stringResource(Res.string.action_cancel))
             }
         },
     )

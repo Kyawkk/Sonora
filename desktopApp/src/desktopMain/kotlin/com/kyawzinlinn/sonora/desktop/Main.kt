@@ -14,6 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.kyawzinlinn.sonora.feature.library.LibraryScreen
+import com.kyawzinlinn.sonora.feature.library.LibraryViewModel
 import com.kyawzinlinn.sonora.feature.radio.RadioScreen
 import com.kyawzinlinn.sonora.feature.search.SearchScreen
 import com.kyawzinlinn.sonora.feature.search.SearchViewModel
@@ -50,6 +52,7 @@ fun main() {
                         Row {
                             TextButton(onClick = { tab = "home" }) { Text("Home") }
                             TextButton(onClick = { tab = "search" }) { Text("Search") }
+                            TextButton(onClick = { tab = "library" }) { Text("Library") }
                             TextButton(onClick = { tab = "radio" }) { Text("Radio") }
                         }
                         if (tab == "home") {
@@ -59,6 +62,16 @@ fun main() {
                                 onRadioClick = { tab = "radio" },
                                 onShowMessage = {},
                                 viewModel = viewModel,
+                            )
+                        } else if (tab == "library") {
+                            val library = remember { koin.get<LibraryViewModel>() }
+                            LibraryScreen(
+                                currentPlayingTrackId = null,
+                                onPlaylistClick = {},
+                                onImportSpotifyClick = {},
+                                onRecapClick = {},
+                                onShowMessage = {},
+                                viewModel = library,
                             )
                         } else if (tab == "search") {
                             val search = remember { koin.get<SearchViewModel>() }
