@@ -1,7 +1,9 @@
 package com.kyawzinlinn.sonora.feature.player
 
-import android.content.res.Configuration
-import android.os.Build
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_next
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_pause
+import com.kyawzinlinn.sonora.core.designsystem.resources.player_play
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
@@ -47,15 +49,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chrisbanes.haze.HazeState
 import com.kyawzinlinn.sonora.ui.components.sonoraFrostedGlass
-import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
 import com.kyawzinlinn.sonora.core.designsystem.component.PlayingEqualizerBars
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraShapes
@@ -226,7 +226,7 @@ fun MiniPlayer(
                         Icon(
                             imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = stringResource(
-                                if (isPlaying) R.string.player_pause else R.string.player_play,
+                                if (isPlaying) Res.string.player_pause else Res.string.player_play,
                             ),
                             tint = MaterialTheme.colorScheme.onSurface,
                         )
@@ -239,7 +239,7 @@ fun MiniPlayer(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = stringResource(R.string.player_next),
+                        contentDescription = stringResource(Res.string.player_next),
                         tint = if (hasNext) {
                             MaterialTheme.colorScheme.onSurface
                         } else {
@@ -279,33 +279,6 @@ private fun MiniPlayerProgressBar(
                 .fillMaxWidth(progress)
                 .fillMaxHeight()
                 .background(accentColor),
-        )
-    }
-}
-
-@Preview(showBackground = true, name = "MiniPlayer Dark")
-@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_NO, name = "MiniPlayer Light")
-@Composable
-private fun MiniPlayerPreview() {
-    SonoraTheme(
-        themeMode = ThemeModeConfig.DARK,
-        useDynamicColor = false,
-    ) {
-        MiniPlayer(
-            track = PlaybackTrack(
-                id = "1",
-                title = "Midnight City",
-                artist = "M83",
-                mediaUri = "",
-                durationMs = 243_000L,
-            ),
-            isPlaying = true,
-            isBuffering = false,
-            hasNext = true,
-            positionFlow = flowOf(PlaybackPosition(positionMs = 95_000L, durationMs = 243_000L)),
-            onClick = {},
-            onPlayPauseClick = {},
-            onNextClick = {},
         )
     }
 }
