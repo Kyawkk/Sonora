@@ -1,8 +1,8 @@
 package com.kyawzinlinn.sonora.feature.home
 
 import com.kyawzinlinn.sonora.common.BoundedCache
-import com.kyawzinlinn.sonora.R
-import com.kyawzinlinn.sonora.common.AppText
+import com.kyawzinlinn.sonora.common.SharedText
+import com.kyawzinlinn.sonora.common.SharedTexts
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -16,7 +16,6 @@ import com.kyawzinlinn.sonora.domain.repository.FavoriteArtist
 import com.kyawzinlinn.sonora.domain.repository.HomeFeed
 import com.kyawzinlinn.sonora.domain.repository.LibraryRepository
 import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
-import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +27,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 import com.kyawzinlinn.sonora.domain.model.RadioStation
 import com.kyawzinlinn.sonora.domain.repository.RadioRepository
 import com.kyawzinlinn.sonora.data.local.HomeFeedCache
@@ -48,19 +46,19 @@ data class HomeMood(
     companion object {
         /** Shown when YouTube Music's own chips can't load; titles follow the app language. */
         val FALLBACK: List<HomeMood> get() = listOf(
-            HomeMood(AppText.get(R.string.mood_focus), searchQuery = "focus study ambient instrumental"),
-            HomeMood(AppText.get(R.string.mood_workout), searchQuery = "workout gym energy hits"),
-            HomeMood(AppText.get(R.string.mood_chill), searchQuery = "chill lo-fi acoustic"),
-            HomeMood(AppText.get(R.string.mood_party), searchQuery = "party dance club hits"),
-            HomeMood(AppText.get(R.string.mood_romance), searchQuery = "romantic love songs"),
-            HomeMood(AppText.get(R.string.mood_pop), searchQuery = "pop hits"),
-            HomeMood(AppText.get(R.string.mood_hip_hop), searchQuery = "hip hop rap hits"),
-            HomeMood(AppText.get(R.string.mood_rnb), searchQuery = "r&b soul hits"),
-            HomeMood(AppText.get(R.string.mood_rock), searchQuery = "rock classics"),
-            HomeMood(AppText.get(R.string.mood_lofi), searchQuery = "lofi beats"),
-            HomeMood(AppText.get(R.string.mood_jazz), searchQuery = "jazz classics"),
-            HomeMood(AppText.get(R.string.mood_sleep), searchQuery = "sleep calm relaxing music"),
-            HomeMood(AppText.get(R.string.mood_throwback), searchQuery = "throwback hits 2000s"),
+            HomeMood(SharedTexts.get(SharedText.MOOD_FOCUS), searchQuery = "focus study ambient instrumental"),
+            HomeMood(SharedTexts.get(SharedText.MOOD_WORKOUT), searchQuery = "workout gym energy hits"),
+            HomeMood(SharedTexts.get(SharedText.MOOD_CHILL), searchQuery = "chill lo-fi acoustic"),
+            HomeMood(SharedTexts.get(SharedText.MOOD_PARTY), searchQuery = "party dance club hits"),
+            HomeMood(SharedTexts.get(SharedText.MOOD_ROMANCE), searchQuery = "romantic love songs"),
+            HomeMood(SharedTexts.get(SharedText.MOOD_POP), searchQuery = "pop hits"),
+            HomeMood(SharedTexts.get(SharedText.MOOD_HIP_HOP), searchQuery = "hip hop rap hits"),
+            HomeMood(SharedTexts.get(SharedText.MOOD_RNB), searchQuery = "r&b soul hits"),
+            HomeMood(SharedTexts.get(SharedText.MOOD_ROCK), searchQuery = "rock classics"),
+            HomeMood(SharedTexts.get(SharedText.MOOD_LOFI), searchQuery = "lofi beats"),
+            HomeMood(SharedTexts.get(SharedText.MOOD_JAZZ), searchQuery = "jazz classics"),
+            HomeMood(SharedTexts.get(SharedText.MOOD_SLEEP), searchQuery = "sleep calm relaxing music"),
+            HomeMood(SharedTexts.get(SharedText.MOOD_THROWBACK), searchQuery = "throwback hits 2000s"),
         )
     }
 }
@@ -81,8 +79,7 @@ sealed interface HomeUiState {
     data class Error(val message: String) : HomeUiState
 }
 
-@HiltViewModel
-class HomeViewModel @Inject constructor(
+class HomeViewModel(
     private val discoveryRepository: MusicDiscoveryRepository,
     private val trackPlaybackLauncher: TrackPlaybackLauncher,
     private val libraryRepository: LibraryRepository? = null,
@@ -266,7 +263,7 @@ class HomeViewModel @Inject constructor(
                 }
                 is AppResult.Failure -> if (keepContent) {
                     // Saved Home stays; only tell the user when they asked for the refresh.
-                    if (userInitiated) _playbackMessage.value = AppText.get(R.string.msg_couldnt_refresh, result.error.userMessage)
+                    if (userInitiated) _playbackMessage.value = SharedTexts.get(SharedText.MSG_COULDNT_REFRESH, result.error.userMessage)
                 } else {
                     _uiState.value = HomeUiState.Error(result.error.userMessage)
                 }
@@ -350,14 +347,14 @@ class HomeViewModel @Inject constructor(
     fun downloadSong(song: SongItem) {
         viewModelScope.launch {
             downloadRepository?.enqueueDownload(song)
-            _playbackMessage.value = AppText.get(R.string.msg_queued_download, song.title)
+            _playbackMessage.value = SharedTexts.get(SharedText.MSG_QUEUED_DOWNLOAD, song.title)
         }
     }
 
     fun addToQueue(song: SongItem) {
         viewModelScope.launch {
             val error = trackPlaybackLauncher.addToQueue(song)
-            _playbackMessage.value = error?.userMessage ?: AppText.get(R.string.msg_added_to_queue, song.title)
+            _playbackMessage.value = error?.userMessage ?: SharedTexts.get(SharedText.MSG_ADDED_TO_QUEUE, song.title)
         }
     }
 

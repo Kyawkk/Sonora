@@ -1,7 +1,9 @@
 package com.kyawzinlinn.sonora.di
 
 import android.app.Application
+import com.kyawzinlinn.sonora.data.local.HomeFeedCache
 import com.kyawzinlinn.sonora.data.preferences.SearchHistoryRepository
+import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
 import com.kyawzinlinn.sonora.domain.playback.TrackPlaybackLauncher
 import com.kyawzinlinn.sonora.domain.repository.DownloadRepository
 import com.kyawzinlinn.sonora.domain.repository.LibraryRepository
@@ -34,6 +36,8 @@ interface KoinBridgeEntryPoint {
     fun libraryRepository(): LibraryRepository
     fun downloadRepository(): DownloadRepository
     fun localAudioRepository(): LocalAudioRepository
+    fun homeFeedCache(): HomeFeedCache
+    fun userPreferencesRepository(): UserPreferencesRepository
 }
 
 private fun Scope.hilt(): KoinBridgeEntryPoint =
@@ -48,6 +52,8 @@ private val hiltBridgeModule = module {
     single<LibraryRepository> { hilt().libraryRepository() }
     single<DownloadRepository> { hilt().downloadRepository() }
     single<LocalAudioRepository> { hilt().localAudioRepository() }
+    single<HomeFeedCache> { hilt().homeFeedCache() }
+    single<UserPreferencesRepository> { hilt().userPreferencesRepository() }
 }
 
 /** Starts Koin; call from `Application.onCreate` after Hilt has been set up. */

@@ -31,6 +31,19 @@ fun SharedText.stringRes(): Int = when (this) {
     SharedText.MSG_ADDED_TO_QUEUE -> R.string.msg_added_to_queue
     SharedText.MSG_IMPORTED_LOCAL -> R.string.msg_imported_local
     SharedText.MSG_FOUND_LOCAL -> R.string.msg_found_local
+    SharedText.MOOD_CHILL -> R.string.mood_chill
+    SharedText.MOOD_FOCUS -> R.string.mood_focus
+    SharedText.MOOD_HIP_HOP -> R.string.mood_hip_hop
+    SharedText.MOOD_JAZZ -> R.string.mood_jazz
+    SharedText.MOOD_LOFI -> R.string.mood_lofi
+    SharedText.MOOD_PARTY -> R.string.mood_party
+    SharedText.MOOD_POP -> R.string.mood_pop
+    SharedText.MOOD_RNB -> R.string.mood_rnb
+    SharedText.MOOD_ROCK -> R.string.mood_rock
+    SharedText.MOOD_ROMANCE -> R.string.mood_romance
+    SharedText.MOOD_SLEEP -> R.string.mood_sleep
+    SharedText.MOOD_THROWBACK -> R.string.mood_throwback
+    SharedText.MOOD_WORKOUT -> R.string.mood_workout
     SharedText.ERROR_CSV_NO_ROWS -> R.string.error_csv_no_rows
     SharedText.ERROR_PLAYLIST_NAME_REQUIRED -> R.string.error_playlist_name_required
     SharedText.MSG_ALL_DOWNLOADED -> R.string.msg_all_downloaded
