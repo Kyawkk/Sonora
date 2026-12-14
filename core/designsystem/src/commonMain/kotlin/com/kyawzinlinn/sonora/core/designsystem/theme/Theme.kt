@@ -1,13 +1,9 @@
 package com.kyawzinlinn.sonora.core.designsystem.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 
 @Composable
 fun SonoraTheme(
@@ -23,14 +19,8 @@ fun SonoraTheme(
         ThemeModeConfig.DARK -> true
     }
 
-    val baseScheme = when {
-        useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            val context = LocalContext.current
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> SonoraDarkColorScheme
-        else -> SonoraLightColorScheme
-    }
+    val dynamicScheme = if (useDynamicColor) platformDynamicColorScheme(darkTheme) else null
+    val baseScheme = dynamicScheme ?: if (darkTheme) SonoraDarkColorScheme else SonoraLightColorScheme
 
     val accentedScheme = if (!useDynamicColor && accentColor != null) {
         baseScheme.copy(primary = accentColor)
@@ -46,7 +36,7 @@ fun SonoraTheme(
 
     MaterialTheme(
         colorScheme = finalScheme,
-        typography = SonoraTypography,
+        typography = rememberSonoraTypography(),
         shapes = SonoraShapes,
         content = content,
     )

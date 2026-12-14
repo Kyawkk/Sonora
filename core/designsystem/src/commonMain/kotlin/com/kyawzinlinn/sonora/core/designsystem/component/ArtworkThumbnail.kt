@@ -15,10 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraIconSize
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraShapes
@@ -31,7 +31,7 @@ fun ArtworkThumbnail(
     size: Dp = SonoraIconSize.artworkMedium,
     shape: Shape = SonoraShapes.small,
 ) {
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     val sizePx = with(LocalDensity.current) { size.roundToPx() }
 
     Box(
