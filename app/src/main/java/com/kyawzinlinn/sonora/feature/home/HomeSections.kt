@@ -199,11 +199,11 @@ internal fun LazyListScope.homeMoodSection(
                     fadeOut(tween(SonoraMotion.FAST_DURATION_MS))
             },
             label = "homeMoodTransition",
-        ) { (activeMood, loading, tracks, playlists) ->
+        ) { (activeMood, loading, moodTracks, playlists) ->
             if (activeMood != null) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     SectionHeader(title = activeMood.title)
-                    if (loading && tracks.isEmpty() && playlists.isEmpty()) {
+                    if (loading && moodTracks.isEmpty() && playlists.isEmpty()) {
                         val shimmerProgress = rememberShimmerProgress()
                         Column(
                             modifier = Modifier.padding(horizontal = SonoraSpacing.md),
@@ -220,8 +220,8 @@ internal fun LazyListScope.homeMoodSection(
                             }
                         }
                         Spacer(modifier = Modifier.height(SonoraSpacing.md))
-                    } else if (tracks.isNotEmpty()) {
-                        tracks.forEach { song ->
+                    } else if (moodTracks.isNotEmpty()) {
+                        moodTracks.forEach { song ->
                             HomeSongRow(song = song, tracks = tracks, modifier = Modifier.fillMaxWidth())
                         }
                         Spacer(modifier = Modifier.height(SonoraSpacing.md))
@@ -245,7 +245,7 @@ internal fun LazyListScope.homeMoodSection(
                         }
                         Spacer(modifier = Modifier.height(SonoraSpacing.md))
                     }
-                    if (!loading && tracks.isEmpty() && playlists.isEmpty()) {
+                    if (!loading && moodTracks.isEmpty() && playlists.isEmpty()) {
                         Text(
                             text = stringResource(R.string.home_mood_empty),
                             style = MaterialTheme.typography.bodyMedium,
