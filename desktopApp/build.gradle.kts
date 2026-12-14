@@ -24,6 +24,8 @@ kotlin {
                 implementation(project(":core:designsystem"))
                 implementation(project(":ui"))
                 implementation(compose.desktop.currentOs)
+                implementation(compose.foundation)
+                implementation(compose.animation)
                 implementation(libs.kotlinx.coroutines.swing)
                 // Shows Sonora in the system media controls (Control Center, Windows media flyout, MPRIS).
                 implementation(libs.nucleus.media.control)

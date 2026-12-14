@@ -18,6 +18,10 @@ import com.kyawzinlinn.sonora.feature.settings.LocalSettingsPlatform
 import com.kyawzinlinn.sonora.feature.settings.SettingsActions
 import com.kyawzinlinn.sonora.feature.settings.SettingsContent
 import com.kyawzinlinn.sonora.feature.settings.SettingsPlatform
+import com.kyawzinlinn.sonora.feature.settings.SettingsSwitchRow
+import com.kyawzinlinn.sonora.feature.settings.platformSupportsFloatingLyrics
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_lyrics_overlay
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_lyrics_overlay_desc
 import com.kyawzinlinn.sonora.feature.settings.SharedUpdatesPage
 import com.kyawzinlinn.sonora.feature.settings.sharedUpdatesSummary
 import com.kyawzinlinn.sonora.data.update.SharedUpdateState
@@ -86,10 +90,12 @@ fun SharedSettingsScreen(repository: UserPreferencesRepository, modifier: Modifi
     }
     val tracker = remember { koin.getOrNull<SharedUpdateTracker>() }
     val update by (tracker?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(SharedUpdateState(currentVersion = SONORA_VERSION)) }).collectAsState()
+    val floatingLyrics = platformSupportsFloatingLyrics()
     val platform = if (tracker == null) {
-        SettingsPlatform()
+        SettingsPlatform(playbackExtras = floatingLyricsExtras(floatingLyrics))
     } else {
         SettingsPlatform(
+            playbackExtras = floatingLyricsExtras(floatingLyrics),
             updatesPage = {
                 SharedUpdatesPage(
                     update = update,
@@ -111,3 +117,16 @@ fun SharedSettingsScreen(repository: UserPreferencesRepository, modifier: Modifi
         )
     }
 }
+
+/** Desktop only: the switch for the floating lyrics window. */
+private fun floatingLyricsExtras(supported: Boolean): @Composable androidx.compose.foundation.layout.ColumnScope.(AppPreferences, SettingsActions) -> Unit =
+    { state, actions ->
+        if (supported) {
+            SettingsSwitchRow(
+                title = stringResource(Res.string.settings_lyrics_overlay),
+                subtitle = stringResource(Res.string.settings_lyrics_overlay_desc),
+                checked = state.lyricsOverlayEnabled,
+                onCheckedChange = actions.onLyricsOverlayChanged,
+            )
+        }
+    }

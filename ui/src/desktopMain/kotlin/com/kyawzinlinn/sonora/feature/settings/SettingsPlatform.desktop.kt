@@ -17,3 +17,5 @@ actual fun platformSystemInfo(): String =
     "${System.getProperty("os.name")} ${System.getProperty("os.version")} (${System.getProperty("os.arch")}) | Java ${System.getProperty("java.version")}"
 
 actual fun platformDefaultRegion(): String = Locale.getDefault().country.ifBlank { "US" }
+
+actual fun platformSupportsFloatingLyrics(): Boolean = true

@@ -34,3 +34,5 @@ actual fun platformSystemInfo(): String {
 
 actual fun platformDefaultRegion(): String =
     (NSLocale.currentLocale.objectForKey(NSLocaleCountryCode) as? String) ?: "US"
+
+actual fun platformSupportsFloatingLyrics(): Boolean = false

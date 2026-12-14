@@ -17,3 +17,5 @@ actual fun platformSystemInfo(): String =
     "Android ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT}) | ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
 
 actual fun platformDefaultRegion(): String = Locale.getDefault().country.ifBlank { "US" }
+
+actual fun platformSupportsFloatingLyrics(): Boolean = false

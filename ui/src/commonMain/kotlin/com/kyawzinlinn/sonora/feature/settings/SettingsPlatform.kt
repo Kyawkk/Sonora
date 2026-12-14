@@ -67,3 +67,6 @@ expect fun platformSystemInfo(): String
 
 /** The device's region code (e.g. "VN") used when the content region is "Automatic". */
 expect fun platformDefaultRegion(): String
+
+/** True where Sonora can float the current lyric line above other windows (Desktop). */
+expect fun platformSupportsFloatingLyrics(): Boolean
