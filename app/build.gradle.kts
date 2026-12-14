@@ -142,6 +142,11 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 }
 
+composeCompiler {
+    // Immutable types from outside this module (collections, playback models) – see the file.
+    stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("compose_stability.conf"))
+}
+
 // Compose compiler reports (which composables can't skip, which classes are unstable).
 // Off by default; run: ./gradlew :app:assembleRelease -Psonora.composeReports=true
 // and read app/build/compose_compiler/*-composables.txt and *-classes.txt.
