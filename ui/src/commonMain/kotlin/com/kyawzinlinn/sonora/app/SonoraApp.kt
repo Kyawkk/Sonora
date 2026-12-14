@@ -3,6 +3,8 @@ package com.kyawzinlinn.sonora.app
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -91,8 +93,8 @@ fun SonoraApp() {
             val playingId = snapshot.currentTrack?.id
             Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
-                SonoraTopBar(selected = tab, onSelect = { pages.clear(); tab = it })
-                Box(Modifier.weight(1f)) {
+                SonoraTopBar(selected = tab, onSelect = { pages.clear(); tab = it }, modifier = Modifier.zIndex(1f))
+                Box(Modifier.weight(1f).clipToBounds()) {
                     val page = pages.lastOrNull()
                     if (page != null) {
                         val back: () -> Unit = { pages.removeAt(pages.lastIndex) }
