@@ -3,6 +3,12 @@ package com.kyawzinlinn.sonora.app
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.runtime.Composable
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.core.designsystem.resources.msg_artist_unavailable
+import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
+import androidx.compose.runtime.rememberCoroutineScope
+import org.jetbrains.compose.resources.getString
+import kotlinx.coroutines.launch
 import com.kyawzinlinn.sonora.ui.motion.ArtworkHandoff
 import com.kyawzinlinn.sonora.ui.motion.LocalArtworkHandoff
 import com.kyawzinlinn.sonora.ui.motion.LocalSharedTransitionScope
@@ -113,6 +119,7 @@ fun SonoraApp() {
     val download by playback.currentDownload.collectAsState()
     val upcoming by playback.upcoming.collectAsState()
     var nowPlayingOpen by remember { mutableStateOf(false) }
+    val artistScope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
     val showMessage: (String) -> Unit = {
         println("Sonora: $it")
@@ -334,6 +341,18 @@ fun SonoraApp() {
                     onDownload = playback::downloadCurrentTrack,
                     isExpandedWidth = isExpanded,
                     onCollapse = { nowPlayingOpen = false },
+                    onArtistClick = { track ->
+                        artistScope.launch {
+                            val repo = koin.getOrNull<MusicDiscoveryRepository>()
+                            val id = repo?.let { resolveArtistId(it, track.id, track.artist, track.artistId) }
+                            if (id != null) {
+                                nowPlayingOpen = false
+                                pages.add(Page.Artist(id))
+                            } else {
+                                showMessage(getString(Res.string.msg_artist_unavailable, track.artist))
+                            }
+                        }
+                    },
                     onToggleLike = playback::toggleLikeCurrentTrack,
                     onOpenEqualizer = {},
                     onRetryLyrics = playback::retryLyrics,

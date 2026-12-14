@@ -80,6 +80,7 @@ class AvPlayerAudioEngine : AudioEngine {
         if (readyReported || errorReported || loadStartedMs == 0L || player.currentItem == null) return
         if (currentTimeMillis() - loadStartedMs > LOAD_TIMEOUT_MS) {
             errorReported = true
+            println("Sonora: load timeout")
             listener?.onError("This track took too long to load.")
         }
     }
@@ -87,6 +88,7 @@ class AvPlayerAudioEngine : AudioEngine {
     private fun reportEnded() {
         if (endedReported) return
         endedReported = true
+        println("Sonora: track ended at ${rawPositionMs()} ms of ${durationMs} ms")
         wantsPlaying = false
         listener?.onEnded()
     }

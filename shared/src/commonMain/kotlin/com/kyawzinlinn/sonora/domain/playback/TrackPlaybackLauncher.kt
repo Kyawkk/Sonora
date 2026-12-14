@@ -18,6 +18,7 @@ import com.kyawzinlinn.sonora.domain.repository.LocalAudioRepository
 import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
 import com.kyawzinlinn.sonora.playback.PlaybackController
 import com.kyawzinlinn.sonora.playback.model.PlaybackSnapshot
+import com.kyawzinlinn.sonora.playback.model.PlaybackStatus
 import com.kyawzinlinn.sonora.playback.model.PlaybackTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +80,19 @@ class TrackPlaybackLauncher(
                     pauseHistory = prefs.pauseHistory
                 }
             }
+        }
+        // The queue ran out while songs were still waiting (their stream links were not ready yet) or
+        // Up next could be refilled: fill the queue now and carry on instead of stopping.
+        scope.launch {
+            playbackController.snapshot
+                .distinctUntilChangedBy { it.status }
+                .collect { snapshot ->
+                    if (snapshot.status != PlaybackStatus.ENDED || snapshot.currentTrack?.isLiveStream == true) return@collect
+                    lastAutoRadioSeedId = null
+                    ensureLookaheadQueue(snapshot)
+                    val latest = playbackController.snapshot.value
+                    if (latest.currentIndex < latest.queue.lastIndex) playbackController.skipToNext()
+                }
         }
         scope.launch {
             playbackController.snapshot
