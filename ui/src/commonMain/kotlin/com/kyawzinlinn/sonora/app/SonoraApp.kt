@@ -91,13 +91,7 @@ fun SonoraApp() {
             val playingId = snapshot.currentTrack?.id
             Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize()) {
-                Row {
-                    TextButton(onClick = { pages.clear(); tab = "home" }) { Text("Home") }
-                    TextButton(onClick = { pages.clear(); tab = "search" }) { Text("Search") }
-                    TextButton(onClick = { pages.clear(); tab = "library" }) { Text("Library") }
-                    TextButton(onClick = { pages.clear(); tab = "radio" }) { Text("Radio") }
-                    TextButton(onClick = { pages.clear(); tab = "settings" }) { Text("Settings") }
-                }
+                SonoraTopBar(selected = tab, onSelect = { pages.clear(); tab = it })
                 Box(Modifier.weight(1f)) {
                     val page = pages.lastOrNull()
                     if (page != null) {
