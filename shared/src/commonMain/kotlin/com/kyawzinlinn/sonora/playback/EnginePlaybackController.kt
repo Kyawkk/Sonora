@@ -49,18 +49,17 @@ class EnginePlaybackController(
             val current = _snapshot.value.currentTrack
             val engineDuration = engine.durationMs
             val metadataDuration = current?.durationMs ?: 0L
-            // Trust the player's own length, unless it is missing or far off the song's listed length
-            // (some streams report a partial or wrong duration before they are fully loaded).
+            // The player's own length is what actually plays, so it wins (the listed length can be off
+            // by a lot for some uploads). The listed length is only used until the player knows it.
+            val position = engine.positionMs.coerceAtLeast(0L)
             val duration = when {
                 current?.isLiveStream == true -> 0L
-                engineDuration <= 0L -> metadataDuration
-                metadataDuration <= 0L -> engineDuration
-                kotlin.math.abs(engineDuration - metadataDuration) > 15_000L -> metadataDuration
-                else -> engineDuration
+                engineDuration > 0L -> engineDuration
+                else -> maxOf(metadataDuration, position)
             }
             emit(
                 PlaybackPosition(
-                    positionMs = engine.positionMs.coerceAtLeast(0L),
+                    positionMs = position,
                     bufferedPositionMs = engine.bufferedPositionMs.coerceAtLeast(0L),
                     durationMs = duration,
                 ),

@@ -17,6 +17,8 @@ import platform.AVFAudio.setActive
 import platform.AVFoundation.AVPlayer
 import platform.AVFoundation.AVPlayerItem
 import platform.AVFoundation.AVPlayerItemDidPlayToEndTimeNotification
+import platform.AVFoundation.AVPlayerTimeControlStatusPaused
+import platform.AVFoundation.timeControlStatus
 import platform.AVFoundation.AVPlayerItemStatusFailed
 import platform.AVFoundation.AVPlayerItemStatusReadyToPlay
 import platform.AVFoundation.AVURLAsset
@@ -89,12 +91,27 @@ class AvPlayerAudioEngine : AudioEngine {
         listener?.onEnded()
     }
 
+    private var pausedTicks = 0
+
     private fun checkEnded() {
-        if (endedReported || !readyReported || !wantsPlaying) return
+        if (endedReported || !readyReported || !wantsPlaying) {
+            pausedTicks = 0
+            return
+        }
         val duration = durationMs
-        if (duration <= 0L) return
         val position = rawPositionMs()
-        if (position >= duration - 1_000L && player.rate == 0f) reportEnded()
+        if (duration > 0L && position >= duration - 1_000L && player.rate == 0f) {
+            reportEnded()
+            return
+        }
+        // The player stopped by itself although playback was wanted (the stream ended, even when its
+        // length was unknown or wrong): treat it as the end of the song after a short grace period.
+        if (player.timeControlStatus == AVPlayerTimeControlStatusPaused && position > 1_000L) {
+            pausedTicks++
+            if (pausedTicks >= 3) reportEnded()
+        } else {
+            pausedTicks = 0
+        }
     }
 
     private fun rawPositionMs(): Long {
