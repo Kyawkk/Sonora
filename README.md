@@ -83,12 +83,21 @@ Designed around clean modular architecture, smooth motion choreography, and resp
 
 ```text
 Sonora/
-├── app/                   # UI screens, ViewModels, Navigation, DI, Room, DataStore, WorkManager
-├── playback/              # Media3PlaybackService, Media3PlaybackController, ChunkedRangeDataSource, Equalizer
+├── app/                   # Android app: navigation shell, Hilt DI, widget, Settings, updater, LAN sync
+├── shared/                # Kotlin Multiplatform: models, InnerTube/lyrics/SponsorBlock, Room, DataStore,
+│                          #   ViewModels, playback queue (Android, Desktop, iOS)
 ├── core/
-│   └── designsystem/      # Material 3 theme tokens, Typography, Shapes, Haze/Shimmer/AnimatedListItem primitives
+│   └── designsystem/      # Compose Multiplatform: theme, typography, shared components, string resources
+├── ui/                    # Compose Multiplatform screens: Home, Search, Library, Radio, detail pages,
+│                          #   MiniPlayer, Now Playing, lyrics, shared SonoraApp shell
+├── playback/              # Android only: Media3PlaybackService, Media3PlaybackController, Equalizer
+├── desktopApp/            # Desktop (macOS / Windows / Linux) window
+├── iosApp/                # iOS app (Swift entry point + XcodeGen project spec)
 └── benchmark/             # Macrobenchmark startup & frame-timing performance tests
 ```
+
+- **Multiplatform**: Android is the full app. Desktop and iOS run the same shared screens and logic;
+  they don't yet have downloads, local audio files, the equalizer, Spotify import or the full Settings.
 
 - **State & UDF**: Feature `ViewModel`s expose immutable `StateFlow` UI states collected lifecycle-safely via `collectAsStateWithLifecycle()`.
 - **Data Layer**: `Room` for library/playlists/downloads/history, `DataStore` for preferences & search history, `OkHttp` + `kotlinx.serialization` for InnerTube/Lyrics/SponsorBlock, and `WorkManager` (`HiltWorkerFactory`) for background downloads.
@@ -140,6 +149,24 @@ Sonora/
    ./gradlew assembleRelease
    ```
    The release build is minified and resource-shrunk, targets `arm64-v8a` and `armeabi-v7a`, and is signed with the keystore described below.
+
+### Run on Desktop
+
+```bash
+./gradlew :desktopApp:run
+```
+
+Playback uses a bundled FFmpeg decoder, so nothing else needs installing. The first build downloads it.
+
+### Run on iOS
+
+Needs Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`):
+
+```bash
+cd iosApp && xcodegen generate && open Sonora.xcodeproj
+```
+
+Pick a simulator and press Run. The first build compiles the shared Kotlin code through Gradle.
 
 ### Signing
 
