@@ -5,6 +5,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withContext
+import platform.Foundation.NSData
+import platform.Foundation.NSURL
+import platform.Foundation.dataWithContentsOfURL
+import platform.MediaPlayer.MPMediaItemArtwork
+import platform.MediaPlayer.MPMediaItemPropertyArtwork
+import platform.UIKit.UIImage
+import com.kyawzinlinn.sonora.playback.model.PlaybackSnapshot
 import kotlinx.coroutines.launch
 import platform.MediaPlayer.MPMediaItemPropertyArtist
 import platform.MediaPlayer.MPMediaItemPropertyPlaybackDuration
@@ -23,6 +31,48 @@ import platform.MediaPlayer.MPRemoteCommandHandlerStatusSuccess
 class IosNowPlayingBridge(private val controller: PlaybackController) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var started = false
+    private var artworkUrl: String? = null
+    private var artwork: MPMediaItemArtwork? = null
+    private var lastSnapshot: PlaybackSnapshot? = null
+
+    /** Larger covers for the lock screen / Dynamic Island (YouTube image URLs carry their size). */
+    private fun sharpUrl(url: String): String =
+        url.replace(Regex("=w\\d+-h\\d+[^&]*$"), "=w800-h800-l90-rj")
+            .replace(Regex("=s\\d+[^&]*$"), "=s800")
+
+    private fun publish(snapshot: PlaybackSnapshot) {
+        val track = snapshot.currentTrack
+        val center = MPNowPlayingInfoCenter.defaultCenter()
+        if (track == null) {
+            center.nowPlayingInfo = null
+            return
+        }
+        val info = mutableMapOf<Any?, Any?>(
+            MPMediaItemPropertyTitle to track.title,
+            MPMediaItemPropertyArtist to track.artist,
+            MPMediaItemPropertyPlaybackDuration to track.durationMs / 1000.0,
+            MPNowPlayingInfoPropertyPlaybackRate to if (snapshot.isPlaying) 1.0 else 0.0,
+        )
+        artwork?.let { info[MPMediaItemPropertyArtwork] = it }
+        (center.nowPlayingInfo?.get(MPNowPlayingInfoPropertyElapsedPlaybackTime))?.let {
+            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = it
+        }
+        center.nowPlayingInfo = info
+    }
+
+    private fun loadArtwork(url: String) {
+        scope.launch {
+            val image = withContext(Dispatchers.Default) {
+                val nsUrl = NSURL.URLWithString(sharpUrl(url)) ?: NSURL.URLWithString(url)
+                val data = nsUrl?.let { NSData.dataWithContentsOfURL(it) }
+                data?.let { UIImage.imageWithData(it) }
+            }
+            if (image != null && artworkUrl == url) {
+                artwork = MPMediaItemArtwork(boundsSize = image.size) { _ -> image }
+                lastSnapshot?.let { publish(it) }
+            }
+        }
+    }
 
     fun start() {
         if (started) return
@@ -51,18 +101,14 @@ class IosNowPlayingBridge(private val controller: PlaybackController) {
 
         scope.launch {
             controller.snapshot.collectLatest { snapshot ->
-                val track = snapshot.currentTrack
-                val center = MPNowPlayingInfoCenter.defaultCenter()
-                if (track == null) {
-                    center.nowPlayingInfo = null
-                } else {
-                    center.nowPlayingInfo = mapOf<Any?, Any?>(
-                        MPMediaItemPropertyTitle to track.title,
-                        MPMediaItemPropertyArtist to track.artist,
-                        MPMediaItemPropertyPlaybackDuration to track.durationMs / 1000.0,
-                        MPNowPlayingInfoPropertyPlaybackRate to if (snapshot.isPlaying) 1.0 else 0.0,
-                    )
+                lastSnapshot = snapshot
+                val url = snapshot.currentTrack?.artworkUrl?.takeIf { it.isNotBlank() }
+                if (url != artworkUrl) {
+                    artworkUrl = url
+                    artwork = null
+                    if (url != null) loadArtwork(url)
                 }
+                publish(snapshot)
             }
         }
         scope.launch {
