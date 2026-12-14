@@ -64,7 +64,7 @@ class AvPlayerAudioEngine : AudioEngine {
         } else {
             mapOf("AVURLAssetHTTPHeaderFieldsKey" to headers)
         }
-        val item = AVPlayerItem(asset = AVURLAsset(uRL = url, options = options))
+        val item = AVPlayerItem.playerItemWithAsset(AVURLAsset.URLAssetWithURL(url, options))
         observer = NSNotificationCenter.defaultCenter.addObserverForName(
             name = AVPlayerItemDidPlayToEndTimeNotification,
             `object` = item,
