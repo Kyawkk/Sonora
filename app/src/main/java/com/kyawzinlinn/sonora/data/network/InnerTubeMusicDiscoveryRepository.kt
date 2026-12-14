@@ -1,5 +1,7 @@
 package com.kyawzinlinn.sonora.data.network
 
+import com.kyawzinlinn.sonora.common.BoundedCache
+import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.common.AppText
 import com.kyawzinlinn.sonora.domain.model.AppError
@@ -57,25 +59,25 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
     override suspend fun getHomeFeed(): AppResult<HomeFeed> = safeCall {
         coroutineScope {
             val homeDeferred = async {
-                runCatching {
+                runCatchingCancellable {
                     val root = postInnerTube("browse", webRemixContext(browseId = "FEmusic_home"))
                     InnerTubeParser.parseHomeFeed(root)
                 }
             }
             val exploreDeferred = async {
-                runCatching {
+                runCatchingCancellable {
                     val root = postInnerTube("browse", webRemixContext(browseId = "FEmusic_explore"))
                     InnerTubeParser.parseHomeFeed(root)
                 }
             }
             val chartsDeferred = async {
-                runCatching {
+                runCatchingCancellable {
                     val root = postInnerTube("browse", webRemixContext(browseId = "FEmusic_charts"))
                     InnerTubeParser.parseHomeFeed(root)
                 }
             }
             val newReleasesDeferred = async {
-                runCatching {
+                runCatchingCancellable {
                     val root = postInnerTube("browse", webRemixContext(browseId = "FEmusic_new_releases"))
                     InnerTubeParser.parseHomeFeed(root)
                 }
@@ -185,7 +187,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         val lyricsId = InnerTubeParser.parseLyricsBrowseId(next) ?: return@safeCall null
 
         // Timed lyrics are only offered to the mobile client; failure just means "no timing".
-        val timed = runCatching {
+        val timed = runCatchingCancellable {
             val root = postInnerTube(
                 "browse",
                 buildJsonObject {
@@ -204,7 +206,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
             InnerTubeParser.parseTimedLyrics(root)
         }.getOrDefault(emptyList())
 
-        val plain = runCatching {
+        val plain = runCatchingCancellable {
             InnerTubeParser.parsePlainLyrics(postInnerTube("browse", webRemixContext(browseId = lyricsId)))
         }.getOrNull()
 
@@ -219,7 +221,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         }
     }
 
-    private val sharedSongs = java.util.concurrent.ConcurrentHashMap<String, List<SongItem>>()
+    private val sharedSongs = BoundedCache<String, List<SongItem>>(maxSize = 8)
 
     override fun rememberPlaylistSongs(playlistId: String, songs: List<SongItem>) {
         if (songs.isNotEmpty()) sharedSongs[playlistId.removePrefix("VL")] = songs
@@ -227,7 +229,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
 
     private val MAX_WEB_PLAYLIST_PAGES = 30
 
-    private val sharedStartVideo = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val sharedStartVideo = BoundedCache<String, String>(maxSize = 32)
 
     override fun rememberPlaylistStart(playlistId: String, videoId: String) {
         sharedStartVideo[playlistId.removePrefix("VL")] = videoId
@@ -263,7 +265,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         var pages = 0
         while (token != null && pages < MAX_WEB_PLAYLIST_PAGES) {
             val current: String = token
-            val next = runCatching {
+            val next = runCatchingCancellable {
                 postWeb(
                     buildJsonObject {
                         put("context", webContext())
@@ -437,7 +439,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
             val rootArray = json.parseToJsonElement(responseBody).jsonArray
             val suggestionsArray = rootArray.getOrNull(1)?.jsonArray ?: return@safeCall emptyList()
             suggestionsArray.mapNotNull { element ->
-                runCatching { element.jsonPrimitive.content }.getOrNull()?.takeIf { it.isNotBlank() }
+                runCatchingCancellable { element.jsonPrimitive.content }.getOrNull()?.takeIf { it.isNotBlank() }
             }
         }
     }
@@ -468,13 +470,13 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         // 1. The regular YouTube playlist page lists every song (paged), so prefer it.
         var songs: List<SongItem> = emptyList()
         var panelTitle: String? = null
-        runCatching { fetchWebPlaylistAll(listId) }.getOrNull()?.let { (webSongs, webTitle) ->
+        runCatchingCancellable { fetchWebPlaylistAll(listId) }.getOrNull()?.let { (webSongs, webTitle) ->
             songs = webSongs
             panelTitle = webTitle
         }
         // 2. Mixes and other lists with no page: the player queue (needs a starting song).
         if (songs.isEmpty()) {
-            val panel = runCatching { fetchPlaylistPanel(listId, sharedStartVideo[listId]) }.getOrNull()
+            val panel = runCatchingCancellable { fetchPlaylistPanel(listId, sharedStartVideo[listId]) }.getOrNull()
             songs = panel?.let { InnerTubeParser.parseRadio(it) }.orEmpty()
             panelTitle = panel?.let { InnerTubeParser.parsePlaylistPanelTitle(it) }
         }
@@ -510,7 +512,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
     private var cachedVisitorData: String? = null
 
     /** Resolved stream links, kept briefly so replays and skips back don't ask YouTube again. */
-    private val streamCache = java.util.concurrent.ConcurrentHashMap<String, CachedStream>()
+    private val streamCache = BoundedCache<String, CachedStream>(maxSize = 200)
 
     override suspend fun resolveStreamUrl(
         videoId: String,
@@ -530,7 +532,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         }
         return safeCall {
             var botChecked = false
-            val visitorData = cachedVisitorData ?: runCatching {
+            val visitorData = cachedVisitorData ?: runCatchingCancellable {
                 fetchVisitorData()
             }.getOrNull()?.also { cachedVisitorData = it }
 
@@ -551,7 +553,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
                     put("contentCheckOk", true)
                     put("racyCheckOk", true)
                 }
-                val root = runCatching {
+                val root = runCatchingCancellable {
                     postJsonUrl(
                         url = client.endpointUrl,
                         payload = payload,
@@ -578,7 +580,8 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
                         url,
                         mapOf("User-Agent" to client.userAgent),
                     )
-                    if (streamCache.size > 200) streamCache.clear()
+                    val now = System.currentTimeMillis()
+                    streamCache.removeWhere { it.expiresAtMs <= now }
                     streamCache[cacheKey] = CachedStream(url, client.userAgent, System.currentTimeMillis() + STREAM_CACHE_MS)
                     return@safeCall url
                 }
@@ -787,7 +790,7 @@ class InnerTubeMusicDiscoveryRepository @Inject constructor(
         okHttpClient.newCall(request).execute().use { response ->
             if (response.code == 429) throw RateLimitedException()
             if (!response.isSuccessful) {
-                val message = runCatching { response.body?.string().orEmpty() }.getOrDefault("")
+                val message = runCatchingCancellable { response.body?.string().orEmpty() }.getOrDefault("")
                     .let { Regex("\"message\"\\s*:\\s*\"([^\"]{1,120})").find(it)?.groupValues?.get(1).orEmpty() }
                 throw HttpStatusException(response.code, message)
             }

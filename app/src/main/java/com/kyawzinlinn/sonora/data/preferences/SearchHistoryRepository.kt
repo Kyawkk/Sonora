@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.data.preferences
 
+import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -36,7 +37,7 @@ class DataStoreSearchHistoryRepository @Inject constructor(
 
     override val history: Flow<List<String>> = context.searchHistoryDataStore.data.map { prefs ->
         val raw = prefs[historyKey] ?: return@map emptyList()
-        runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
+        runCatchingCancellable { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
     }
 
     override suspend fun addQuery(query: String) {
@@ -44,7 +45,7 @@ class DataStoreSearchHistoryRepository @Inject constructor(
         if (normalized.isEmpty()) return
         context.searchHistoryDataStore.edit { prefs ->
             val current = prefs[historyKey]
-                ?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }
+                ?.let { runCatchingCancellable { json.decodeFromString<List<String>>(it) }.getOrNull() }
                 .orEmpty()
             val updated = listOf(normalized) + current.filterNot { it.equals(normalized, ignoreCase = true) }
             prefs[historyKey] = json.encodeToString(updated.take(MAX_HISTORY_ITEMS))
@@ -54,7 +55,7 @@ class DataStoreSearchHistoryRepository @Inject constructor(
     override suspend fun removeQuery(query: String) {
         context.searchHistoryDataStore.edit { prefs ->
             val current = prefs[historyKey]
-                ?.let { runCatching { json.decodeFromString<List<String>>(it) }.getOrNull() }
+                ?.let { runCatchingCancellable { json.decodeFromString<List<String>>(it) }.getOrNull() }
                 .orEmpty()
             val updated = current.filterNot { it == query }
             prefs[historyKey] = json.encodeToString(updated)

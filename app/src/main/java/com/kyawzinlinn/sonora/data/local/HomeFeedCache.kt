@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.data.local
 
+import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import android.content.Context
 import com.kyawzinlinn.sonora.domain.repository.BrowseCategorySection
 import com.kyawzinlinn.sonora.domain.repository.HomeFeed
@@ -41,11 +42,11 @@ class HomeFeedCache @Inject constructor(
         write(sectionsFile) { json.encodeToString(ListSerializer(BrowseCategorySection.serializer()), sections) }
 
     private suspend fun <T> read(file: File, decode: (String) -> T): T? = withContext(Dispatchers.IO) {
-        runCatching { if (file.exists()) decode(file.readText()) else null }.getOrNull()
+        runCatchingCancellable { if (file.exists()) decode(file.readText()) else null }.getOrNull()
     }
 
     private suspend fun write(file: File, encode: () -> String) = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             // Write to a temp file first so a crash mid-write never leaves a broken cache.
             val tmp = File(file.parentFile, file.name + ".tmp")
             tmp.writeText(encode())

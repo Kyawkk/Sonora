@@ -1,5 +1,7 @@
 package com.kyawzinlinn.sonora.data.importexport
 
+import kotlin.coroutines.cancellation.CancellationException
+import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.common.AppText
 import com.kyawzinlinn.sonora.core.designsystem.theme.ThemeModeConfig
@@ -88,6 +90,8 @@ class LibraryBackupManager @Inject constructor(
                 customPlaylists = playlists,
             )
             AppResult.Success(json.encodeToString(payload))
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (_: Exception) {
             AppResult.Failure(AppError.Unknown(AppText.get(R.string.error_backup_export)))
         }
@@ -97,7 +101,7 @@ class LibraryBackupManager @Inject constructor(
         if (rawJson.length > MAX_BACKUP_BYTES) {
             return@withContext AppResult.Failure(AppError.InvalidInput(AppText.get(R.string.error_backup_too_large)))
         }
-        val payload = runCatching {
+        val payload = runCatchingCancellable {
             json.decodeFromString<SonoraBackupPayload>(rawJson)
         }.getOrNull() ?: return@withContext AppResult.Failure(
             AppError.InvalidInput(AppText.get(R.string.error_backup_invalid)),
@@ -110,7 +114,7 @@ class LibraryBackupManager @Inject constructor(
         }
 
         try {
-            val themeMode = runCatching {
+            val themeMode = runCatchingCancellable {
                 ThemeModeConfig.valueOf(payload.preferences.themeMode)
             }.getOrDefault(ThemeModeConfig.DARK)
             preferencesRepository.setThemeMode(themeMode)
@@ -140,6 +144,8 @@ class LibraryBackupManager @Inject constructor(
                 }
             }
             AppResult.Success(importedCount)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (_: Exception) {
             AppResult.Failure(AppError.Unknown(AppText.get(R.string.error_backup_restore)))
         }

@@ -428,4 +428,9 @@
     <string name="detail_video_id">影片 ID</string>
     <string name="shared_song_title">別人分享給你的歌曲</string>
     <string name="shared_song_play">立即播放</string>
+    <string name="sync_incoming_title">同步請求</string>
+    <string name="sync_incoming_body">裝置 %1$s 輸入了正確的配對碼，想與你交換資料庫。是否接受？</string>
+    <string name="sync_accept">接受</string>
+    <string name="sync_decline">拒絕</string>
+    <string name="sync_too_many_attempts">錯誤配對碼次數過多，同步已停止。請重新開始以取得新配對碼。</string>
 </resources>

@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.data.lyrics
 
+import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import com.kyawzinlinn.sonora.domain.model.AppError
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
 import com.kyawzinlinn.sonora.domain.model.AppResult
@@ -184,7 +185,7 @@ class LrclibLyricsRepository @Inject constructor(
 
         private fun durationDiffSec(item: JsonObject): Double {
             if (targetDurationMs <= 0L) return 0.0
-            val sec = runCatching { item["duration"]?.jsonPrimitive?.doubleOrNull }.getOrNull()
+            val sec = runCatchingCancellable { item["duration"]?.jsonPrimitive?.doubleOrNull }.getOrNull()
                 ?: return MAX_DURATION_DIFF_SEC / 2 // unknown length: neutral
             return abs(targetDurationMs / 1_000.0 - sec)
         }
@@ -269,10 +270,10 @@ class LrclibLyricsRepository @Inject constructor(
     }
 
     private fun JsonObject.text(key: String): String =
-        runCatching { this[key]?.jsonPrimitive?.contentOrNull }.getOrNull().orEmpty()
+        runCatchingCancellable { this[key]?.jsonPrimitive?.contentOrNull }.getOrNull().orEmpty()
 
     private fun JsonObject.bool(key: String): Boolean =
-        runCatching { this[key]?.jsonPrimitive?.booleanOrNull }.getOrNull() == true
+        runCatchingCancellable { this[key]?.jsonPrimitive?.booleanOrNull }.getOrNull() == true
 
     /** "Artist - Topic", "ArtistVEVO", "A, B", "A feat. B" → "Artist" / "A". */
     internal fun cleanArtist(input: String): String = input

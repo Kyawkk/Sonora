@@ -61,6 +61,7 @@ class LocalSyncViewModel @Inject constructor(
     fun startSync() = syncManager.startSyncSession()
     fun stopSync() = syncManager.stopSyncSession()
     fun syncWithPeer(peer: DiscoveredSyncPeer, pin: String) = syncManager.syncWithPeer(peer, pin)
+    fun answerIncomingRequest(accept: Boolean) = syncManager.answerIncomingRequest(accept)
 
     override fun onCleared() {
         syncManager.stopSyncSession()
@@ -77,6 +78,25 @@ fun LocalSyncScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var pinInput by remember { mutableStateOf("") }
+    val pinLength = com.kyawzinlinn.sonora.data.sync.SyncCrypto.PIN_LENGTH
+
+    state.incomingRequestFrom?.let { from ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { viewModel.answerIncomingRequest(false) },
+            title = { Text(stringResource(R.string.sync_incoming_title)) },
+            text = { Text(stringResource(R.string.sync_incoming_body, from)) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { viewModel.answerIncomingRequest(true) }) {
+                    Text(stringResource(R.string.sync_accept))
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { viewModel.answerIncomingRequest(false) }) {
+                    Text(stringResource(R.string.sync_decline))
+                }
+            },
+        )
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         TopAppBar(
@@ -113,6 +133,15 @@ fun LocalSyncScreen(
                     }
                 }
 
+                if (!state.isActive) {
+                    state.statusMessage?.let { msg ->
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 if (state.isActive && state.pairingPin.isNotEmpty()) {
                     Surface(
                         shape = SonoraShapes.large,
@@ -139,7 +168,7 @@ fun LocalSyncScreen(
 
                     OutlinedTextField(
                         value = pinInput,
-                        onValueChange = { if (it.length <= 6) pinInput = it.filter(Char::isDigit) },
+                        onValueChange = { if (it.length <= pinLength) pinInput = it.filter(Char::isDigit) },
                         label = { Text(stringResource(R.string.sync_enter_pin)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -180,7 +209,7 @@ fun LocalSyncScreen(
                                     }
                                     Button(
                                         onClick = { viewModel.syncWithPeer(peer, pinInput) },
-                                        enabled = !state.isSyncing && pinInput.length == 6,
+                                        enabled = !state.isSyncing && pinInput.length == pinLength,
                                     ) {
                                         Text(stringResource(R.string.sync_pair_and_sync))
                                     }

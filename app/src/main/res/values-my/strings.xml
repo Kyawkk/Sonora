@@ -428,4 +428,9 @@
     <string name="detail_video_id">ဗီဒီယို ID</string>
     <string name="shared_song_title">သင့်ထံ မျှဝေထားသည်</string>
     <string name="shared_song_play">ယခုဖွင့်ရန်</string>
+    <string name="sync_incoming_title">Sync တောင်းဆိုချက်</string>
+    <string name="sync_incoming_body">စက် %1$s က ကုဒ်မှန်ကို ထည့်ပြီး library ချင်း လဲလှယ်လိုသည်။ လက်ခံမလား?</string>
+    <string name="sync_accept">လက်ခံမည်</string>
+    <string name="sync_decline">ငြင်းမည်</string>
+    <string name="sync_too_many_attempts">ကုဒ်မှားများလွန်း၍ sync ကို ရပ်လိုက်သည်။ ကုဒ်အသစ်အတွက် ပြန်စပါ။</string>
 </resources>

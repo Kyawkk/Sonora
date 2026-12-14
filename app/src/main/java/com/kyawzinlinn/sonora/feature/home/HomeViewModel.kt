@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.feature.home
 
+import com.kyawzinlinn.sonora.common.BoundedCache
 import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.common.AppText
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
@@ -146,7 +147,7 @@ class HomeViewModel @Inject constructor(
     private val _isMoodLoading = MutableStateFlow(false)
     val isMoodLoading: StateFlow<Boolean> = _isMoodLoading.asStateFlow()
 
-    private val moodCache = mutableMapOf<String, MoodResult>()
+    private val moodCache = BoundedCache<String, MoodResult>(maxSize = 24)
 
     /** YouTube Music "Moods & genres" sections. Empty until loaded (or if offline). */
     private val _browseSections = MutableStateFlow<List<BrowseCategorySection>>(emptyList())

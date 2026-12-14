@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.feature.player
 
+import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -75,7 +76,7 @@ fun rememberArtworkAccentColor(
         }
 
         val extracted = withContext(Dispatchers.Default) {
-            runCatching {
+            runCatchingCancellable {
                 val request = ImageRequest.Builder(context)
                     .data(imageUrl)
                     .size(192)

@@ -1,5 +1,7 @@
 package com.kyawzinlinn.sonora.data.localaudio
 
+import kotlin.coroutines.cancellation.CancellationException
+import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.common.AppText
 import android.content.ContentUris
@@ -51,7 +53,7 @@ class LocalAudioRepositoryImpl @Inject constructor(
         val now = System.currentTimeMillis()
         val entities = uris.mapNotNull { rawUri ->
             val uri = rawUri.toUri()
-            runCatching {
+            runCatchingCancellable {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION,
@@ -79,7 +81,7 @@ class LocalAudioRepositoryImpl @Inject constructor(
         val now = System.currentTimeMillis()
         val results = mutableListOf<LocalTrackEntity>()
 
-        runCatching {
+        runCatchingCancellable {
             context.contentResolver.query(
                 collection,
                 projection,
@@ -159,10 +161,12 @@ class LocalAudioRepositoryImpl @Inject constructor(
                 durationMs = durationMs,
                 addedAt = addedAt,
             )
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (_: Exception) {
             null
         } finally {
-            runCatching { retriever.release() }
+            runCatchingCancellable { retriever.release() }
         }
     }
 

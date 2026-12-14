@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.domain.playback
 
+import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.common.AppText
 import android.content.Context
@@ -326,7 +327,7 @@ class TrackPlaybackLauncher @Inject constructor(
     /** Wi-Fi (unmetered) uses the main quality, mobile data the mobile-data quality. */
     private suspend fun resolveEffectiveQuality(override: AudioQualityConfig?): AudioQualityConfig {
         if (override != null) return override
-        val prefs = runCatching { userPreferencesRepository?.preferences?.first() }.getOrNull()
+        val prefs = runCatchingCancellable { userPreferencesRepository?.preferences?.first() }.getOrNull()
         val wifi = prefs?.audioQuality ?: preferredQuality
         val mobile = prefs?.mobileAudioQuality ?: mobileQuality
         return if (isOnMeteredNetwork()) mobile else wifi
@@ -335,7 +336,7 @@ class TrackPlaybackLauncher @Inject constructor(
     private fun isOnMeteredNetwork(): Boolean {
         val cm = appContext?.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             ?: return false
-        return runCatching { cm.isActiveNetworkMetered }.getOrDefault(false)
+        return runCatchingCancellable { cm.isActiveNetworkMetered }.getOrDefault(false)
     }
 
     private suspend fun recordPlay(song: SongItem) {

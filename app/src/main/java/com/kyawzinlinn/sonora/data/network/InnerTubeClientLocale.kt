@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.data.network
 
+import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,7 +55,11 @@ class InnerTubeClientLocale @Inject constructor(
     private fun ensureOverridesLoaded() {
         if (overridesLoaded) return
         val repo = preferencesRepository ?: return
-        runCatching {
+        // Never block the main thread (it caused a visible stutter); the collector fills the
+        // values in moments later. Network requests run on background threads, where a short
+        // wait is fine.
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return
+        runCatchingCancellable {
             val prefs = runBlocking(Dispatchers.IO) { withTimeoutOrNull(500) { repo.preferences.first() } }
             if (prefs != null && !overridesLoaded) {
                 regionOverride = prefs.contentRegion
@@ -106,8 +111,8 @@ class InnerTubeClientLocale @Inject constructor(
 
         private fun detectRegion(context: Context): String {
             val telephony = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
-            val fromNetwork = runCatching { telephony?.networkCountryIso }.getOrNull()
-            val fromSim = runCatching { telephony?.simCountryIso }.getOrNull()
+            val fromNetwork = runCatchingCancellable { telephony?.networkCountryIso }.getOrNull()
+            val fromSim = runCatchingCancellable { telephony?.simCountryIso }.getOrNull()
             return listOf(fromNetwork, fromSim, Locale.getDefault().country)
                 .firstOrNull { !it.isNullOrBlank() && it.length == 2 }
                 ?.uppercase()

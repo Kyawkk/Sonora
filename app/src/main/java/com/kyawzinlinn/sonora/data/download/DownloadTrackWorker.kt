@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.data.download
 
+import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import android.content.Context
 import android.os.StatFs
 import androidx.hilt.work.HiltWorker
@@ -48,7 +49,7 @@ class DownloadTrackWorker @AssistedInject constructor(
 
         updateStatus(existing, DownloadStatus.DOWNLOADING, 0, 0L, 0L, null)
 
-        val quality = runCatching { preferencesRepository.preferences.first().downloadQuality }
+        val quality = runCatchingCancellable { preferencesRepository.preferences.first().downloadQuality }
             .getOrDefault(AudioQualityConfig.HIGH)
 
         val streamUrl = when (val res = discoveryRepository.resolveStreamUrl(trackId, quality)) {

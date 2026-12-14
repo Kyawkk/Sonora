@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.data.update
 
+import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -69,10 +70,10 @@ class UpdateRepository @Inject constructor(
     /** Fetches the release list now (used by the "Check for updates" button). */
     suspend fun check() = mutex.withLock {
         _state.value = _state.value.copy(checking = true, failed = false)
-        val result = withContext(Dispatchers.IO) { runCatching { fetch() } }
+        val result = withContext(Dispatchers.IO) { runCatchingCancellable { fetch() } }
         val now = System.currentTimeMillis()
         result.onSuccess { releases ->
-            runCatching { cacheFile.writeText(json.encodeToString(ListSerializer(ReleaseInfo.serializer()), releases)) }
+            runCatchingCancellable { cacheFile.writeText(json.encodeToString(ListSerializer(ReleaseInfo.serializer()), releases)) }
             preferences.setLastUpdateCheckMs(now)
             _state.value = _state.value.copy(releases = releases, checking = false, failed = false, checkedAtMs = now)
         }.onFailure {
@@ -162,7 +163,7 @@ class UpdateRepository @Inject constructor(
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
-    private fun fetchChecksum(url: String): String? = runCatching {
+    private fun fetchChecksum(url: String): String? = runCatchingCancellable {
         client.newCall(Request.Builder().url(url).build()).execute().use { response ->
             if (!response.isSuccessful) return@use null
             response.body?.string()?.trim()?.split(Regex("\\s+"))?.firstOrNull()?.takeIf { it.length == 64 }
@@ -171,7 +172,7 @@ class UpdateRepository @Inject constructor(
 
     private fun restoreCache(checkedAtMs: Long) {
         if (_state.value.releases.isNotEmpty()) return
-        val cached = runCatching {
+        val cached = runCatchingCancellable {
             json.decodeFromString(ListSerializer(ReleaseInfo.serializer()), cacheFile.readText())
         }.getOrNull() ?: return
         _state.value = _state.value.copy(releases = cached, checkedAtMs = checkedAtMs)
@@ -191,7 +192,7 @@ class UpdateRepository @Inject constructor(
         }
     }
 
-    private fun installedVersion(): String = runCatching {
+    private fun installedVersion(): String = runCatchingCancellable {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName
     }.getOrNull().orEmpty().ifBlank { "1.0.0" }
 

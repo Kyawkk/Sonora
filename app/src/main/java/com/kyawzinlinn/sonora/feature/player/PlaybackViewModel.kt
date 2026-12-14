@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.feature.player
 
+import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -159,7 +160,7 @@ class PlaybackViewModel @Inject constructor(
                 .launchIn(viewModelScope)
 
             viewModelScope.launch {
-                val resume = runCatching {
+                val resume = runCatchingCancellable {
                     userPreferencesRepository?.preferences?.first()?.resumeLastSession
                 }.getOrNull() ?: true
                 if (resume && snapshot.value.queue.isEmpty()) {

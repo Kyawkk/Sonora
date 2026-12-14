@@ -428,4 +428,9 @@
     <string name="detail_video_id">動画 ID</string>
     <string name="shared_song_title">共有された曲</string>
     <string name="shared_song_play">今すぐ再生</string>
+    <string name="sync_incoming_title">同期リクエスト</string>
+    <string name="sync_incoming_body">デバイス %1$s が正しいコードを入力し、ライブラリの交換を求めています。許可しますか？</string>
+    <string name="sync_accept">許可</string>
+    <string name="sync_decline">拒否</string>
+    <string name="sync_too_many_attempts">誤ったコードが多すぎるため同期を停止しました。新しいコードで再開してください。</string>
 </resources>

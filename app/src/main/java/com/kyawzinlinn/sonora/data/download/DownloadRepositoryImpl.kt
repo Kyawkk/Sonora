@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.data.download
 
+import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -117,7 +118,7 @@ class DownloadRepositoryImpl @Inject constructor(
     private fun uniqueWorkName(trackId: String) = "download_track_$trackId"
 
     private fun DownloadEntity.toDomain(): DownloadItem {
-        val parsedStatus = runCatching { DownloadStatus.valueOf(status) }
+        val parsedStatus = runCatchingCancellable { DownloadStatus.valueOf(status) }
             .getOrDefault(DownloadStatus.FAILED)
         return DownloadItem(
             song = SongItem(

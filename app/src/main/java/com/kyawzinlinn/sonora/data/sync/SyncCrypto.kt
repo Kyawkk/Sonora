@@ -32,8 +32,11 @@ object SyncCrypto {
 
     private val secureRandom = SecureRandom()
 
+    /** Digits in a pairing code. 8 digits (not 6) so a recorded session is far harder to brute-force. */
+    const val PIN_LENGTH = 8
+
     fun generatePairingPin(): String {
-        val code = secureRandom.nextInt(900_000) + 100_000
+        val code = secureRandom.nextInt(90_000_000) + 10_000_000
         return code.toString()
     }
 

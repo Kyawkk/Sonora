@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.data.network
 
+import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.common.AppText
 import com.kyawzinlinn.sonora.domain.model.ArtistDetail
@@ -914,10 +915,10 @@ internal object InnerTubeParser {
 
     private fun JsonElement.asObjectOrNull(): JsonObject? = this as? JsonObject
     private fun JsonElement.asArrayOrNull(): JsonArray? = this as? JsonArray
-    private fun JsonElement.asStringOrNull(): String? = runCatching { jsonPrimitive.content }.getOrNull()
+    private fun JsonElement.asStringOrNull(): String? = runCatchingCancellable { jsonPrimitive.content }.getOrNull()
     private fun JsonElement.asLongOrNull(): Long? =
-        runCatching { jsonPrimitive.longOrNull ?: jsonPrimitive.content.toLongOrNull() }.getOrNull()
-    private fun JsonElement.asIntOrNull(): Int? = runCatching { jsonPrimitive.intOrNull ?: jsonPrimitive.longOrNull?.toInt() }.getOrNull()
+        runCatchingCancellable { jsonPrimitive.longOrNull ?: jsonPrimitive.content.toLongOrNull() }.getOrNull()
+    private fun JsonElement.asIntOrNull(): Int? = runCatchingCancellable { jsonPrimitive.intOrNull ?: jsonPrimitive.longOrNull?.toInt() }.getOrNull()
 
     private val DURATION_REGEX = Regex("""^\d+:\d{2}(:\d{2})?$""")
     private val VIEWS_REGEX = Regex("""^[\d.,]+\s*[KMBkmb]?\s+(views|plays|lượt xem|回視聴|回再生|次观看|次觀看|조회수)""")

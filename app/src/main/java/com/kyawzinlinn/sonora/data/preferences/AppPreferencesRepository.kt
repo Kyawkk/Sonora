@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.data.preferences
 
+import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -126,10 +127,10 @@ class AppPreferencesRepository @Inject constructor(
 
     override val preferences: Flow<AppPreferences> = context.settingsDataStore.data.map { prefs ->
         val mode = prefs[Keys.THEME_MODE]?.let { raw ->
-            runCatching { ThemeModeConfig.valueOf(raw) }.getOrNull()
+            runCatchingCancellable { ThemeModeConfig.valueOf(raw) }.getOrNull()
         } ?: ThemeModeConfig.SYSTEM
         val quality = prefs[Keys.AUDIO_QUALITY]?.let { raw ->
-            runCatching { AudioQualityConfig.valueOf(raw) }.getOrNull()
+            runCatchingCancellable { AudioQualityConfig.valueOf(raw) }.getOrNull()
         } ?: AudioQualityConfig.HIGH
 
         AppPreferences(
@@ -260,7 +261,7 @@ class AppPreferencesRepository @Inject constructor(
     }
 
     private fun String?.toQuality(): AudioQualityConfig? =
-        this?.let { raw -> runCatching { AudioQualityConfig.valueOf(raw) }.getOrNull() }
+        this?.let { raw -> runCatchingCancellable { AudioQualityConfig.valueOf(raw) }.getOrNull() }
 
     override suspend fun setShowAudioQualityBadge(enabled: Boolean) {
         context.settingsDataStore.edit { it[Keys.SHOW_AUDIO_QUALITY_BADGE] = enabled }

@@ -30,7 +30,7 @@ object ArtworkBitmaps {
 
     suspend fun load(context: Context, url: String?, sizePx: Int): Bitmap? = withContext(Dispatchers.IO) {
         if (url.isNullOrBlank()) return@withContext null
-        runCatching {
+        runCatchingCancellable {
             val request = ImageRequest.Builder(context)
                 .data(url)
                 .size(sizePx)
@@ -42,7 +42,7 @@ object ArtworkBitmaps {
 
     fun accentOf(bitmap: Bitmap?): Int {
         if (bitmap == null) return FALLBACK_ACCENT
-        return runCatching {
+        return runCatchingCancellable {
             val palette = Palette.from(bitmap).maximumColorCount(12).generate()
             palette.vibrantSwatch?.rgb
                 ?: palette.lightVibrantSwatch?.rgb

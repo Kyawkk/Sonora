@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.data.lyrics
 
+import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -45,7 +46,7 @@ internal class GeniusLyricsScraper(
                 .addQueryParameter("q", query)
                 .build()
             val body = get(client, url.toString(), accept = "application/json") ?: continue
-            val hits = runCatching {
+            val hits = runCatchingCancellable {
                 json.parseToJsonElement(body).jsonObject["response"]?.jsonObject
                     ?.get("sections")?.jsonArray?.firstOrNull()?.jsonObject
                     ?.get("hits") as? JsonArray

@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.data.preferences
 
+import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import android.content.Context
 import com.kyawzinlinn.sonora.playback.model.PlaybackTrack
 import kotlinx.coroutines.Dispatchers
@@ -74,7 +75,7 @@ object PlaybackStateStore {
             currentIndex = currentIndex.coerceIn(0, (queue.size - 1).coerceAtLeast(0)),
             positionMs = positionMs.coerceAtLeast(0L),
         )
-        runCatching {
+        runCatchingCancellable {
             val file = File(context.filesDir, FILE_NAME)
             val tmp = File(context.filesDir, "$FILE_NAME.tmp")
             tmp.writeText(json.encodeToString(state))
@@ -86,7 +87,7 @@ object PlaybackStateStore {
     }
 
     suspend fun load(context: Context): PersistedPlaybackState? = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val file = File(context.filesDir, FILE_NAME)
             if (!file.exists()) return@withContext null
             json.decodeFromString<PersistedPlaybackState>(file.readText())

@@ -430,4 +430,9 @@
     <string name="detail_video_id">Video ID</string>
     <string name="shared_song_title">Shared with you</string>
     <string name="shared_song_play">Play now</string>
+    <string name="sync_incoming_title">Sync request</string>
+    <string name="sync_incoming_body">Device %1$s entered the right code and wants to swap libraries with you. Accept?</string>
+    <string name="sync_accept">Accept</string>
+    <string name="sync_decline">Decline</string>
+    <string name="sync_too_many_attempts">Too many wrong codes, so sync was stopped. Start again for a new code.</string>
 </resources>

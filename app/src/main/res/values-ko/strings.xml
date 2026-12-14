@@ -428,4 +428,9 @@
     <string name="detail_video_id">동영상 ID</string>
     <string name="shared_song_title">공유된 곡</string>
     <string name="shared_song_play">지금 재생</string>
+    <string name="sync_incoming_title">동기화 요청</string>
+    <string name="sync_incoming_body">기기 %1$s에서 올바른 코드를 입력하고 보관함을 교환하려고 합니다. 수락할까요?</string>
+    <string name="sync_accept">수락</string>
+    <string name="sync_decline">거절</string>
+    <string name="sync_too_many_attempts">잘못된 코드가 너무 많아 동기화를 중지했습니다. 새 코드를 받으려면 다시 시작하세요.</string>
 </resources>

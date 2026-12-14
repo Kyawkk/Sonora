@@ -428,4 +428,9 @@
     <string name="detail_video_id">รหัสวิดีโอ</string>
     <string name="shared_song_title">แชร์ให้คุณ</string>
     <string name="shared_song_play">เล่นเลย</string>
+    <string name="sync_incoming_title">คำขอซิงค์</string>
+    <string name="sync_incoming_body">อุปกรณ์ %1$s ป้อนรหัสถูกต้องและต้องการแลกเปลี่ยนคลังเพลงกับคุณ ยอมรับไหม</string>
+    <string name="sync_accept">ยอมรับ</string>
+    <string name="sync_decline">ปฏิเสธ</string>
+    <string name="sync_too_many_attempts">ป้อนรหัสผิดหลายครั้งเกินไป จึงหยุดซิงค์แล้ว เริ่มใหม่เพื่อรับรหัสใหม่</string>
 </resources>
