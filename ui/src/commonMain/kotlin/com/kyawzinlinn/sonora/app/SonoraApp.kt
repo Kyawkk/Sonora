@@ -163,6 +163,7 @@ fun SonoraApp() {
                             onShowMessage = showMessage,
                             viewModel = remember { koin.get<SearchViewModel>() },
                         )
+                        "settings" -> SharedSettingsScreen(settingsRepository)
                         else -> RadioScreen(
                             currentPlayingTrackId = playingId,
                             onBackClick = { tab = "home" },
