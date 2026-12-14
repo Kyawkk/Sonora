@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.feature.detail
 
+import org.jetbrains.compose.resources.StringResource
 import com.kyawzinlinn.sonora.core.designsystem.resources.Res
 import com.kyawzinlinn.sonora.core.designsystem.resources.action_back
 import com.kyawzinlinn.sonora.core.designsystem.resources.action_cancel
@@ -490,8 +491,7 @@ private fun playlistMetaLine(songs: List<SongItem>): String {
     return "$count · $length"
 }
 
-@androidx.annotation.StringRes
-private fun PlaylistSortOrder.labelRes(): Int = when (this) {
+private fun PlaylistSortOrder.labelRes(): StringResource = when (this) {
     PlaylistSortOrder.DEFAULT -> Res.string.sort_default
     PlaylistSortOrder.TITLE -> Res.string.sort_title
     PlaylistSortOrder.ARTIST -> Res.string.sort_artist
