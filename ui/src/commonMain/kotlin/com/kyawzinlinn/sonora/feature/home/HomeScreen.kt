@@ -255,7 +255,7 @@ fun HomeScreen(
 }
 
 @Composable
-internal fun HomeContent(
+fun HomeContent(
     shelves: List<HomeShelf>,
     suggestedPlaylists: List<PlaylistSummary>,
     recommendedSongs: List<SongItem>,
@@ -461,20 +461,20 @@ internal fun HomeContent(
 
 
 
-internal data class MoodSectionState(
+data class MoodSectionState(
     val mood: HomeMood?,
     val loading: Boolean,
     val songs: List<SongItem>,
     val playlists: List<PlaylistSummary>,
 )
 
-internal data class HomeCategoryCard(
+data class HomeCategoryCard(
     val category: GenreCategory,
     val browseId: String?,
     val params: String?,
 )
 
-internal data class HomeCategoryRow(
+data class HomeCategoryRow(
     val title: String,
     val cards: List<HomeCategoryCard>,
 )
@@ -484,7 +484,7 @@ internal data class HomeCategoryRow(
  * (darkened into a gradient so white text stays readable). Falls back to the built-in genre list
  * when nothing could be loaded, in which case tapping a card runs a search for its title.
  */
-internal fun buildCategoryRows(
+fun buildCategoryRows(
     sections: List<BrowseCategorySection>,
     fallbackTitle: String,
 ): List<HomeCategoryRow> {
@@ -516,12 +516,12 @@ internal fun buildCategoryRows(
     }
 }
 
-internal val HomeHeaderExpandedHeight = 124.dp
+val HomeHeaderExpandedHeight = 124.dp
 /** How far down the artwork-tinted wash at the top of Home reaches. */
-internal val HomeTopWashHeight = 380.dp
+val HomeTopWashHeight = 380.dp
 
 /** Smoothstep-eased stops so the gradient has no visible start/end edge (and less banding). */
-internal fun easedWash(tint: Color, strength: Float): Array<Pair<Float, Color>> =
+fun easedWash(tint: Color, strength: Float): Array<Pair<Float, Color>> =
     Array(9) { i ->
         val t = i / 8f
         val eased = 1f - t * t * (3f - 2f * t)
@@ -529,7 +529,7 @@ internal fun easedWash(tint: Color, strength: Float): Array<Pair<Float, Color>> 
     }
 
 @Composable
-internal fun HomeArtworkWash(
+fun HomeArtworkWash(
     artworkUrl: String?,
     tint: Color,
     strength: Float,
@@ -571,7 +571,7 @@ internal fun HomeArtworkWash(
         )
     }
 }
-internal val HomeHeaderCollapsedHeight = 60.dp
+val HomeHeaderCollapsedHeight = 60.dp
 
 /**
  * Home header. Expanded: large title, chips on the row below. Collapsed: small title with the
@@ -583,7 +583,7 @@ internal val HomeHeaderCollapsedHeight = 60.dp
  * scaled with a graphics layer instead of changing its font size, so no text is re-laid-out.
  */
 @Composable
-internal fun HomeMotionHeader(
+fun HomeMotionHeader(
     progressProvider: () -> Float,
     hazeState: HazeState,
     selectedMood: HomeMood?,
@@ -648,12 +648,12 @@ internal fun HomeMotionHeader(
     }
 }
 
-internal val HomeTitleExpandedSize = 36.sp
-internal const val HomeTitleCollapsedScale = 22f / 36f
+val HomeTitleExpandedSize = 36.sp
+const val HomeTitleCollapsedScale = 22f / 36f
 
 /** Lays out the title and the chips for the current scroll progress, entirely in the layout phase. */
 @Composable
-internal fun HomeHeaderLayout(
+fun HomeHeaderLayout(
     progressProvider: () -> Float,
     content: @Composable () -> Unit,
 ) {
@@ -701,7 +701,7 @@ internal fun HomeHeaderLayout(
 
 /** Mood chips (All + YouTube Music moods); keeps the selected chip in view. */
 @Composable
-internal fun MoodChipsRow(
+fun MoodChipsRow(
     selectedMood: HomeMood?,
     moodChips: List<HomeMood>,
     onMoodSelected: (HomeMood?) -> Unit,

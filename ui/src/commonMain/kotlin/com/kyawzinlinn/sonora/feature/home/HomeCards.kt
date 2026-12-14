@@ -126,7 +126,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 
 @Composable
-internal fun SongCarouselCard(
+fun SongCarouselCard(
     song: SongItem,
     isCurrent: Boolean,
     onClick: () -> Unit,
@@ -168,7 +168,7 @@ internal fun SongCarouselCard(
 }
 
 @Composable
-internal fun RadioQuickCard(
+fun RadioQuickCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -207,7 +207,7 @@ internal fun RadioQuickCard(
 }
 
 @Composable
-internal fun PlaylistCarouselCard(
+fun PlaylistCarouselCard(
     playlist: PlaylistSummary,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,

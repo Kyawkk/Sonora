@@ -138,7 +138,7 @@ import kotlinx.coroutines.launch
 
 /** What every song row on Home needs: which song is playing, liked and downloaded state, and the actions. */
 @Immutable
-internal class HomeTrackRowState(
+class HomeTrackRowState(
     val currentPlayingTrackId: String?,
     val likedSongIds: Set<String>,
     val downloadedSongIds: Set<String>,
@@ -152,7 +152,7 @@ internal class HomeTrackRowState(
 
 /** A song row with its ⋮ menu, used by the mood, shelf and recommended lists. */
 @Composable
-internal fun HomeSongRow(
+fun HomeSongRow(
     song: SongItem,
     tracks: HomeTrackRowState,
     modifier: Modifier = Modifier,
@@ -186,7 +186,7 @@ internal fun HomeSongRow(
 }
 
 /** The selected mood's songs and playlists (empty when no mood is chosen). */
-internal fun LazyListScope.homeMoodSection(
+fun LazyListScope.homeMoodSection(
     selectedMood: HomeMood?,
     isMoodLoading: Boolean,
     moodSongs: List<SongItem>,
@@ -264,7 +264,7 @@ internal fun LazyListScope.homeMoodSection(
 }
 
 /** Live radio stations row, or a banner into the radio screen when there are none. */
-internal fun LazyListScope.homeRadioSection(
+fun LazyListScope.homeRadioSection(
     radioStations: List<RadioStation>?,
     currentPlayingTrackId: String?,
     onRadioClick: () -> Unit,
@@ -348,7 +348,7 @@ internal fun LazyListScope.homeRadioSection(
 }
 
 /** Browse rows: genres and moods from YouTube Music, or the built-in list. */
-internal fun LazyListScope.homeBrowseSection(
+fun LazyListScope.homeBrowseSection(
     categoryRows: List<HomeCategoryRow>,
     onGenreClick: (title: String, browseId: String?, params: String?) -> Unit,
 ) {
@@ -409,7 +409,7 @@ internal fun LazyListScope.homeBrowseSection(
 }
 
 /** Followed artists as round avatars. */
-internal fun LazyListScope.homeFavoriteArtistsSection(
+fun LazyListScope.homeFavoriteArtistsSection(
     favoriteArtists: List<FavoriteArtist>,
     onArtistClick: (String) -> Unit,
 ) {
@@ -455,7 +455,7 @@ internal fun LazyListScope.homeFavoriteArtistsSection(
 }
 
 /** A titled row of song cards ("Recently played", "Because you listened to…"). */
-internal fun LazyListScope.homeSongCarouselSection(
+fun LazyListScope.homeSongCarouselSection(
     headerKey: String,
     rowKey: String,
     itemKeyPrefix: String,
@@ -489,7 +489,7 @@ internal fun LazyListScope.homeSongCarouselSection(
 }
 
 /** YouTube Music's home shelves: playlist rows and song grids. */
-internal fun LazyListScope.homeShelvesSection(
+fun LazyListScope.homeShelvesSection(
     shelves: List<HomeShelf>,
     tracks: HomeTrackRowState,
     onSeeAllClick: (HomeShelf) -> Unit,
@@ -564,7 +564,7 @@ internal fun LazyListScope.homeShelvesSection(
 }
 
 /** Shown when there are no shelves: suggested playlists and recommended songs. */
-internal fun LazyListScope.homeFallbackSection(
+fun LazyListScope.homeFallbackSection(
     suggestedPlaylists: List<PlaylistSummary>,
     recommendedSongs: List<SongItem>,
     tracks: HomeTrackRowState,
