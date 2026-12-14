@@ -85,7 +85,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.gestures.scrollBy
+import kotlinx.coroutines.isActive
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -1196,6 +1200,13 @@ private fun TransportControls(
     }
 }
 
+/** What the drag in progress may do: its first and last allowed slots and how to move a song. */
+private class QueueDragSpec(
+    val min: () -> Int,
+    val max: () -> Int,
+    val move: (Int, Int) -> Unit,
+)
+
 @Composable
 private fun QueuePane(
     queue: List<PlaybackTrack>,
@@ -1252,12 +1263,100 @@ private fun QueuePane(
         listState.scrollToItem(index = (safeCurrent + if (safeCurrent > 0) 1 else 0).coerceAtLeast(0))
     }
 
-    val rowHeightPx = with(LocalDensity.current) { 64.dp.toPx() }
     val haptics = LocalHapticFeedback.current
-    var draggingKey by remember { mutableStateOf<String?>(null) }
-    var dragDeltaY by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
 
-    /** Drag-handle gesture: moves the row one slot each time the finger passes ~60 % of a row. */
+    // --- Drag to reorder -------------------------------------------------------------------
+    // The row follows the finger exactly: its offset is "where the finger wants it" minus "where
+    // the list has actually laid it out", so it never jumps when it swaps places or the list
+    // scrolls. Moves are counted locally ([virtualPos]) because the player confirms each move a
+    // moment later; reading the row's index from the list mid-drag could repeat a move or move
+    // the wrong song when dragging fast.
+    var draggingKey by remember { mutableStateOf<String?>(null) }
+    var dragSpec by remember { mutableStateOf<QueueDragSpec?>(null) }
+    var fingerTravel by remember { mutableFloatStateOf(0f) }
+    var scrolledDuring by remember { mutableFloatStateOf(0f) }
+    var dragStartOffset by remember { mutableIntStateOf(0) }
+    var dragStartPos by remember { mutableIntStateOf(0) }
+    var virtualPos by remember { mutableIntStateOf(0) }
+    var dragRowPx by remember { mutableFloatStateOf(0f) }
+    var releasedKey by remember { mutableStateOf<String?>(null) }
+    val releaseOffset = remember { Animatable(0f) }
+
+    fun itemInfo(key: String) = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
+
+    /** Vertical offset to draw [key] at: follows the finger while dragged, eases home after release. */
+    fun dragOffset(key: String): Float = when (key) {
+        draggingKey -> itemInfo(key)?.let { dragStartOffset + fingerTravel - it.offset } ?: 0f
+        releasedKey -> releaseOffset.value
+        else -> 0f
+    }
+
+    /** Swaps the dragged song with its neighbour each time it is more than ~60 % of a row past it. */
+    fun settleDrag() {
+        val spec = dragSpec ?: return
+        val rowPx = dragRowPx.takeIf { it > 0f } ?: return
+        val desiredTop = dragStartOffset + fingerTravel + scrolledDuring
+        var guard = 0
+        while (guard++ < 12) {
+            val currentTop = dragStartOffset + (virtualPos - dragStartPos) * rowPx
+            val diff = desiredTop - currentTop
+            if (diff > rowPx * 0.6f && virtualPos < spec.max()) {
+                spec.move(virtualPos, virtualPos + 1)
+                virtualPos++
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            } else if (diff < -rowPx * 0.6f && virtualPos > spec.min()) {
+                spec.move(virtualPos, virtualPos - 1)
+                virtualPos--
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            } else {
+                break
+            }
+        }
+    }
+
+    fun endDrag() {
+        val key = draggingKey ?: return
+        val residual = dragOffset(key)
+        draggingKey = null
+        dragSpec = null
+        fingerTravel = 0f
+        scrolledDuring = 0f
+        releasedKey = key
+        scope.launch {
+            releaseOffset.snapTo(residual)
+            releaseOffset.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 500f))
+            if (releasedKey == key) releasedKey = null
+        }
+    }
+
+    // Near the top or bottom edge the list scrolls on its own, faster the closer the row gets,
+    // so a song can be carried through a long queue in one drag.
+    LaunchedEffect(draggingKey) {
+        val key = draggingKey ?: return@LaunchedEffect
+        val edge = with(density) { 72.dp.toPx() }
+        while (isActive && draggingKey == key) {
+            withFrameNanos { }
+            val info = itemInfo(key) ?: continue
+            val layout = listState.layoutInfo
+            val top = dragStartOffset + fingerTravel
+            val bottom = top + info.size
+            val speed = when {
+                bottom > layout.viewportEndOffset - edge ->
+                    ((bottom - (layout.viewportEndOffset - edge)) / edge).coerceIn(0f, 1f) * 24f
+                top < layout.viewportStartOffset + edge ->
+                    -((layout.viewportStartOffset + edge - top) / edge).coerceIn(0f, 1f) * 24f
+                else -> 0f
+            }
+            if (speed != 0f) {
+                scrolledDuring += listState.scrollBy(speed)
+                settleDrag()
+            }
+        }
+    }
+
+    /** Drag-handle gesture for one row. */
     fun dragHandle(
         key: String,
         position: () -> Int,
@@ -1267,30 +1366,25 @@ private fun QueuePane(
     ): Modifier = Modifier.pointerInput(key) {
         detectVerticalDragGestures(
             onDragStart = {
+                val info = itemInfo(key) ?: return@detectVerticalDragGestures
+                dragRowPx = info.size.toFloat()
+                dragStartOffset = info.offset
+                dragStartPos = position()
+                virtualPos = dragStartPos
+                fingerTravel = 0f
+                scrolledDuring = 0f
+                dragSpec = QueueDragSpec(minPosition, maxPosition, move)
+                releasedKey = null
                 draggingKey = key
-                dragDeltaY = 0f
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             },
-            onDragEnd = {
-                draggingKey = null
-                dragDeltaY = 0f
-            },
-            onDragCancel = {
-                draggingKey = null
-                dragDeltaY = 0f
-            },
+            onDragEnd = { if (draggingKey == key) endDrag() },
+            onDragCancel = { if (draggingKey == key) endDrag() },
             onVerticalDrag = { change, dragAmount ->
                 change.consume()
-                dragDeltaY += dragAmount
-                val from = position()
-                if (dragDeltaY > rowHeightPx * 0.6f && from < maxPosition()) {
-                    move(from, from + 1)
-                    dragDeltaY -= rowHeightPx
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                } else if (dragDeltaY < -rowHeightPx * 0.6f && from > minPosition()) {
-                    move(from, from - 1)
-                    dragDeltaY += rowHeightPx
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                if (draggingKey == key) {
+                    fingerTravel += dragAmount
+                    settleDrag()
                 }
             },
         )
@@ -1343,7 +1437,8 @@ private fun QueuePane(
                     isCurrent = index == safeCurrent,
                     isHistory = index < safeCurrent,
                     isDragging = draggingKey == entry.key,
-                    dragOffsetY = { dragDeltaY },
+                    isLifted = draggingKey == entry.key || releasedKey == entry.key,
+                    dragOffsetY = { dragOffset(entry.key) },
                     onClick = { onQueueItemClick(position) },
                     onRemove = if (index == safeCurrent) null else ({ onRemoveQueueItem(position) }),
                     dragHandle = if (isUpNext) {
@@ -1375,7 +1470,8 @@ private fun QueuePane(
                     isCurrent = false,
                     isHistory = false,
                     isDragging = draggingKey == key,
-                    dragOffsetY = { dragDeltaY },
+                    isLifted = draggingKey == key || releasedKey == key,
+                    dragOffsetY = { dragOffset(key) },
                     onClick = { onUpcomingClick(position) },
                     onRemove = { onRemoveUpcoming(position) },
                     dragHandle = dragHandle(
@@ -1401,6 +1497,7 @@ private fun LazyItemScope.QueueRow(
     isCurrent: Boolean,
     isHistory: Boolean,
     isDragging: Boolean,
+    isLifted: Boolean,
     dragOffsetY: () -> Float,
     onClick: () -> Unit,
     onRemove: (() -> Unit)?,
@@ -1412,14 +1509,14 @@ private fun LazyItemScope.QueueRow(
         enabled = onRemove != null && !isDragging,
         onRemove = { onRemove?.invoke() },
         // While dragging, the row follows the finger instead of animating into place.
-        modifier = if (isDragging) Modifier.zIndex(1f) else Modifier.animateItem(),
+        modifier = if (isLifted) Modifier.zIndex(1f) else Modifier.animateItem(),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
+                    if (isLifted) translationY = dragOffsetY()
                     if (isDragging) {
-                        translationY = dragOffsetY()
                         scaleX = 1.02f
                         scaleY = 1.02f
                     }
