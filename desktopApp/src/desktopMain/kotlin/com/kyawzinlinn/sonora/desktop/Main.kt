@@ -21,7 +21,19 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraTheme
 import com.kyawzinlinn.sonora.di.startSonoraKoinDesktop
+import androidx.compose.runtime.mutableStateListOf
+import com.kyawzinlinn.sonora.domain.repository.HomeShelf
+import com.kyawzinlinn.sonora.feature.detail.ArtistDetailArgs
+import com.kyawzinlinn.sonora.feature.detail.ArtistDetailScreen
+import com.kyawzinlinn.sonora.feature.detail.ArtistDetailViewModel
+import com.kyawzinlinn.sonora.feature.detail.CategoryDetailArgs
+import com.kyawzinlinn.sonora.feature.detail.CategoryDetailScreen
+import com.kyawzinlinn.sonora.feature.detail.CategoryDetailViewModel
+import com.kyawzinlinn.sonora.feature.detail.PlaylistDetailArgs
+import com.kyawzinlinn.sonora.feature.detail.PlaylistDetailScreen
+import com.kyawzinlinn.sonora.feature.detail.PlaylistDetailViewModel
 import com.kyawzinlinn.sonora.feature.home.HomeScreen
+import org.koin.core.parameter.parametersOf
 import com.kyawzinlinn.sonora.feature.home.HomeViewModel
 import com.kyawzinlinn.sonora.feature.library.LibraryScreen
 import com.kyawzinlinn.sonora.feature.library.LibraryViewModel
@@ -33,6 +45,13 @@ import com.kyawzinlinn.sonora.feature.radio.RadioViewModel
 import com.kyawzinlinn.sonora.feature.search.SearchScreen
 import com.kyawzinlinn.sonora.feature.search.SearchViewModel
 import com.kyawzinlinn.sonora.playback.model.PlaybackStatus
+
+/** A page opened on top of the tabs. */
+private sealed interface Page {
+    data class Playlist(val id: String) : Page
+    data class Artist(val id: String) : Page
+    data class Category(val args: CategoryDetailArgs) : Page
+}
 
 fun main() {
     val koin = startSonoraKoinDesktop()
@@ -61,27 +80,72 @@ fun main() {
             SonoraTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     var tab by remember { mutableStateOf("home") }
+                    val pages = remember { mutableStateListOf<Page>() }
+                    val openPlaylist: (String) -> Unit = { pages.add(Page.Playlist(it)) }
+                    val openArtist: (String) -> Unit = { pages.add(Page.Artist(it)) }
+                    val openShelf: (HomeShelf) -> Unit = {
+                        pages.add(Page.Category(CategoryDetailArgs(it.title, it.browseId, it.browseParams)))
+                    }
                     val playingId = snapshot.currentTrack?.id
                     Box(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize()) {
                         Row {
-                            TextButton(onClick = { tab = "home" }) { Text("Home") }
-                            TextButton(onClick = { tab = "search" }) { Text("Search") }
-                            TextButton(onClick = { tab = "library" }) { Text("Library") }
-                            TextButton(onClick = { tab = "radio" }) { Text("Radio") }
+                            TextButton(onClick = { pages.clear(); tab = "home" }) { Text("Home") }
+                            TextButton(onClick = { pages.clear(); tab = "search" }) { Text("Search") }
+                            TextButton(onClick = { pages.clear(); tab = "library" }) { Text("Library") }
+                            TextButton(onClick = { pages.clear(); tab = "radio" }) { Text("Radio") }
                         }
                         Box(Modifier.weight(1f)) {
-                            when (tab) {
+                            val page = pages.lastOrNull()
+                            if (page != null) {
+                                val back: () -> Unit = { pages.removeAt(pages.lastIndex) }
+                                androidx.compose.runtime.key(page, pages.size) {
+                                    when (page) {
+                                        is Page.Playlist -> PlaylistDetailScreen(
+                                            currentPlayingTrackId = playingId,
+                                            onBackClick = back,
+                                            onShowMessage = showMessage,
+                                            onPlaylistClick = openPlaylist,
+                                            onArtistClick = openArtist,
+                                            onSeeAllClick = openShelf,
+                                            viewModel = remember { koin.get<PlaylistDetailViewModel> { parametersOf(PlaylistDetailArgs(page.id)) } },
+                                        )
+                                        is Page.Artist -> ArtistDetailScreen(
+                                            currentPlayingTrackId = playingId,
+                                            onBackClick = back,
+                                            onPlaylistClick = openPlaylist,
+                                            onArtistClick = openArtist,
+                                            onSeeAllClick = openShelf,
+                                            onShowMessage = showMessage,
+                                            viewModel = remember { koin.get<ArtistDetailViewModel> { parametersOf(ArtistDetailArgs(page.id)) } },
+                                        )
+                                        is Page.Category -> CategoryDetailScreen(
+                                            currentPlayingTrackId = playingId,
+                                            onBackClick = back,
+                                            onPlaylistClick = openPlaylist,
+                                            onShowMessage = showMessage,
+                                            onSeeAllClick = openShelf,
+                                            viewModel = remember { koin.get<CategoryDetailViewModel> { parametersOf(page.args) } },
+                                        )
+                                    }
+                                }
+                            } else when (tab) {
                                 "home" -> HomeScreen(
                                     currentPlayingTrackId = playingId,
-                                    onPlaylistClick = {},
+                                    onPlaylistClick = openPlaylist,
+                                    onArtistClick = openArtist,
+                                    onSeeAllClick = openShelf,
+                                    onGenreClick = { title, id, params ->
+                                        pages.add(Page.Category(CategoryDetailArgs(title, id, params)))
+                                    },
                                     onRadioClick = { tab = "radio" },
                                     onShowMessage = showMessage,
                                     viewModel = home,
                                 )
                                 "library" -> LibraryScreen(
                                     currentPlayingTrackId = playingId,
-                                    onPlaylistClick = {},
+                                    onPlaylistClick = openPlaylist,
+                                    onArtistClick = openArtist,
                                     onImportSpotifyClick = {},
                                     onRecapClick = {},
                                     onShowMessage = showMessage,
@@ -90,8 +154,9 @@ fun main() {
                                 "search" -> SearchScreen(
                                     isOfflineMode = false,
                                     currentPlayingTrackId = playingId,
-                                    onPlaylistClick = {},
-                                    onArtistClick = {},
+                                    onPlaylistClick = openPlaylist,
+                                    onArtistClick = openArtist,
+                                    onCategoryClick = { pages.add(Page.Category(CategoryDetailArgs(it))) },
                                     onShowMessage = showMessage,
                                     viewModel = remember { koin.get<SearchViewModel>() },
                                 )
