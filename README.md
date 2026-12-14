@@ -4,6 +4,8 @@ A modern, offline-first music streaming application for Android built with **Kot
 
 Designed around clean modular architecture, smooth motion choreography, and responsive phone, foldable, and ultra-wide tablet layouts, Sonora pairs YouTube Music InnerTube discovery with live radio, synchronized lyrics, chunked offline downloads, and a customizable audio engine.
 
+**Website & download:** https://sonora-landing-djh5.vercel.app · [Latest release](https://github.com/Kyawkk/Sonora/releases/latest)
+
 ---
 
 ## Screenshots
@@ -40,20 +42,21 @@ Designed around clean modular architecture, smooth motion choreography, and resp
 - **Paginated Search**: Debounced autocomplete suggestions, search history, category filter chips (*All*, *Songs*, *Videos*, *Artists*, *Albums*, *Playlists*), and **See all** continuation pagination.
 - **Browse Moods & Genres**: Dedicated category detail pages with endless scroll pagination.
 - **Live Radio**: A curated station grid with genre chips, favorite stations, a "Now on air" card, shimmer loading skeletons, and staggered tile entrances.
-- **YouTube Music Links**: Open shared `music.youtube.com` / `youtu.be` links straight into playback, with artwork and a related-track radio queue.
+- **Shared Links**: Open `music.youtube.com` / `youtu.be` links in Sonora. A shared song appears in a sheet to **Play now** (with a related-track radio queue) or **Add to queue**, and a shared playlist opens its page. Nothing plays until you choose.
 
 ### Playback & Audio Engine
 - **Background Media3 Service**: Lifecycle-independent playback via `MediaLibraryService` and `MediaController` with Android Auto / media browse support and lock-screen / notification controls.
 - **Reliable Chunked Streaming**: Custom `ChunkedRangeDataSource` fetches `googlevideo.com` streams in bounded 512 KB byte-range chunks with `C.WAKE_MODE_NETWORK` to prevent mid-track stalls and CDN 403 errors.
 - **Audio Quality & Badge**: Selectable **Low**, **Medium**, and **High** streaming & download quality in Settings, plus an optional quality badge (`LOW` / `MED` / `HIGH` / `LOCAL`) in Now Playing.
 - **Crossfade, Gapless & Equalizer**: Configurable `0s` (Gapless), `3s`, `5s`, or `8s` crossfade, volume normalization, playback speed (`0.5x`–`2.0x`), sleep timer (timed or end-of-song), and multi-band equalizer with presets.
-- **Interactive Queue**: Drag-to-reorder and swipe-to-remove queue management with lookahead pre-resolution and automatic related-track radio continuation.
+- **Interactive Queue**: Drag-to-reorder (with edge auto-scroll) and swipe-to-remove queue management, YouTube Music's real "Up next" list, lookahead pre-resolution and automatic related-track radio continuation.
+- **Share & Song Details**: Share a song as a Sonora link that opens and offers it in the app, copy the link, or open a **Song details** page from any track's ⋮ menu.
 - **Streaming Cache & Start Radio**: An on-disk stream cache for replays and "Start radio" from any song.
 - **Notification Controls**: Media notification with Like and Shuffle actions that opens Now Playing when tapped.
 
 ### Now Playing & Synchronized Lyrics
 - **Dynamic Palette & Atmospheric Blur**: Extracts dominant/vibrant colors via `androidx.palette:palette-ktx` to tint play controls, seekbar, and equalizer bars over a smoothly crossfading blurred artwork backdrop.
-- **Synced LRC Lyrics**: Time-synced scrolling lyrics with progressive line blur, single-tap line seeking, adjustable text size, a full-screen lyrics view, and playback-speed-aware timing.
+- **Synced Lyrics**: Time-synced scrolling lyrics from YouTube Music, LRCLIB and lrcmux, with plain-text fallbacks, progressive line blur, single-tap line seeking, adjustable text size, a full-screen view, playback-speed-aware timing, and a smooth skeleton-to-lyrics reveal.
 - **Floating Lyrics Overlay**: Optional synced lyrics bar shown over other apps while music plays in the background (needs the "Display over other apps" permission), with animated line changes and the app's artwork-tinted design.
 - **Share Lyric Card**: Export selected lyric lines as a high-resolution (1440×1800) image card with blurred artwork, cover and the app font.
 
@@ -65,11 +68,14 @@ Designed around clean modular architecture, smooth motion choreography, and resp
 - **Library & Smart Mixes**: Auto-generated *Most Played*, *Recently Added*, and *Offline Ready* smart mixes, custom playlists, favorite artists, Spotify CSV import, JSON backup/restore, local audio scanning, and LAN peer sync.
 
 ### Adaptive UI, Motion & Widget
-- **Phone, Foldable & Tablet Layouts**: Uses `WindowSizeClass` to switch smoothly between a frosted `Haze` bottom navigation bar and a `NavigationRail` (both smoothly hidden on secondary detail screens), plus a two-pane Now Playing + Queue/Lyrics layout on expanded screens.
+- **Phone, Foldable & Tablet Layouts**: Uses `WindowSizeClass` to switch smoothly between a frosted `Haze` bottom navigation bar and a `NavigationRail` (both smoothly hidden on secondary detail screens), plus a two-pane Now Playing + Queue/Lyrics layout and a pinned side panel on the Artist page on expanded screens.
 - **Motion & Tactile Polish**: `MotionLayout` collapsing headers on Home and the Artist, Playlist, and Category detail screens, unified `SonoraAnimatedListItem` entrance animations, shimmer loading skeletons, predictive back gestures, and subtle haptic feedback.
 - **Home Screen Widget**: Resizable widget with a blurred artwork backdrop, thumbnail, and Like / Play-Pause / Next buttons that stay in sync with playback.
-- **Seven Languages**: English, Burmese, Vietnamese, Korean, Japanese, Thai, and Chinese (Simplified & Traditional), with in-app language switching and no restart.
+- **Eight Languages**: English, Burmese, Vietnamese, Korean, Japanese, Thai, and Chinese (Simplified & Traditional), with in-app language switching and no restart.
 - **Themes & Settings**: Light, dark and pure-black themes, artwork-tinted backgrounds, and a redesigned Settings page that also links to the Xiaomi / HyperOS background-running permissions.
+
+### In-App Updates
+- **Update Checks**: Checks GitHub releases on launch and shows a glass sheet with styled release notes. Download the APK in-app with live progress, verification and install, or skip a version. Settings > Updates lists every release.
 
 ---
 
