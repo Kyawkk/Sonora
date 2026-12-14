@@ -229,14 +229,14 @@ fun FloatingLyricsWindow(appFocused: Boolean) {
 /** A line that lights up from left to right as it is sung (a dim copy with a bright copy clipped on top). */
 @Composable
 private fun KaraokeLine(text: String, fill: Float, large: Boolean) {
-    val size = if (large) 19.sp else 15.sp
+    val fontSize = if (large) 19.sp else 15.sp
     val maxLines = if (large) 2 else 1
     Box {
         BasicText(
             text = text,
             maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
-            style = TextStyle(color = Color(0x73FFFFFF), fontSize = size, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+            style = TextStyle(color = Color(0x73FFFFFF), fontSize = fontSize, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
         )
         BasicText(
             text = text,
@@ -245,7 +245,7 @@ private fun KaraokeLine(text: String, fill: Float, large: Boolean) {
             modifier = Modifier.drawWithContent {
                 clipRect(right = size.width * fill.coerceIn(0f, 1f)) { this@drawWithContent.drawContent() }
             },
-            style = TextStyle(color = Color.White, fontSize = size, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+            style = TextStyle(color = Color.White, fontSize = fontSize, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
         )
     }
 }
