@@ -1,4 +1,4 @@
 package com.kyawzinlinn.sonora.data.update
 
-/** iOS apps can only be updated through the App Store or TestFlight, so the release page is opened. */
-actual fun updateAssetExtensions(): List<String> = emptyList()
+/** The release ships an unsigned .ipa that people sideload (AltStore / Sideloadly). */
+actual fun updateAssetExtensions(): List<String> = listOf(".ipa")
