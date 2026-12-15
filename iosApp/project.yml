@@ -20,7 +20,9 @@ targets:
       path: iosApp/Info.plist
       properties:
         CFBundleDisplayName: Sonora
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: LaunchIcon
         CADisableMinimumFrameDurationOnPhone: true
         UIBackgroundModes: [audio]
         CFBundleURLTypes:

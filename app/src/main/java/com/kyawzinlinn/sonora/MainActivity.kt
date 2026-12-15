@@ -5,6 +5,7 @@ import android.content.Intent
 import com.kyawzinlinn.sonora.common.AppLocale
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -28,18 +29,25 @@ class MainActivity : ComponentActivity() {
     private val appViewModel: AppViewModel by viewModels()
     private val playbackViewModel: PlaybackViewModel by viewModel()
 
+    @Volatile
+    private var firstFrameReady = false
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
     }
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The launch splash stays until the first screen has been composed, then fades into the app.
+        val splash = installSplashScreen()
+        splash.setKeepOnScreenCondition { !firstFrameReady }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) {
             appViewModel.handleIncomingIntent(intent)
         }
         setContent {
+            androidx.compose.runtime.LaunchedEffect(Unit) { firstFrameReady = true }
             val prefs by appViewModel.appPreferences.collectAsStateWithLifecycle()
             val playbackSnapshot by playbackViewModel.snapshot.collectAsStateWithLifecycle()
             val lyricsState by playbackViewModel.lyricsState.collectAsStateWithLifecycle()
