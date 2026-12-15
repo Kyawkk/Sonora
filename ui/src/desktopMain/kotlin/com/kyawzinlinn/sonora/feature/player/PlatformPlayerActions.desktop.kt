@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.kyawzinlinn.sonora.core.designsystem.resources.Res
 import com.kyawzinlinn.sonora.core.designsystem.resources.track_action_link_copied
+import com.kyawzinlinn.sonora.link.ShareLink
 import com.kyawzinlinn.sonora.ui.components.LocalToaster
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
@@ -19,7 +20,7 @@ actual fun rememberPlayerPlatformActions(): PlayerPlatformActions {
             shareTrack = { id, _, _ ->
                 runCatching {
                     Toolkit.getDefaultToolkit().systemClipboard
-                        .setContents(StringSelection("https://music.youtube.com/watch?v=$id"), null)
+                        .setContents(StringSelection(ShareLink.urlFor(id) ?: "https://music.youtube.com/watch?v=$id"), null)
                 }
                 toast(copied)
             },

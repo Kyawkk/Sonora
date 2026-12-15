@@ -46,7 +46,10 @@ compose.desktop {
             macOS {
                 // Needed for the macOS Now Playing widget and media keys.
                 infoPlist {
-                    extraKeysRawXml = "<key>LSApplicationCategoryType</key><string>public.app-category.music</string>"
+                    // Also registers sonora:// so tapped Sonora links open the app.
+                    extraKeysRawXml = "<key>LSApplicationCategoryType</key><string>public.app-category.music</string>" +
+                        "<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Sonora</string>" +
+                        "<key>CFBundleURLSchemes</key><array><string>sonora</string></array></dict></array>"
                 }
             }
         }

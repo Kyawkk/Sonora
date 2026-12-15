@@ -98,6 +98,9 @@ import com.kyawzinlinn.sonora.playback.model.PlaybackStatus
 import org.koin.mp.KoinPlatform
 import com.kyawzinlinn.sonora.data.preferences.AppPreferences
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
+import com.kyawzinlinn.sonora.domain.playback.TrackPlaybackLauncher
+import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
+import com.kyawzinlinn.sonora.link.ExternalLink
 
 /** A page opened on top of the tabs. */
 private sealed interface Page {
@@ -165,6 +168,22 @@ private fun SonoraAppContent() {
             val openArtist: (String) -> Unit = { pages.add(Page.Artist(it)) }
             val openShelf: (HomeShelf) -> Unit = {
                 pages.add(Page.Category(CategoryDetailArgs(it.title, it.browseId, it.browseParams)))
+            }
+            val incoming by IncomingLinks.pending.collectAsState()
+            LaunchedEffect(incoming) {
+                val link = incoming ?: return@LaunchedEffect
+                IncomingLinks.consume()
+                nowPlayingOpen = false
+                when (link) {
+                    is ExternalLink.OpenPlaylist -> {
+                        link.startVideoId?.let { koin.get<MusicDiscoveryRepository>().rememberPlaylistStart(link.playlistId, it) }
+                        pages.add(Page.Playlist(link.playlistId))
+                    }
+                    is ExternalLink.OpenArtist -> pages.add(Page.Artist(link.artistId))
+                    is ExternalLink.PlayVideo -> artistScope.launch {
+                        koin.get<TrackPlaybackLauncher>().playFromVideoId(link.videoId)?.let { showMessage(it.userMessage) }
+                    }
+                }
             }
             val playingId = snapshot.currentTrack?.id
             val hazeState = rememberHazeState()

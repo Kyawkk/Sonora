@@ -12,11 +12,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.kyawzinlinn.sonora.app.IncomingLinks
 import com.kyawzinlinn.sonora.app.SonoraApp
 import com.kyawzinlinn.sonora.di.startSonoraKoinDesktop
 
-fun main() {
+fun main(args: Array<String>) {
     startSonoraKoinDesktop()
+    // A link passed on the command line (Windows / Linux), or handed over by macOS while running.
+    args.forEach { IncomingLinks.offer(it) }
+    runCatching {
+        if (java.awt.Desktop.isDesktopSupported() &&
+            java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.APP_OPEN_URI)
+        ) {
+            java.awt.Desktop.getDesktop().setOpenURIHandler { event -> IncomingLinks.offer(event.uri.toString()) }
+        }
+    }
     application {
         var appFocused by remember { mutableStateOf(true) }
         FloatingLyricsWindow(appFocused = appFocused)

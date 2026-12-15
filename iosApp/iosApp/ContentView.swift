@@ -16,5 +16,8 @@ struct ComposeView: UIViewControllerRepresentable {
 struct ContentView: View {
     var body: some View {
         ComposeView()
+            .onOpenURL { url in
+                _ = MainViewControllerKt.handleIncomingUrl(url: url.absoluteString)
+            }
     }
 }
