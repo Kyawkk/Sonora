@@ -13,7 +13,17 @@ import com.kyawzinlinn.sonora.core.designsystem.resources.settings_search_histor
 import com.kyawzinlinn.sonora.data.preferences.AppPreferences
 import com.kyawzinlinn.sonora.data.preferences.SearchHistoryRepository
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
+import com.kyawzinlinn.sonora.domain.repository.DownloadItem
+import com.kyawzinlinn.sonora.domain.repository.DownloadRepository
 import com.kyawzinlinn.sonora.domain.repository.LibraryRepository
+import com.kyawzinlinn.sonora.feature.settings.StorageStats
+import com.kyawzinlinn.sonora.feature.settings.fileSizeBytes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.kyawzinlinn.sonora.feature.settings.LocalSettingsPlatform
 import com.kyawzinlinn.sonora.feature.settings.SettingsActions
 import com.kyawzinlinn.sonora.feature.settings.SettingsContent
@@ -28,6 +38,7 @@ import com.kyawzinlinn.sonora.data.update.SharedUpdateState
 import com.kyawzinlinn.sonora.data.update.SharedUpdateTracker
 import com.kyawzinlinn.sonora.feature.settings.platformDefaultRegion
 import com.kyawzinlinn.sonora.ui.components.LocalToaster
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import org.koin.mp.KoinPlatform
@@ -46,11 +57,24 @@ fun SharedSettingsScreen(repository: UserPreferencesRepository, modifier: Modifi
     val koin = remember { KoinPlatform.getKoin() }
     val library = remember { koin.getOrNull<LibraryRepository>() }
     val searchHistory = remember { koin.getOrNull<SearchHistoryRepository>() }
+    val downloadRepository = remember { koin.getOrNull<DownloadRepository>() }
+    val downloads by remember { downloadRepository?.observeCompletedDownloads() ?: flowOf(emptyList<DownloadItem>()) }
+        .collectAsState(emptyList())
+    // Sizes come from the files themselves, so work them out off the main thread when the list changes.
+    var storageStats by remember { mutableStateOf(StorageStats()) }
+    LaunchedEffect(downloads) {
+        storageStats = withContext(Dispatchers.Default) {
+            StorageStats(
+                downloadedBytes = downloads.sumOf { it.localFilePath?.let(::fileSizeBytes) ?: 0L },
+                downloadCount = downloads.size,
+            )
+        }
+    }
     val toast = LocalToaster.current
     val historyCleared = stringResource(Res.string.settings_history_cleared)
     val searchCleared = stringResource(Res.string.settings_search_history_cleared)
 
-    val actions = remember(repository, library, searchHistory, toast, historyCleared, searchCleared) {
+    val actions = remember(repository, library, searchHistory, downloadRepository, toast, historyCleared, searchCleared) {
         SettingsActions(
             onThemeModeSelected = { scope.launch { repository.setThemeMode(it) } },
             onDynamicColorChanged = { scope.launch { repository.setUseDynamicColor(it) } },
@@ -85,6 +109,13 @@ fun SharedSettingsScreen(repository: UserPreferencesRepository, modifier: Modifi
                     toast(searchCleared)
                 }
             },
+            onRemoveDownload = { id -> scope.launch { downloadRepository?.cancelOrDeleteDownload(id) } },
+            onClearDownloads = {
+                scope.launch {
+                    downloadRepository?.observeCompletedDownloads()?.first()
+                        ?.forEach { downloadRepository?.cancelOrDeleteDownload(it.song.id) }
+                }
+            },
             onShowMessage = toast,
         )
     }
@@ -92,10 +123,11 @@ fun SharedSettingsScreen(repository: UserPreferencesRepository, modifier: Modifi
     val update by (tracker?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(SharedUpdateState(currentVersion = SONORA_VERSION)) }).collectAsState()
     val floatingLyrics = platformSupportsFloatingLyrics()
     val platform = if (tracker == null) {
-        SettingsPlatform(playbackExtras = floatingLyricsExtras(floatingLyrics))
+        SettingsPlatform(playbackExtras = floatingLyricsExtras(floatingLyrics), cacheSupported = false)
     } else {
         SettingsPlatform(
             playbackExtras = floatingLyricsExtras(floatingLyrics),
+            cacheSupported = false,
             updatesPage = {
                 SharedUpdatesPage(
                     update = update,
@@ -112,6 +144,8 @@ fun SharedSettingsScreen(repository: UserPreferencesRepository, modifier: Modifi
             actions = actions,
             automaticRegion = platformDefaultRegion(),
             versionName = SONORA_VERSION,
+            storageStats = storageStats,
+            downloads = downloads,
             updatesSummary = if (tracker != null) sharedUpdatesSummary(update) else null,
             modifier = modifier,
         )

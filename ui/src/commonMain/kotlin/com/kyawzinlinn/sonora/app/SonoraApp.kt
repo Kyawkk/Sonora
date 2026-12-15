@@ -16,6 +16,7 @@ import com.kyawzinlinn.sonora.ui.motion.ProvideNavAnimatedScope
 import com.kyawzinlinn.sonora.feature.player.LocalPlayerPlatformActions
 import com.kyawzinlinn.sonora.feature.player.rememberPlayerPlatformActions
 import com.kyawzinlinn.sonora.ui.components.LocalToaster
+import com.kyawzinlinn.sonora.ui.components.DisclaimerDialog
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -65,6 +66,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -107,9 +109,20 @@ private sealed interface Page {
 
 
 /** The whole Sonora app for Desktop and iOS: tabs, detail pages, MiniPlayer and Now Playing. */
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun SonoraApp() {
+    val repository = remember { KoinPlatform.getKoin().get<UserPreferencesRepository>() }
+    val loaded by remember { repository.preferences }.collectAsState(null)
+    val prefs = loaded ?: return
+    val language = prefs.contentLanguage
+    // The app's text follows the chosen language; changing it rebuilds the UI in the new language.
+    remember(language) { applyAppLanguage(language) }
+    key(language) { SonoraAppContent() }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun SonoraAppContent() {
     val koin = remember { KoinPlatform.getKoin() }
     val home = remember { koin.get<HomeViewModel>() }
     val playback = remember { koin.get<PlaybackViewModel>() }
@@ -136,6 +149,12 @@ fun SonoraApp() {
         usePureBlack = appPrefs.usePureBlack,
     ) {
         UpdatePrompt()
+        if (!appPrefs.disclaimerAccepted) {
+            DisclaimerDialog(
+                onConfirm = { artistScope.launch { settingsRepository.setDisclaimerAccepted(true) } },
+                showDelayMs = 700L,
+            )
+        }
         CompositionLocalProvider(LocalToaster provides showMessage) {
         val platformActions = rememberPlayerPlatformActions()
         CompositionLocalProvider(LocalPlayerPlatformActions provides platformActions) {

@@ -33,6 +33,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             api(project(":shared"))
+            implementation(libs.okio)
             api(project(":core:designsystem"))
             api(libs.koin.compose.viewmodel)
             api(libs.androidx.lifecycle.runtime.compose.kmp)

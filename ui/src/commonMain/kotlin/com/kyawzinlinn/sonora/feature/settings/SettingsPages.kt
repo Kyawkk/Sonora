@@ -144,6 +144,10 @@ import com.kyawzinlinn.sonora.core.designsystem.resources.settings_github_repo
 import com.kyawzinlinn.sonora.core.designsystem.resources.settings_github_repo_subtitle
 import com.kyawzinlinn.sonora.core.designsystem.resources.settings_github_website
 import com.kyawzinlinn.sonora.core.designsystem.resources.settings_github_website_subtitle
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_free_music_credits
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_free_music_credits_desc
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_legal_notice
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_legal_notice_desc
 import com.kyawzinlinn.sonora.core.designsystem.resources.settings_licenses
 import com.kyawzinlinn.sonora.core.designsystem.resources.settings_licenses_intro
 import com.kyawzinlinn.sonora.core.designsystem.resources.settings_licenses_title
@@ -360,12 +364,14 @@ fun ColumnScope.StoragePage(
         onClick = { showDownloadsSheet = true },
     )
     platform.storageExtras(this, actions)
-    SettingsNavRow(
-        title = stringResource(Res.string.settings_clear_cache_title),
-        subtitle = stringResource(Res.string.settings_clear_cache_desc, storageStats.formattedCache()),
-        onClick = actions.onClearCache,
-        showChevron = false,
-    )
+    if (platform.cacheSupported) {
+        SettingsNavRow(
+            title = stringResource(Res.string.settings_clear_cache_title),
+            subtitle = stringResource(Res.string.settings_clear_cache_desc, storageStats.formattedCache()),
+            onClick = actions.onClearCache,
+            showChevron = false,
+        )
+    }
 
     if (showDownloadsSheet) {
         DownloadsSheet(
@@ -488,6 +494,7 @@ fun ColumnScope.AboutPage(actions: SettingsActions, versionName: String) {
     val uriHandler = LocalUriHandler.current
     val clipboard = LocalClipboardManager.current
     var showLicensesDialog by remember { mutableStateOf(false) }
+    var showLegalNotice by remember { mutableStateOf(false) }
     val copied = stringResource(Res.string.settings_diagnostics_copied)
     val openUrl: (String) -> Unit = { url -> runCatching { uriHandler.openUri(url) } }
 
@@ -513,6 +520,16 @@ fun ColumnScope.AboutPage(actions: SettingsActions, versionName: String) {
         onClick = { openUrl("https://github.com/Kyawkk/sonora-landing") },
     )
     SettingsNavRow(
+        title = stringResource(Res.string.settings_free_music_credits),
+        subtitle = stringResource(Res.string.settings_free_music_credits_desc),
+        onClick = { openUrl("https://archive.org/details/netlabels") },
+    )
+    SettingsNavRow(
+        title = stringResource(Res.string.settings_legal_notice),
+        subtitle = stringResource(Res.string.settings_legal_notice_desc),
+        onClick = { showLegalNotice = true },
+    )
+    SettingsNavRow(
         title = stringResource(Res.string.settings_licenses),
         onClick = { showLicensesDialog = true },
     )
@@ -526,6 +543,13 @@ fun ColumnScope.AboutPage(actions: SettingsActions, versionName: String) {
     )
 
     platform.aboutExtras(this, actions)
+
+    if (showLegalNotice) {
+        com.kyawzinlinn.sonora.ui.components.DisclaimerDialog(
+            onConfirm = { showLegalNotice = false },
+            onDismiss = { showLegalNotice = false },
+        )
+    }
 
     if (showLicensesDialog) {
         AlertDialog(

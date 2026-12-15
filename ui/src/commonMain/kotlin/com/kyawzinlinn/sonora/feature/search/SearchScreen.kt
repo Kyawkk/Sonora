@@ -17,6 +17,7 @@ import com.kyawzinlinn.sonora.core.designsystem.resources.search_offline_title
 import com.kyawzinlinn.sonora.core.designsystem.resources.search_section_albums
 import com.kyawzinlinn.sonora.core.designsystem.resources.search_section_artists
 import com.kyawzinlinn.sonora.core.designsystem.resources.search_section_playlists
+import com.kyawzinlinn.sonora.core.designsystem.resources.search_filter_free_music
 import com.kyawzinlinn.sonora.core.designsystem.resources.search_section_radios
 import com.kyawzinlinn.sonora.core.designsystem.resources.search_section_songs
 import com.kyawzinlinn.sonora.core.designsystem.resources.search_videos
@@ -297,6 +298,7 @@ fun SearchScreen(
                             SearchFilter.ARTISTS -> state.results.artists.size
                             SearchFilter.ALBUMS -> state.results.albums.size
                             SearchFilter.PLAYLISTS -> state.results.playlists.size
+                            SearchFilter.FREE_MUSIC -> state.results.freeMusic.size
                             null -> 0
                         }
                         val shouldLoadMoreCategory by remember(
@@ -343,6 +345,7 @@ fun SearchScreen(
                                         SearchFilter.ARTISTS -> state.results.artists.isNotEmpty()
                                         SearchFilter.ALBUMS -> state.results.albums.isNotEmpty()
                                         SearchFilter.PLAYLISTS -> state.results.playlists.isNotEmpty()
+                                        SearchFilter.FREE_MUSIC -> state.results.freeMusic.isNotEmpty()
                                     }
                                     if (hasItems || activeFilter == filter) {
                                         SonoraPillTab(
@@ -583,6 +586,39 @@ fun SearchScreen(
                                                 artist = playlist.subtitle,
                                                 artworkUrl = playlist.artworkUrl,
                                                 onClick = { onPlaylistClick(playlist.id) },
+                                            )
+                                        }
+                                    }
+                                }
+
+                                val showFreeMusic = activeFilter == null || activeFilter == SearchFilter.FREE_MUSIC
+                                val displayedFreeMusic = if (activeFilter == SearchFilter.FREE_MUSIC) {
+                                    state.results.freeMusic
+                                } else {
+                                    state.results.freeMusic.take(OVERVIEW_OTHER_LIMIT)
+                                }
+                                if (showFreeMusic && displayedFreeMusic.isNotEmpty()) {
+                                    item(key = "free_music_hdr", contentType = "section_header") {
+                                        SectionHeader(
+                                            title = stringResource(Res.string.search_filter_free_music),
+                                            actionLabel = if (activeFilter == null && state.results.freeMusic.size > 1) stringResource(Res.string.action_see_all) else null,
+                                            onActionClick = { viewModel.openCategory(SearchFilter.FREE_MUSIC) },
+                                        )
+                                    }
+                                    itemsIndexed(
+                                        items = displayedFreeMusic,
+                                        key = { _, release -> "free_${release.id}" },
+                                        contentType = { _, _ -> "playlist_row" },
+                                    ) { index, release ->
+                                        SonoraAnimatedListItem(
+                                            index = index,
+                                            modifier = Modifier.animateItem(),
+                                        ) {
+                                            TrackRow(
+                                                title = release.title,
+                                                artist = release.subtitle,
+                                                artworkUrl = release.artworkUrl,
+                                                onClick = { onPlaylistClick(release.id) },
                                             )
                                         }
                                     }

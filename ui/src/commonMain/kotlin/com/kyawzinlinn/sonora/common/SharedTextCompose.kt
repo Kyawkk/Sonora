@@ -22,6 +22,8 @@ import com.kyawzinlinn.sonora.core.designsystem.resources.search_videos
 import com.kyawzinlinn.sonora.core.designsystem.resources.search_filter_artists
 import com.kyawzinlinn.sonora.core.designsystem.resources.search_filter_albums
 import com.kyawzinlinn.sonora.core.designsystem.resources.search_filter_playlists
+import com.kyawzinlinn.sonora.core.designsystem.resources.search_filter_free_music
+import com.kyawzinlinn.sonora.core.designsystem.resources.home_free_music
 import com.kyawzinlinn.sonora.core.designsystem.resources.msg_queued_download
 import com.kyawzinlinn.sonora.core.designsystem.resources.msg_added_to_queue
 import com.kyawzinlinn.sonora.core.designsystem.resources.msg_imported_local
@@ -83,6 +85,8 @@ fun SharedText.composeString(): StringResource = when (this) {
     SharedText.SEARCH_FILTER_ARTISTS -> Res.string.search_filter_artists
     SharedText.SEARCH_FILTER_ALBUMS -> Res.string.search_filter_albums
     SharedText.SEARCH_FILTER_PLAYLISTS -> Res.string.search_filter_playlists
+    SharedText.SEARCH_FILTER_FREE_MUSIC -> Res.string.search_filter_free_music
+    SharedText.HOME_FREE_MUSIC -> Res.string.home_free_music
     SharedText.MSG_QUEUED_DOWNLOAD -> Res.string.msg_queued_download
     SharedText.MSG_ADDED_TO_QUEUE -> Res.string.msg_added_to_queue
     SharedText.MSG_IMPORTED_LOCAL -> Res.string.msg_imported_local

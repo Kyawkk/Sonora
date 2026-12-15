@@ -16,6 +16,8 @@ class SettingsPlatform(
     val equalizerSupported: Boolean = false,
     val backupSupported: Boolean = false,
     val localSyncSupported: Boolean = false,
+    /** Whether this app keeps a stream cache that "Clear cache" can empty. */
+    val cacheSupported: Boolean = true,
     val systemInfo: String = platformSystemInfo(),
     val playbackExtras: @Composable ColumnScope.(AppPreferences, SettingsActions) -> Unit = { _, _ -> },
     val storageExtras: @Composable ColumnScope.(SettingsActions) -> Unit = {},
