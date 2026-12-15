@@ -74,7 +74,7 @@ class LyricsOverlayController @Inject constructor(
 
     private var root: LinearLayout? = null
     private var artView: ImageView? = null
-    private var currentView: TextView? = null
+    private var currentView: KaraokeTextView? = null
     private var nextView: TextView? = null
     private var params: WindowManager.LayoutParams? = null
     private var lastShownIndex = Int.MIN_VALUE
@@ -135,8 +135,12 @@ class LyricsOverlayController @Inject constructor(
                             }
                             // The media controller may only be read on the main thread.
                             playbackController.positionFlow.flowOn(Dispatchers.Main).collect { position ->
-                                val index = LrcParser.activeLineIndex(lines, position.positionMs + LEAD_MS)
-                                withContext(Dispatchers.Main) { render(lines, index) }
+                                val now = position.positionMs + LEAD_MS
+                                val index = LrcParser.activeLineIndex(lines, now)
+                                val start = lines.getOrNull(index)?.timestampMs ?: 0L
+                                val end = lines.getOrNull(index + 1)?.timestampMs ?: (start + DEFAULT_LINE_MS)
+                                val progress = ((now - start).toFloat() / (end - start).coerceAtLeast(1L)).coerceIn(0f, 1f)
+                                withContext(Dispatchers.Main) { render(lines, index, progress) }
                             }
 
                         }
@@ -172,7 +176,7 @@ class LyricsOverlayController @Inject constructor(
             clipToOutline = true
             setBackgroundColor(Color.argb(60, 255, 255, 255))
         }
-        val current = TextView(context).apply {
+        val current = KaraokeTextView(context).apply {
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
             typeface = bold ?: android.graphics.Typeface.DEFAULT_BOLD
@@ -280,8 +284,12 @@ class LyricsOverlayController @Inject constructor(
             }.start()
     }
 
-    private fun render(lines: List<LyricsLine>, index: Int) {
-        if (index == lastShownIndex) return
+    private fun render(lines: List<LyricsLine>, index: Int, progress: Float) {
+        if (index == lastShownIndex) {
+            // Same line: let the light sweep on as it is sung.
+            currentView?.glideFillTo(progress)
+            return
+        }
         val first = lastShownIndex == Int.MIN_VALUE
         lastShownIndex = index
         val current = currentView ?: return
@@ -293,6 +301,7 @@ class LyricsOverlayController @Inject constructor(
         current.animate().cancel()
         next.animate().cancel()
         if (first) {
+            current.setFillNow(progress)
             current.text = currentText
             next.text = nextText
             current.alpha = 1f
@@ -305,6 +314,8 @@ class LyricsOverlayController @Inject constructor(
         current.animate().alpha(0f).translationY(-rise).setDuration(130)
             .setInterpolator(AccelerateInterpolator())
             .withEndAction {
+                // The line that just ended stays fully lit while it leaves; the new one starts empty.
+                current.setFillNow(progress)
                 current.text = currentText
                 current.translationY = rise
                 current.animate().alpha(1f).translationY(0f).setDuration(320)
@@ -315,6 +326,63 @@ class LyricsOverlayController @Inject constructor(
                 next.text = nextText
                 next.animate().alpha(1f).setStartDelay(120).setDuration(260).start()
             }.start()
+    }
+
+    /** A text line that lights up from left to right as it is sung (a dim copy under a bright, clipped one). */
+    private inner class KaraokeTextView(context: Context) : TextView(context) {
+        private var fill = 1f
+        private var animator: android.animation.ValueAnimator? = null
+        private val dimColor = Color.argb(110, 255, 255, 255)
+
+        fun setFillNow(value: Float) {
+            animator?.cancel()
+            fill = value.coerceIn(0f, 1f)
+            invalidate()
+        }
+
+        fun glideFillTo(value: Float) {
+            val target = value.coerceIn(0f, 1f)
+            animator?.cancel()
+            // Position updates arrive a few times a second; a linear glide between them keeps the sweep smooth.
+            animator = android.animation.ValueAnimator.ofFloat(fill, target).apply {
+                duration = GLIDE_MS
+                interpolator = android.view.animation.LinearInterpolator()
+                addUpdateListener { fill = it.animatedValue as Float; invalidate() }
+                start()
+            }
+        }
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            val textLayout = layout
+            if (textLayout == null || fill >= 0.999f) {
+                super.onDraw(canvas)
+                return
+            }
+            canvas.save()
+            canvas.translate(compoundPaddingLeft.toFloat(), extendedPaddingTop.toFloat())
+            textLayout.paint.color = dimColor
+            textLayout.draw(canvas)
+            // Light up the sung part, line by line.
+            val lineCount = textLayout.lineCount
+            var total = 0f
+            for (i in 0 until lineCount) total += textLayout.getLineWidth(i)
+            var remaining = fill * total
+            textLayout.paint.color = Color.WHITE
+            for (i in 0 until lineCount) {
+                if (remaining <= 0f) break
+                val width = textLayout.getLineWidth(i)
+                val left = textLayout.getLineLeft(i)
+                canvas.save()
+                canvas.clipRect(
+                    left, textLayout.getLineTop(i).toFloat(),
+                    left + min(width, remaining), textLayout.getLineBottom(i).toFloat(),
+                )
+                textLayout.draw(canvas)
+                canvas.restore()
+                remaining -= width
+            }
+            canvas.restore()
+        }
     }
 
     private inner class DragListener(private val lp: WindowManager.LayoutParams) : View.OnTouchListener {
@@ -353,6 +421,8 @@ class LyricsOverlayController @Inject constructor(
     private companion object {
         /** Show the next line a hair early so the bar leads the voice. */
         const val LEAD_MS = 150L
+        const val DEFAULT_LINE_MS = 4000L
+        const val GLIDE_MS = 260L
         const val TAG = "LyricsOverlay"
     }
 }

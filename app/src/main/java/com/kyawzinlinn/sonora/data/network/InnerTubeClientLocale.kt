@@ -12,10 +12,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import android.content.Context
 import android.telephony.TelephonyManager
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -32,7 +29,7 @@ import javax.inject.Singleton
 class InnerTubeClientLocale @Inject constructor(
     @ApplicationContext private val context: Context,
     private val preferencesRepository: UserPreferencesRepository? = null,
-) {
+) : ContentLocale {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile private var regionOverride: String? = null
@@ -71,13 +68,13 @@ class InnerTubeClientLocale @Inject constructor(
 
     private val detectedRegion: String by lazy { detectRegion(context) }
 
-    val hl: String
+    override val hl: String
         get() {
             ensureOverridesLoaded()
             return languageOverride ?: languageTag(Locale.getDefault())
         }
 
-    val gl: String
+    override val gl: String
         get() {
             ensureOverridesLoaded()
             return regionOverride ?: detectedRegion
@@ -120,17 +117,5 @@ class InnerTubeClientLocale @Inject constructor(
         }
 
         private val REGIONAL_LANGUAGES = setOf("zh", "pt", "en", "es", "fr")
-
-        /**
-         * WEB_REMIX client version. YouTube Music's own web client is "1.<yyyyMMdd>.01.00"; using a
-         * recent date (yesterday, UTC) keeps us from being rejected as an outdated client, without
-         * a hard-coded string that silently goes stale.
-         */
-        fun webRemixClientVersion(now: Long = System.currentTimeMillis()): String {
-            val format = SimpleDateFormat("yyyyMMdd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-            return "1.${format.format(Date(now - ONE_DAY_MS))}.01.00"
-        }
-
-        private const val ONE_DAY_MS = 24L * 60 * 60 * 1000
     }
 }

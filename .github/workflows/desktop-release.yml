@@ -1,0 +1,151 @@
+name: Desktop release
+
+# Builds the Mac (.dmg), Windows (.msi), Linux (.deb) and iPhone (.ipa) apps and attaches them to the GitHub release
+# for the tag (the same tag that publishes the Android APK):
+#   git tag v1.0.3 && git push origin v1.0.3
+# or run it by hand from the Actions tab and enter a version.
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, e.g. 1.0.3 (no leading v). The release v<version> must exist or is created."
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            task: packageReleaseDmg
+            glob: "desktopApp/build/compose/binaries/main-release/dmg/*.dmg"
+            label: macOS-AppleSilicon
+          - os: macos-15-intel
+            task: packageReleaseDmg
+            glob: "desktopApp/build/compose/binaries/main-release/dmg/*.dmg"
+            label: macOS-Intel
+          - os: windows-latest
+            task: packageReleaseMsi
+            glob: "desktopApp/build/compose/binaries/main-release/msi/*.msi"
+            label: Windows
+          - os: ubuntu-latest
+            task: packageReleaseDeb
+            glob: "desktopApp/build/compose/binaries/main-release/deb/*.deb"
+            label: Linux
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the version
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then VERSION="${GITHUB_REF_NAME#v}"; else VERSION="${INPUT_VERSION#v}"; fi
+          echo "name=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Package the app
+        shell: bash
+        run: ./gradlew :desktopApp:${{ matrix.task }} --no-daemon -PappVersion=${{ steps.version.outputs.name }}
+
+      - name: Name the file
+        id: file
+        shell: bash
+        run: |
+          SRC=$(ls ${{ matrix.glob }} | head -n 1)
+          EXT="${SRC##*.}"
+          OUT="Sonora-${{ steps.version.outputs.name }}-${{ matrix.label }}.$EXT"
+          cp "$SRC" "$OUT"
+          echo "path=$OUT" >> "$GITHUB_OUTPUT"
+
+      - name: Attach to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${{ steps.version.outputs.name }}"
+          FILE="${{ steps.file.outputs.path }}"
+          NOTICE="Unofficial project for educational purposes. Not affiliated with, endorsed by, or sponsored by YouTube or Google. It plays music from YouTube Music without an official API, so using it may go against the YouTube Terms of Service and the rights of the artists and labels who own the music. You are responsible for how you use it."
+          # The Android job and the other platforms all publish to the same release; whoever is first
+          # creates it, the rest add their file (retry covers two jobs creating it at the same moment).
+          for attempt in 1 2 3 4 5; do
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" "$FILE" --clobber && exit 0
+            else
+              gh release create "$TAG" "$FILE" --title "Sonora $TAG" --target "${GITHUB_SHA}" --notes "$NOTICE" --generate-notes && exit 0
+            fi
+            sleep 15
+          done
+          exit 1
+
+  ios:
+    # An unsigned .ipa for sideloading with AltStore or Sideloadly (they sign it with your Apple ID).
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the version
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then VERSION="${GITHUB_REF_NAME#v}"; else VERSION="${INPUT_VERSION#v}"; fi
+          echo "name=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build the .ipa
+        run: ./iosApp/scripts/build-ipa.sh
+
+      - name: Name the file
+        id: file
+        run: |
+          OUT="Sonora-${{ steps.version.outputs.name }}-iOS.ipa"
+          cp iosApp/build/Sonora-*.ipa "$OUT"
+          echo "path=$OUT" >> "$GITHUB_OUTPUT"
+
+      - name: Attach to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${{ steps.version.outputs.name }}"
+          FILE="${{ steps.file.outputs.path }}"
+          NOTICE="Unofficial project for educational purposes. Not affiliated with, endorsed by, or sponsored by YouTube or Google. It plays music from YouTube Music without an official API, so using it may go against the YouTube Terms of Service and the rights of the artists and labels who own the music. You are responsible for how you use it."
+          # The Android job and the other platforms all publish to the same release; whoever is first
+          # creates it, the rest add their file (retry covers two jobs creating it at the same moment).
+          for attempt in 1 2 3 4 5; do
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" "$FILE" --clobber && exit 0
+            else
+              gh release create "$TAG" "$FILE" --title "Sonora $TAG" --target "${GITHUB_SHA}" --notes "$NOTICE" --generate-notes && exit 0
+            fi
+            sleep 15
+          done
+          exit 1

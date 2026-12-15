@@ -1,0 +1,524 @@
+package com.kyawzinlinn.sonora.feature.detail
+
+import com.kyawzinlinn.sonora.core.designsystem.resources.Res
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_back
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_play_all
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_retry
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_see_all
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_show_less
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_show_more
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_shuffle
+import com.kyawzinlinn.sonora.core.designsystem.resources.artist_about
+import com.kyawzinlinn.sonora.core.designsystem.resources.artist_albums
+import com.kyawzinlinn.sonora.core.designsystem.resources.artist_follow
+import com.kyawzinlinn.sonora.core.designsystem.resources.artist_following
+import com.kyawzinlinn.sonora.core.designsystem.resources.artist_radio
+import com.kyawzinlinn.sonora.core.designsystem.resources.artist_singles
+import com.kyawzinlinn.sonora.core.designsystem.resources.artist_top_songs
+import com.kyawzinlinn.sonora.core.designsystem.resources.search_section_artists
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import org.jetbrains.compose.resources.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyawzinlinn.sonora.core.designsystem.component.DetailLoadingSkeleton
+import com.kyawzinlinn.sonora.core.designsystem.component.ErrorState
+import com.kyawzinlinn.sonora.core.designsystem.component.SectionHeader
+import com.kyawzinlinn.sonora.core.designsystem.component.SonoraAnimatedListItem
+import com.kyawzinlinn.sonora.core.designsystem.component.TrackRow
+import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraMotion
+import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
+import com.kyawzinlinn.sonora.feature.home.PlaylistCarouselCard
+import com.kyawzinlinn.sonora.feature.player.formatDurationMs
+import com.kyawzinlinn.sonora.ui.components.LocalNavRailStartPadding
+import com.kyawzinlinn.sonora.ui.components.TrackOverflowMenuButton
+import androidx.compose.animation.animateContentSize
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.style.TextOverflow
+import com.kyawzinlinn.sonora.domain.repository.HomeShelf
+import com.kyawzinlinn.sonora.ui.components.browseSectionItems
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.takeOrElse
+import com.kyawzinlinn.sonora.feature.player.contrastingContentColor
+import com.kyawzinlinn.sonora.ui.components.contentColumn
+import com.kyawzinlinn.sonora.ui.components.carouselColumn
+import com.kyawzinlinn.sonora.ui.components.carouselPadding
+import com.kyawzinlinn.sonora.ui.components.adaptiveTrackItems
+import com.kyawzinlinn.sonora.ui.components.rememberTrackColumns
+import com.kyawzinlinn.sonora.ui.motion.rememberArtworkHandoff
+import androidx.compose.material.icons.rounded.Radio
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ArtistDetailScreen(
+    currentPlayingTrackId: String?,
+    onBackClick: () -> Unit,
+    onPlaylistClick: (String) -> Unit,
+    onArtistClick: (String) -> Unit = {},
+    onSeeAllClick: (HomeShelf) -> Unit = {},
+    onShowMessage: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: ArtistDetailViewModel,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val likedIds by viewModel.likedSongIds.collectAsStateWithLifecycle()
+    val downloadedIds by viewModel.downloadedSongIds.collectAsStateWithLifecycle()
+    val isFavoriteArtist by viewModel.isFavoriteArtist.collectAsStateWithLifecycle()
+    val playbackMessage by viewModel.playbackMessage.collectAsStateWithLifecycle()
+    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+
+    LaunchedEffect(playbackMessage) {
+        val msg = playbackMessage
+        if (msg != null) {
+            onShowMessage(msg)
+            viewModel.clearPlaybackMessage()
+        }
+    }
+
+    // Photo handed over by the artist circle that opened this page (shared-element transition).
+    val handoff = rememberArtworkHandoff(viewModel.artistId)
+    val contentArtworkUrl = (uiState as? ArtistDetailUiState.Content)?.detail?.artworkUrl
+        ?: handoff?.artworkUrl
+
+    DetailAtmosphericBackdrop(
+        artworkUrl = contentArtworkUrl,
+        modifier = modifier,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = LocalNavRailStartPadding.current),
+        ) {
+            if (uiState !is ArtistDetailUiState.Content && (handoff == null || uiState is ArtistDetailUiState.Error)) {
+                TopAppBar(
+                    title = { },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                    ),
+                    navigationIcon = {
+                        IconButton(onClick = onBackClick) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(Res.string.action_back),
+                            )
+                        }
+                    },
+                )
+            }
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                AnimatedContent(
+                    targetState = uiState,
+                    transitionSpec = {
+                        fadeIn(tween(SonoraMotion.MEDIUM_DURATION_MS)) togetherWith
+                            fadeOut(tween(SonoraMotion.FAST_DURATION_MS))
+                    },
+                    // Animate only between Loading / Content / Error, so a refresh doesn't
+                    // cross-fade the page or reset the scroll position.
+                    // With a handoff, Loading → Content keeps the same header in place (no
+                    // cross-fade), so the shared photo never has two targets.
+                    contentKey = { if (handoff != null && it !is ArtistDetailUiState.Error) "page" else it::class },
+                    label = "artistDetailTransition",
+                ) { state ->
+                    when (state) {
+                        ArtistDetailUiState.Loading -> if (handoff != null) {
+                            DetailHandoffLoading(
+                                handoff = handoff,
+                                artworkShape = CircleShape,
+                                artworkSize = 184.dp,
+                                onBackClick = onBackClick,
+                            )
+                        } else {
+                            DetailLoadingSkeleton(circularArtwork = true)
+                        }
+                        is ArtistDetailUiState.Error -> ErrorState(
+                            title = stringResource(Res.string.search_section_artists),
+                            message = state.message,
+                            retryLabel = stringResource(Res.string.action_retry),
+                            onRetry = viewModel::load,
+                        )
+                        is ArtistDetailUiState.Content -> {
+                            val detail = state.detail
+                            var showAllTopSongs by rememberSaveable(detail.id) { mutableStateOf(false) }
+                            val aboutText = detail.description
+                            val stats = listOfNotNull(detail.monthlyListeners, detail.subscriberCount)
+                            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                // Wide screens: artwork, buttons and About stay pinned in a side panel.
+                                val twoPane = maxWidth >= DetailTwoPaneMinWidth
+                                val trackColumns = when {
+                                    !twoPane -> rememberTrackColumns()
+                                    maxWidth - DetailSidePaneWidth >= 760.dp -> 2
+                                    else -> 1
+                                }
+                                // Even number with two columns so the grid has no gap.
+                                val topSongsPreview = if (trackColumns > 1) 6 else 5
+                                val listBody: LazyListScope.() -> Unit = {
+                                if (detail.topSongs.isNotEmpty()) {
+                                    item(key = "top_songs_header") {
+                                        val allSongsId = detail.allSongsPlaylistId
+                                        SectionHeader(
+                                            title = stringResource(Res.string.artist_top_songs),
+                                            actionLabel = if (allSongsId != null) stringResource(Res.string.action_see_all) else null,
+                                            onActionClick = allSongsId?.let { id -> { onPlaylistClick(id) } },
+                                            modifier = Modifier.contentColumn(),
+                                        )
+                                    }
+                                    adaptiveTrackItems(
+                                        songs = if (showAllTopSongs) detail.topSongs else detail.topSongs.take(topSongsPreview),
+                                        keyPrefix = "top_song",
+                                        columns = trackColumns,
+                                    ) { index, song, rowModifier ->
+                                        SonoraAnimatedListItem(index = index, modifier = rowModifier) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                TrackRow(
+                                                    title = song.title,
+                                                    artist = song.artist,
+                                                    artworkUrl = song.artworkUrl,
+                                                    durationText = song.durationMs.takeIf { it > 0L }?.let(::formatDurationMs),
+                                                    isPlaying = song.id == currentPlayingTrackId,
+                                                    isDownloaded = song.id in downloadedIds,
+                                                    onClick = { viewModel.playSong(song) },
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                TrackOverflowMenuButton(
+                                                    song = song,
+                                                    isLiked = song.id in likedIds,
+                                                    isDownloaded = song.id in downloadedIds,
+                                                    onToggleLike = { viewModel.toggleLike(song) },
+                                                    onDownloadClick = { viewModel.downloadSong(song) },
+                                                    onAddToQueueClick = { viewModel.addToQueue(song) },
+                                                    onGoToAlbum = onPlaylistClick,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (detail.topSongs.size > topSongsPreview) {
+                                        item(key = "top_songs_toggle") {
+                                            Box(modifier = Modifier.contentColumn()) {
+                                                TextButton(
+                                                    onClick = { showAllTopSongs = !showAllTopSongs },
+                                                    modifier = Modifier.padding(horizontal = SonoraSpacing.xs),
+                                                ) {
+                                                    Text(
+                                                        stringResource(
+                                                            if (showAllTopSongs) Res.string.action_show_less else Res.string.action_show_more,
+                                                        ),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    item(key = "top_songs_spacer") {
+                                        Spacer(modifier = Modifier.height(SonoraSpacing.lg))
+                                    }
+                                }
+
+                                if (detail.sections.isNotEmpty()) {
+                                    // YouTube Music's own shelves: Albums, Singles, Videos, Featured on,
+                                    // Fans might also like, Playlists…
+                                    browseSectionItems(
+                                        sections = detail.sections,
+                                        keyPrefix = "artist_section",
+                                        currentPlayingTrackId = currentPlayingTrackId,
+                                        onPlaylistClick = onPlaylistClick,
+                                        onArtistClick = onArtistClick,
+                                        onSongClick = viewModel::playSongInList,
+                                        onSeeAllClick = onSeeAllClick,
+                                    )
+                                } else {
+                                    if (detail.albums.isNotEmpty()) {
+                                        item(key = "albums_header") {
+                                            SectionHeader(title = stringResource(Res.string.artist_albums), modifier = Modifier.contentColumn())
+                                        }
+                                        item(key = "albums_row") {
+                                            LazyRow(
+                                                modifier = Modifier.carouselColumn(),
+                                                contentPadding = carouselPadding(),
+                                                horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
+                                            ) {
+                                                items(detail.albums, key = { it.id }) { album ->
+                                                    PlaylistCarouselCard(
+                                                        playlist = album,
+                                                        onClick = { onPlaylistClick(album.id) },
+                                                        modifier = Modifier.animateItem(),
+                                                        sharedKey = "pl:albums:${album.id}",
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if (detail.singles.isNotEmpty()) {
+                                        item(key = "singles_header") {
+                                            SectionHeader(title = stringResource(Res.string.artist_singles), modifier = Modifier.contentColumn())
+                                        }
+                                        item(key = "singles_row") {
+                                            LazyRow(
+                                                modifier = Modifier.carouselColumn(),
+                                                contentPadding = carouselPadding(),
+                                                horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
+                                            ) {
+                                                items(detail.singles, key = { it.id }) { single ->
+                                                    PlaylistCarouselCard(
+                                                        playlist = single,
+                                                        onClick = { onPlaylistClick(single.id) },
+                                                        modifier = Modifier.animateItem(),
+                                                        sharedKey = "pl:singles:${single.id}",
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (!twoPane && (aboutText != null || stats.isNotEmpty())) {
+                                    item(key = "artist_about") {
+                                        ArtistAboutSection(description = aboutText, stats = stats)
+                                    }
+                                }
+                                }
+                                if (twoPane) {
+                                    DetailTwoPaneScaffold(
+                                        title = detail.name,
+                                        artworkUrl = detail.artworkUrl,
+                                        artworkShape = CircleShape,
+                                        sharedKey = handoff?.key,
+                                        subtitle = detail.monthlyListeners ?: detail.subscriberCount,
+                                        onBackClick = onBackClick,
+                                        isRefreshing = isRefreshing,
+                                        onRefresh = viewModel::refresh,
+                                        actionsContent = {
+                                            ArtistHeaderActions(
+                                                collapsed = false,
+                                                isFollowing = isFavoriteArtist,
+                                                canPlay = detail.topSongs.isNotEmpty(),
+                                                onPlay = { viewModel.playTopSongs(shuffled = false) },
+                                                onShuffle = { viewModel.playTopSongs(shuffled = true) },
+                                                onRadio = viewModel::startArtistRadio,
+                                                onToggleFollow = viewModel::toggleFavoriteArtist,
+                                            )
+                                        },
+                                        sidePaneExtra = {
+                                            if (aboutText != null || stats.isNotEmpty()) {
+                                                ArtistAboutSection(description = aboutText, stats = stats)
+                                            }
+                                        },
+                                        listContent = listBody,
+                                    )
+                                } else {
+                                    DetailMotionScaffold(
+                                        title = detail.name,
+                                        artworkUrl = detail.artworkUrl,
+                                        artworkShape = CircleShape,
+                                        artworkSize = 184.dp,
+                                        sharedKey = handoff?.key,
+                                        subtitle = detail.monthlyListeners ?: detail.subscriberCount,
+                                        onBackClick = onBackClick,
+                                        isRefreshing = isRefreshing,
+                                        onRefresh = viewModel::refresh,
+                                        actionsContent = { progress ->
+                                            ArtistHeaderActions(
+                                                collapsed = progress > 0.6f,
+                                                isFollowing = isFavoriteArtist,
+                                                canPlay = detail.topSongs.isNotEmpty(),
+                                                onPlay = { viewModel.playTopSongs(shuffled = false) },
+                                                onShuffle = { viewModel.playTopSongs(shuffled = true) },
+                                                onRadio = viewModel::startArtistRadio,
+                                                onToggleFollow = viewModel::toggleFavoriteArtist,
+                                            )
+                                        },
+                                    ) { listBody() }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtistAboutSection(
+    description: String?,
+    stats: List<String>,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(
+        modifier = Modifier
+            .contentColumn()
+            .fillMaxWidth(),
+    ) {
+        SectionHeader(title = stringResource(Res.string.artist_about))
+        Column(
+            modifier = Modifier
+                .padding(horizontal = SonoraSpacing.md)
+                .padding(bottom = SonoraSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
+        ) {
+            stats.forEach { line ->
+                Text(
+                    text = line,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            if (description != null) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (expanded) Int.MAX_VALUE else 4,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.animateContentSize(),
+                )
+                TextButton(
+                    onClick = { expanded = !expanded },
+                    contentPadding = PaddingValues(0.dp),
+                ) {
+                    Text(stringResource(if (expanded) Res.string.action_show_less else Res.string.action_show_more))
+                }
+            }
+        }
+    }
+}
+
+/** Play (in the artwork's colour), Shuffle and Follow; compact icons once the header collapses. */
+@Composable
+private fun ArtistHeaderActions(
+    collapsed: Boolean,
+    isFollowing: Boolean,
+    canPlay: Boolean,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    onToggleFollow: () -> Unit,
+    onRadio: () -> Unit = {},
+) {
+    val accent = LocalDetailAccentColor.current.takeOrElse { MaterialTheme.colorScheme.primary }
+    val onAccent = contrastingContentColor(accent)
+    val followIcon = if (isFollowing) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder
+    val followLabel = stringResource(if (isFollowing) Res.string.artist_following else Res.string.artist_follow)
+
+    if (collapsed) {
+        Row(horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xxs)) {
+            // Same circle as Play, as a translucent wash of the artwork colour, so the pair reads as
+            // one set on the header instead of a bare icon next to a filled button.
+            FilledIconButton(
+                onClick = onToggleFollow,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = accent.copy(alpha = 0.22f),
+                    contentColor = if (isFollowing) accent else MaterialTheme.colorScheme.onSurface,
+                ),
+            ) {
+                Icon(imageVector = followIcon, contentDescription = followLabel)
+            }
+            FilledIconButton(
+                onClick = onPlay,
+                enabled = canPlay,
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent, contentColor = onAccent),
+            ) {
+                Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(Res.string.action_play_all))
+            }
+        }
+        return
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedButton(
+            onClick = onToggleFollow,
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
+        ) {
+            Icon(
+                imageVector = followIcon,
+                contentDescription = null,
+                tint = if (isFollowing) accent else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = followLabel,
+                modifier = Modifier.padding(start = SonoraSpacing.xxs),
+            )
+        }
+        // Artist radio: endless mix starting from the artist's top song.
+        FilledTonalIconButton(
+            onClick = onRadio,
+            enabled = canPlay,
+            modifier = Modifier.size(44.dp),
+        ) {
+            Icon(Icons.Rounded.Radio, contentDescription = stringResource(Res.string.artist_radio))
+        }
+        FilledTonalIconButton(
+            onClick = onShuffle,
+            enabled = canPlay,
+            modifier = Modifier.size(44.dp),
+        ) {
+            Icon(Icons.Rounded.Shuffle, contentDescription = stringResource(Res.string.action_shuffle))
+        }
+        FilledIconButton(
+            onClick = onPlay,
+            enabled = canPlay,
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = accent, contentColor = onAccent),
+            modifier = Modifier.size(52.dp),
+        ) {
+            Icon(
+                Icons.Rounded.PlayArrow,
+                contentDescription = stringResource(Res.string.action_play_all),
+                modifier = Modifier.size(30.dp),
+            )
+        }
+    }
+}

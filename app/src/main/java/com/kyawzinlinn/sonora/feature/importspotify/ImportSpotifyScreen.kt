@@ -32,7 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import org.koin.compose.viewmodel.koinViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyawzinlinn.sonora.R
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
@@ -42,7 +42,7 @@ import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
 fun ImportSpotifyScreen(
     onBackClick: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: ImportSpotifyViewModel = hiltViewModel(),
+    viewModel: ImportSpotifyViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current

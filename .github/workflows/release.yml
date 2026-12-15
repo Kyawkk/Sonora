@@ -93,10 +93,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v${{ steps.version.outputs.name }}"
+          NOTICE="Unofficial project for educational purposes. Not affiliated with, endorsed by, or sponsored by YouTube or Google. It plays music from YouTube Music without an official API, so using it may go against the YouTube Terms of Service and the rights of the artists and labels who own the music. You are responsible for how you use it."
           FLAGS="--generate-notes"
           if [ "${{ steps.version.outputs.prerelease }}" = "true" ]; then FLAGS="$FLAGS --prerelease"; fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$TAG" dist/* --title "Sonora $TAG" --target "${GITHUB_SHA}" $FLAGS
+            gh release create "$TAG" dist/* --title "Sonora $TAG" --target "${GITHUB_SHA}" --notes "$NOTICE" $FLAGS
           fi

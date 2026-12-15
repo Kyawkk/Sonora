@@ -5,9 +5,11 @@ import android.content.Intent
 import com.kyawzinlinn.sonora.common.AppLocale
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import org.koin.androidx.viewmodel.ext.android.viewModel
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.getValue
@@ -25,7 +27,10 @@ import dagger.hilt.android.AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
     private val appViewModel: AppViewModel by viewModels()
-    private val playbackViewModel: PlaybackViewModel by viewModels()
+    private val playbackViewModel: PlaybackViewModel by viewModel()
+
+    @Volatile
+    private var firstFrameReady = false
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
@@ -33,12 +38,16 @@ class MainActivity : ComponentActivity() {
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        // The launch splash stays until the first screen has been composed, then fades into the app.
+        val splash = installSplashScreen()
+        splash.setKeepOnScreenCondition { !firstFrameReady }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         if (savedInstanceState == null) {
             appViewModel.handleIncomingIntent(intent)
         }
         setContent {
+            androidx.compose.runtime.LaunchedEffect(Unit) { firstFrameReady = true }
             val prefs by appViewModel.appPreferences.collectAsStateWithLifecycle()
             val playbackSnapshot by playbackViewModel.snapshot.collectAsStateWithLifecycle()
             val lyricsState by playbackViewModel.lyricsState.collectAsStateWithLifecycle()
@@ -108,6 +117,27 @@ class MainActivity : ComponentActivity() {
             ) {
                 androidx.compose.runtime.CompositionLocalProvider(
                     com.kyawzinlinn.sonora.feature.player.LocalLyricsTextScale provides (prefs.lyricsTextPercent / 100f),
+                    com.kyawzinlinn.sonora.ui.components.LocalToaster provides androidx.compose.runtime.remember<(String) -> Unit> {
+                        { message -> android.widget.Toast.makeText(applicationContext, message, android.widget.Toast.LENGTH_SHORT).show() }
+                    },
+                    com.kyawzinlinn.sonora.feature.player.LocalPlayerPlatformActions provides androidx.compose.runtime.remember {
+                        com.kyawzinlinn.sonora.feature.player.PlayerPlatformActions(
+                            castSupported = true,
+                            equalizerSupported = true,
+                            openCastSettings = {
+                                val intent = android.content.Intent(android.provider.Settings.ACTION_CAST_SETTINGS)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                runCatching { startActivity(intent) }
+                            },
+                            shareTrack = { id, title, artist ->
+                                com.kyawzinlinn.sonora.feature.player.ShareUtils.shareTrack(this@MainActivity, id, title, artist)
+                            },
+                            trackLink = { id ->
+                                com.kyawzinlinn.sonora.navigation.ShareLink.urlFor(id) ?: "https://music.youtube.com/watch?v=$id"
+                            },
+                        )
+                    },
+                    com.kyawzinlinn.sonora.feature.player.LocalShareLyricCardSheet provides com.kyawzinlinn.sonora.feature.player.AndroidShareLyricCardSheetSlot,
                 ) {
                 androidx.compose.foundation.layout.Box(
                     modifier = androidx.compose.ui.Modifier.graphicsLayer { alpha = languageFade.value },
@@ -131,6 +161,12 @@ class MainActivity : ComponentActivity() {
                     currentDownload = currentDownload,
                     onDownloadCurrentTrack = playbackViewModel::downloadCurrentTrack,
                     overlay = {
+                        if (!prefs.disclaimerAccepted) {
+                            com.kyawzinlinn.sonora.ui.components.DisclaimerDialog(
+                                onConfirm = appViewModel::acceptDisclaimer,
+                                showDelayMs = 700L,
+                            )
+                        }
                         sharedSong?.let { shared ->
                             com.kyawzinlinn.sonora.ui.components.SharedSongSheet(
                                 song = shared.song,

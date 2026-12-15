@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.Sonora" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Launch splash (Android 12+ system splash; the AndroidX library backports it): dark canvas + logo, then the app theme. -->
+    <style name="Theme.Sonora" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#08090C</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.Sonora.App</item>
+    </style>
+
+    <style name="Theme.Sonora.App" parent="android:Theme.Material.Light.NoActionBar" />
 </resources>

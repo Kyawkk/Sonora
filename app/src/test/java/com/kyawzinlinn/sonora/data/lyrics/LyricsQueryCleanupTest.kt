@@ -1,14 +1,12 @@
 package com.kyawzinlinn.sonora.data.lyrics
 
-import kotlinx.serialization.json.Json
-import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** The title/artist clean-up used to turn YouTube names into LRCLIB search terms. */
 class LyricsQueryCleanupTest {
 
-    private val repository = LrclibLyricsRepository(OkHttpClient(), Json { ignoreUnknownKeys = true })
+    private val repository = LyricsQueryCleanup
 
     @Test
     fun `cleanArtist strips topic and vevo suffixes and featured artists`() {

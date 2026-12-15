@@ -22,3 +22,5 @@ AGENTS.md
 CLAUDE.md
 GEMINI.md
 .artifacts/
+iosApp/build/
+iosApp/Sonora.xcodeproj/

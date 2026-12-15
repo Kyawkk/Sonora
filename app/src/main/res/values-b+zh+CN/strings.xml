@@ -434,4 +434,6 @@
     <string name="sync_decline">拒绝</string>
     <string name="sync_too_many_attempts">错误配对码次数过多，同步已停止。请重新开始以获取新配对码。</string>
     <string name="queue_drag_to_reorder">拖动以重新排序</string>
+    <string name="search_filter_free_music">免费音乐</string>
+    <string name="home_free_music">免费音乐</string>
 </resources>
