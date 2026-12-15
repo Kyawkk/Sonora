@@ -26,7 +26,11 @@ jobs:
           - os: macos-latest
             task: packageReleaseDmg
             glob: "desktopApp/build/compose/binaries/main-release/dmg/*.dmg"
-            label: macOS
+            label: macOS-AppleSilicon
+          - os: macos-15-intel
+            task: packageReleaseDmg
+            glob: "desktopApp/build/compose/binaries/main-release/dmg/*.dmg"
+            label: macOS-Intel
           - os: windows-latest
             task: packageReleaseMsi
             glob: "desktopApp/build/compose/binaries/main-release/msi/*.msi"
