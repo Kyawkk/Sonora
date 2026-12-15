@@ -2,7 +2,7 @@ name: Desktop release
 
 # Builds the Mac (.dmg), Windows (.msi), Linux (.deb) and iPhone (.ipa) apps and attaches them to the GitHub release
 # for the tag (the same tag that publishes the Android APK):
-#   git tag v1.0.3 && git push origin v1.0.3
+#   git tag v1.0.4 && git push origin v1.0.4
 # or run it by hand from the Actions tab and enter a version.
 on:
   push:
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version, e.g. 1.0.3 (no leading v). The release v<version> must exist or is created."
+        description: "Version, e.g. 1.0.4 (no leading v). The release v<version> must exist or is created."
         required: true
 
 permissions:

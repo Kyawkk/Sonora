@@ -1,7 +1,7 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
-// CI passes the release version (-PappVersion=1.0.3); local builds use this default.
-val appVersion: String = (findProperty("appVersion") as String?)?.substringBefore("-") ?: "1.0.3"
+// CI passes the release version (-PappVersion=1.0.4); local builds use this default.
+val appVersion: String = (findProperty("appVersion") as String?)?.substringBefore("-") ?: "1.0.4"
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
