@@ -40,6 +40,11 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "com.kyawzinlinn.sonora.desktop.MainKt"
+        buildTypes.release.proguard {
+            // The app bundles FFmpeg/JNA/Ktor, which ProGuard can't process ("unresolved references");
+            // shrinking isn't worth that for a desktop app.
+            isEnabled.set(false)
+        }
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Sonora"
