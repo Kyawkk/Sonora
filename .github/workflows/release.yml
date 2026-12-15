@@ -98,9 +98,9 @@ jobs:
           bash .github/scripts/release-notes.sh "$TAG" > release-notes.md
           FLAGS=""
           if [ "${{ steps.version.outputs.prerelease }}" = "true" ]; then FLAGS="--prerelease"; fi
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --clobber
-            gh release edit "$TAG" --notes-file release-notes.md
-          else
-            gh release create "$TAG" dist/* --title "Sonora $TAG" --target "${GITHUB_SHA}" --notes-file release-notes.md $FLAGS
+          # Create the release with no files first (published at once, never a draft), then add the files.
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "Sonora $TAG" --target "${GITHUB_SHA}" --notes-file release-notes.md $FLAGS || true
           fi
+          gh release upload "$TAG" dist/* --clobber
+          gh release edit "$TAG" --notes-file release-notes.md --draft=false

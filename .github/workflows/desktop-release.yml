@@ -84,14 +84,13 @@ jobs:
           TAG="v${{ steps.version.outputs.name }}"
           FILE="${{ steps.file.outputs.path }}"
           bash .github/scripts/release-notes.sh "$TAG" > release-notes.md
-          # The Android job and the other platforms all publish to the same release; whoever is first
-          # creates it, the rest add their file (retry covers two jobs creating it at the same moment).
+          # The Android job and every platform job publish to the same release. Create it with no files
+          # first (so it is published at once, never a draft), then upload this job's file.
           for attempt in 1 2 3 4 5; do
-            if gh release view "$TAG" >/dev/null 2>&1; then
-              gh release upload "$TAG" "$FILE" --clobber && exit 0
-            else
-              gh release create "$TAG" "$FILE" --title "Sonora $TAG" --target "${GITHUB_SHA}" --notes-file release-notes.md && exit 0
+            if ! gh release view "$TAG" >/dev/null 2>&1; then
+              gh release create "$TAG" --title "Sonora $TAG" --target "${GITHUB_SHA}" --notes-file release-notes.md || true
             fi
+            gh release upload "$TAG" "$FILE" --clobber && exit 0
             sleep 15
           done
           exit 1
@@ -142,14 +141,13 @@ jobs:
           TAG="v${{ steps.version.outputs.name }}"
           FILE="${{ steps.file.outputs.path }}"
           bash .github/scripts/release-notes.sh "$TAG" > release-notes.md
-          # The Android job and the other platforms all publish to the same release; whoever is first
-          # creates it, the rest add their file (retry covers two jobs creating it at the same moment).
+          # The Android job and every platform job publish to the same release. Create it with no files
+          # first (so it is published at once, never a draft), then upload this job's file.
           for attempt in 1 2 3 4 5; do
-            if gh release view "$TAG" >/dev/null 2>&1; then
-              gh release upload "$TAG" "$FILE" --clobber && exit 0
-            else
-              gh release create "$TAG" "$FILE" --title "Sonora $TAG" --target "${GITHUB_SHA}" --notes-file release-notes.md && exit 0
+            if ! gh release view "$TAG" >/dev/null 2>&1; then
+              gh release create "$TAG" --title "Sonora $TAG" --target "${GITHUB_SHA}" --notes-file release-notes.md || true
             fi
+            gh release upload "$TAG" "$FILE" --clobber && exit 0
             sleep 15
           done
           exit 1
