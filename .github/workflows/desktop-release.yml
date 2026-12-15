@@ -1,0 +1,77 @@
+name: Desktop release
+
+# Builds the Mac (.dmg), Windows (.msi) and Linux (.deb) apps and attaches them to the GitHub release
+# for the tag (the same tag that publishes the Android APK):
+#   git tag v1.0.3 && git push origin v1.0.3
+# or run it by hand from the Actions tab and enter a version.
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, e.g. 1.0.3 (no leading v). The release v<version> must exist or is created."
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            task: packageReleaseDmg
+            glob: "desktopApp/build/compose/binaries/main-release/dmg/*.dmg"
+            label: macOS
+          - os: windows-latest
+            task: packageReleaseMsi
+            glob: "desktopApp/build/compose/binaries/main-release/msi/*.msi"
+            label: Windows
+          - os: ubuntu-latest
+            task: packageReleaseDeb
+            glob: "desktopApp/build/compose/binaries/main-release/deb/*.deb"
+            label: Linux
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the version
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then VERSION="${GITHUB_REF_NAME#v}"; else VERSION="${INPUT_VERSION#v}"; fi
+          echo "name=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Package the app
+        shell: bash
+        run: ./gradlew :desktopApp:${{ matrix.task }} --no-daemon -PappVersion=${{ steps.version.outputs.name }}
+
+      - name: Name the file
+        id: file
+        shell: bash
+        run: |
+          SRC=$(ls ${{ matrix.glob }} | head -n 1)
+          EXT="${SRC##*.}"
+          OUT="Sonora-${{ steps.version.outputs.name }}-${{ matrix.label }}.$EXT"
+          cp "$SRC" "$OUT"
+          echo "path=$OUT" >> "$GITHUB_OUTPUT"
+
+      - name: Attach to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.name }}
+          files: ${{ steps.file.outputs.path }}

@@ -1,5 +1,8 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
+// CI passes the release version (-PappVersion=1.0.3); local builds use this default.
+val appVersion: String = (findProperty("appVersion") as String?)?.substringBefore("-") ?: "1.0.3"
+
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.kotlin.compose)
@@ -40,10 +43,12 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Sonora"
-            packageVersion = "1.0.0"
+            packageVersion = appVersion
             description = "Sonora music player"
             vendor = "Kyaw Zin Linn"
             macOS {
+                iconFile.set(project.file("icons/icon.icns"))
+                bundleID = "com.kyawzinlinn.sonora"
                 // Needed for the macOS Now Playing widget and media keys.
                 infoPlist {
                     // Also registers sonora:// so tapped Sonora links open the app.
@@ -51,6 +56,18 @@ compose.desktop {
                         "<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>Sonora</string>" +
                         "<key>CFBundleURLSchemes</key><array><string>sonora</string></array></dict></array>"
                 }
+            }
+            windows {
+                iconFile.set(project.file("icons/icon.ico"))
+                menuGroup = "Sonora"
+                upgradeUuid = "69d0466b-5d1f-4e30-9f86-c297f1e184ef"
+                shortcut = true
+                dirChooser = true
+                perUserInstall = true
+            }
+            linux {
+                iconFile.set(project.file("icons/icon.png"))
+                menuGroup = "AudioVideo"
             }
         }
     }
