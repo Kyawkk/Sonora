@@ -99,7 +99,6 @@ import org.koin.mp.KoinPlatform
 import com.kyawzinlinn.sonora.data.preferences.AppPreferences
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
 import com.kyawzinlinn.sonora.domain.playback.TrackPlaybackLauncher
-import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
 import com.kyawzinlinn.sonora.link.ExternalLink
 
 /** A page opened on top of the tabs. */
