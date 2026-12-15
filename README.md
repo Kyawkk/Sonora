@@ -6,6 +6,11 @@ Designed around clean modular architecture, smooth motion choreography, and resp
 
 **Website & download:** https://sonora-landing-djh5.vercel.app · [Latest release](https://github.com/Kyawkk/Sonora/releases/latest)
 
+> [!WARNING]
+> **Unofficial project, for educational purposes.** Sonora is not affiliated with, endorsed by, or sponsored by YouTube or Google. It plays music from YouTube Music without an official API, so using it may go against the [YouTube Terms of Service](https://www.youtube.com/t/terms) and the rights of the artists and labels who own the music. You are responsible for how you use it. If you can, please also support the artists you love through a paid service.
+>
+> The **Free music** section is different: it comes from the [Internet Archive](https://archive.org/details/netlabels) and is shared by its artists under Creative Commons licences. Each release shows its artist and licence; please follow the licence terms.
+
 ---
 
 ## Screenshots
@@ -41,6 +46,7 @@ Designed around clean modular architecture, smooth motion choreography, and resp
 - **Mood & Genre Filtering**: Instant mood filter chips (*All*, *Focus*, *Workout*, *Chill*, *Party*, *Romance*, *Pop*, *Hip-Hop*, *R&B*, *Rock*, *Lo-Fi*, *Jazz*, *Sleep*, *Throwback*).
 - **Paginated Search**: Debounced autocomplete suggestions, search history, category filter chips (*All*, *Songs*, *Videos*, *Artists*, *Albums*, *Playlists*), and **See all** continuation pagination.
 - **Browse Moods & Genres**: Dedicated category detail pages with endless scroll pagination.
+- **Free Music**: A "Free music" shelf on Home and a **Free music** search filter, backed by the Internet Archive's Creative Commons netlabels collection. No account or key needed, and each release shows its artist and licence.
 - **Live Radio**: A curated station grid with genre chips, favorite stations, a "Now on air" card, shimmer loading skeletons, and staggered tile entrances.
 - **Shared Links**: Open `music.youtube.com` / `youtu.be` links in Sonora. A shared song appears in a sheet to **Play now** (with a related-track radio queue) or **Add to queue**, and a shared playlist opens its page. Nothing plays until you choose.
 
