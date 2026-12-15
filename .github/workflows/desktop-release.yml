@@ -83,7 +83,7 @@ jobs:
         run: |
           TAG="v${{ steps.version.outputs.name }}"
           FILE="${{ steps.file.outputs.path }}"
-          .github/scripts/release-notes.sh "$TAG" > release-notes.md
+          bash .github/scripts/release-notes.sh "$TAG" > release-notes.md
           # The Android job and the other platforms all publish to the same release; whoever is first
           # creates it, the rest add their file (retry covers two jobs creating it at the same moment).
           for attempt in 1 2 3 4 5; do
@@ -141,7 +141,7 @@ jobs:
         run: |
           TAG="v${{ steps.version.outputs.name }}"
           FILE="${{ steps.file.outputs.path }}"
-          .github/scripts/release-notes.sh "$TAG" > release-notes.md
+          bash .github/scripts/release-notes.sh "$TAG" > release-notes.md
           # The Android job and the other platforms all publish to the same release; whoever is first
           # creates it, the rest add their file (retry covers two jobs creating it at the same moment).
           for attempt in 1 2 3 4 5; do

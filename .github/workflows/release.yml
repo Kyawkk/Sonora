@@ -95,7 +95,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v${{ steps.version.outputs.name }}"
-          .github/scripts/release-notes.sh "$TAG" > release-notes.md
+          bash .github/scripts/release-notes.sh "$TAG" > release-notes.md
           FLAGS=""
           if [ "${{ steps.version.outputs.prerelease }}" = "true" ]; then FLAGS="--prerelease"; fi
           if gh release view "$TAG" >/dev/null 2>&1; then
