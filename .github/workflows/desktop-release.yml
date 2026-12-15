@@ -1,6 +1,6 @@
 name: Desktop release
 
-# Builds the Mac (.dmg), Windows (.msi) and Linux (.deb) apps and attaches them to the GitHub release
+# Builds the Mac (.dmg), Windows (.msi), Linux (.deb) and iPhone (.ipa) apps and attaches them to the GitHub release
 # for the tag (the same tag that publishes the Android APK):
 #   git tag v1.0.3 && git push origin v1.0.3
 # or run it by hand from the Actions tab and enter a version.
@@ -72,6 +72,48 @@ jobs:
           EXT="${SRC##*.}"
           OUT="Sonora-${{ steps.version.outputs.name }}-${{ matrix.label }}.$EXT"
           cp "$SRC" "$OUT"
+          echo "path=$OUT" >> "$GITHUB_OUTPUT"
+
+      - name: Attach to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.name }}
+          files: ${{ steps.file.outputs.path }}
+
+  ios:
+    # An unsigned .ipa for sideloading with AltStore or Sideloadly (they sign it with your Apple ID).
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out the version
+        id: version
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then VERSION="${GITHUB_REF_NAME#v}"; else VERSION="${INPUT_VERSION#v}"; fi
+          echo "name=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build the .ipa
+        run: ./iosApp/scripts/build-ipa.sh
+
+      - name: Name the file
+        id: file
+        run: |
+          OUT="Sonora-${{ steps.version.outputs.name }}-iOS.ipa"
+          cp iosApp/build/Sonora-*.ipa "$OUT"
           echo "path=$OUT" >> "$GITHUB_OUTPUT"
 
       - name: Attach to the release
