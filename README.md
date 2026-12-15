@@ -1,8 +1,8 @@
 # Sonora
 
-A modern, offline-first music streaming application for Android built with **Kotlin**, **Jetpack Compose**, **Material 3**, and **Jetpack Media3**.
+A modern, offline-first music streaming application for **Android, iPhone and iPad, macOS, Windows and Linux**, built with **Kotlin Multiplatform**, **Compose Multiplatform** and **Material 3**, with **Jetpack Media3** powering playback on Android.
 
-Designed around clean modular architecture, smooth motion choreography, and responsive phone, foldable, and ultra-wide tablet layouts, Sonora pairs YouTube Music InnerTube discovery with live radio, synchronized lyrics, chunked offline downloads, and a customizable audio engine.
+Designed around clean modular architecture, smooth motion choreography, and responsive phone, foldable, tablet and desktop layouts, Sonora pairs YouTube Music InnerTube discovery with live radio, synchronized lyrics, chunked offline downloads, and a customizable audio engine.
 
 **Website & download:** https://sonora-landing-djh5.vercel.app · [Latest release](https://github.com/Kyawkk/Sonora/releases/latest)
 
@@ -11,9 +11,27 @@ Designed around clean modular architecture, smooth motion choreography, and resp
 >
 > The **Free music** section is different: it comes from the [Internet Archive](https://archive.org/details/netlabels) and is shared by its artists under Creative Commons licences. Each release shows its artist and licence; please follow the licence terms.
 
+## Platforms & downloads
+
+One shared codebase, the same design and features on every platform. Grab the file for your device from the [latest release](https://github.com/Kyawkk/Sonora/releases/latest).
+
+| Platform | File | Notes |
+| --- | --- | --- |
+| Android | `.apk` | Android 7.0 or newer |
+| iPhone / iPad | `.ipa` | Not signed by Apple. Sideload with [Sideloadly](https://sideloadly.io) or [AltStore](https://altstore.io) |
+| macOS | `.dmg` (Apple Silicon or Intel) | Not signed yet. See below |
+| Windows | `.msi` | SmartScreen may warn: More info, then Run anyway |
+| Linux | `.deb` | `sudo apt install ./Sonora-*.deb` |
+
+**macOS:** the app is not signed or notarized, so macOS blocks it the first time. Click **Done**, then open *System Settings > Privacy & Security* and click **Open Anyway**. If it is still blocked, run `sudo xattr -cr /Applications/Sonora.app`.
+
+**iPhone:** open the IPA with Sideloadly or AltStore, which sign it with your own Apple ID. Turn on *Developer Mode* in Settings > Privacy & Security first. With a free Apple ID the app lasts 7 days before it needs refreshing. Installers that work from a link will not accept the unsigned file.
+
 ---
 
 ## Screenshots
+
+These are from Android. The iPhone and desktop apps use the same screens.
 
 ### Phone
 
@@ -102,8 +120,10 @@ Sonora/
 └── benchmark/             # Macrobenchmark startup & frame-timing performance tests
 ```
 
-- **Multiplatform**: Android is the full app. Desktop and iOS run the same shared screens and logic;
-  they don't yet have downloads, local audio files, the equalizer, Spotify import or the full Settings.
+- **Multiplatform**: Android, iOS and Desktop run the same shared screens and logic, including downloads,
+  synced lyrics, share links and in-app language switching. A few platform-specific extras are Android-only
+  for now: Android Auto, the home screen widget, floating lyrics, the equalizer, Spotify import and
+  local audio scanning.
 
 - **State & UDF**: Feature `ViewModel`s expose immutable `StateFlow` UI states collected lifecycle-safely via `collectAsStateWithLifecycle()`.
 - **Data Layer**: `Room` for library/playlists/downloads/history, `DataStore` for preferences & search history, `OkHttp` + `kotlinx.serialization` for InnerTube/Lyrics/SponsorBlock, and `WorkManager` (`HiltWorkerFactory`) for background downloads.
@@ -114,12 +134,12 @@ Sonora/
 
 | Layer | Technology |
 | --- | --- |
-| Language | 100% Kotlin |
-| UI | Jetpack Compose, Material 3, MotionLayout, Haze (`dev.chrisbanes.haze`), `RemoteViews` widget |
-| Audio | Jetpack Media3 (`ExoPlayer`, `MediaSession`, `MediaLibraryService`) |
-| DI | Hilt (`@HiltAndroidApp`, `@HiltViewModel`, `@HiltWorker`) |
-| Persistence | Room, Jetpack DataStore |
-| Networking & Parsing | OkHttp, Kotlinx Serialization |
+| Language | 100% Kotlin (plus a thin Swift entry point on iOS) |
+| UI | Compose Multiplatform, Material 3, MotionLayout, Haze (`dev.chrisbanes.haze`), `RemoteViews` widget (Android) |
+| Audio | Jetpack Media3 on Android, FFmpeg-based playback on Desktop, AVFoundation on iOS |
+| DI | Hilt on Android, Koin in shared code |
+| Persistence | Room (multiplatform), Jetpack DataStore |
+| Networking & Parsing | OkHttp and Ktor, Kotlinx Serialization |
 | Images & Color | Coil 3, AndroidX Palette |
 | Background Work | WorkManager, Kotlin Coroutines & Flow |
 
@@ -182,14 +202,14 @@ Release signing reads `SONORA_STORE_FILE`, `SONORA_STORE_PASSWORD`, `SONORA_KEY_
 
 ## Releases
 
-Releases are published automatically by GitHub Actions (`.github/workflows/release.yml`). Push a version tag to build a signed APK and attach it to a GitHub release:
+Releases are published automatically by GitHub Actions. Push a version tag and two workflows run: `release.yml` builds the signed Android APK, and `desktop-release.yml` builds the macOS (Apple Silicon and Intel), Windows and Linux installers and the iOS IPA. Everything is attached to one GitHub release with generated Markdown notes:
 
 ```bash
 git tag v1.0.0
 git push origin v1.0.0
 ```
 
-The tag sets `versionName` (`1.0.0`) and `versionCode`. See [`.github/RELEASING.md`](.github/RELEASING.md) for the required repository secrets. Pull requests and pushes to `main` run unit tests and a debug build (`.github/workflows/ci.yml`).
+The tag sets `versionName` (`1.0.0`) and `versionCode` on Android and the version of the desktop and iOS builds. See [`.github/RELEASING.md`](.github/RELEASING.md) for the required repository secrets. Pull requests and pushes to `main` run unit tests and a debug build (`.github/workflows/ci.yml`).
 
 ---
 
