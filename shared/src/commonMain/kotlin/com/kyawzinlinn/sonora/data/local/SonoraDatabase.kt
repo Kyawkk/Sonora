@@ -5,7 +5,7 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.RoomDatabaseConstructor
 import androidx.sqlite.SQLiteConnection
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.room.migration.Migration
 import kotlinx.coroutines.Dispatchers
@@ -71,9 +71,13 @@ private val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
-/** Finishes a platform's builder (file location) with the migrations and the SQLite driver. */
-fun buildSonoraDatabase(builder: RoomDatabase.Builder<SonoraDatabase>): SonoraDatabase = builder
+/**
+ * Finishes a platform's builder (file location) with the migrations. Desktop and iOS pass a bundled
+ * SQLite [driver]; Android passes none and uses the phone's own SQLite, which keeps ~2.5 MB of native
+ * libraries out of the APK.
+ */
+fun buildSonoraDatabase(builder: RoomDatabase.Builder<SonoraDatabase>, driver: SQLiteDriver? = null): SonoraDatabase = builder
     .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
-    .setDriver(BundledSQLiteDriver())
+    .apply { if (driver != null) setDriver(driver) }
     .setQueryCoroutineContext(Dispatchers.Default)
     .build()

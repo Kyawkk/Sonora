@@ -1,7 +1,7 @@
 package com.kyawzinlinn.sonora.playback
 
 /**
- * The part of a player that actually makes sound: Desktop uses VLC, iOS uses AVPlayer.
+ * The part of a player that actually makes sound: Desktop uses FFmpeg, iOS uses AVPlayer.
  * [EnginePlaybackController] puts the queue, shuffle, repeat and sleep timer on top of one.
  *
  * Calls may arrive from any thread; an engine moves them to the thread its player needs.

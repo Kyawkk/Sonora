@@ -24,3 +24,6 @@ GEMINI.md
 .artifacts/
 iosApp/build/
 iosApp/Sonora.xcodeproj/
+
+# Hand-written release notes are tracked (see .github/scripts/release-notes.sh)
+!.github/release-notes/*.md

@@ -30,7 +30,7 @@ mkdir -p "$OUT/Payload"
 cp -R "$APP" "$OUT/Payload/"
 IPA="$OUT/Sonora-$VERSION.ipa"
 rm -f "$IPA"
-(cd "$OUT" && zip -qry "Sonora-$VERSION.ipa" Payload)
+(cd "$OUT" && zip -qry9 "Sonora-$VERSION.ipa" Payload)
 rm -rf "$OUT/Payload"
 echo "Done: iosApp/$IPA"
 echo "Attach it to the GitHub release for v$VERSION."

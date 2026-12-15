@@ -22,7 +22,7 @@ import org.koin.dsl.module
 /** iOS's storage and network. Playback and downloads are added in the playback stage. */
 fun iosPlatformModule(): Module = module {
     single<HttpTransport> { KtorHttpTransport() }
-    single<SonoraDatabase> { buildSonoraDatabase(sonoraDatabaseBuilder()) }
+    single<SonoraDatabase> { buildSonoraDatabase(sonoraDatabaseBuilder(), androidx.sqlite.driver.bundled.BundledSQLiteDriver()) }
     single<DataStore<Preferences>>(StorageNames.SETTINGS_STORE) {
         createPreferencesDataStore(iosPreferencesPath(PreferencesFiles.SETTINGS))
     }

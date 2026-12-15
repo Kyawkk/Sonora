@@ -44,12 +44,11 @@ kotlin {
             api(libs.koin.core.viewmodel)
             api(libs.androidx.datastore.preferences)
             implementation(libs.okio)
-            api(libs.androidx.sqlite.bundled)
         }
         val desktopMain by getting {
             dependencies {
                 implementation(libs.ktor.client.java)
-                implementation(libs.vlcj)
+                implementation(libs.androidx.sqlite.bundled)
                 // Built-in decoder (FFmpeg through JavaCV): desktop plays without installing VLC.
                 // Only the natives for the machine that builds are pulled in.
                 val os = System.getProperty("os.name").lowercase()
@@ -68,6 +67,7 @@ kotlin {
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
+            implementation(libs.androidx.sqlite.bundled)
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

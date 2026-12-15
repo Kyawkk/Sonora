@@ -24,7 +24,7 @@ private fun appFolder(): File = File(System.getProperty("user.home"), ".sonora")
 /** Desktop's storage and network. Playback and downloads are added in the playback stage. */
 fun desktopPlatformModule(): Module = module {
     single<HttpTransport> { KtorHttpTransport() }
-    single<SonoraDatabase> { buildSonoraDatabase(sonoraDatabaseBuilder()) }
+    single<SonoraDatabase> { buildSonoraDatabase(sonoraDatabaseBuilder(), androidx.sqlite.driver.bundled.BundledSQLiteDriver()) }
     single<DataStore<Preferences>>(StorageNames.SETTINGS_STORE) {
         createPreferencesDataStore(desktopPreferencesPath(PreferencesFiles.SETTINGS))
     }

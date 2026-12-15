@@ -43,6 +43,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Work out the version
         id: version
@@ -81,14 +83,14 @@ jobs:
         run: |
           TAG="v${{ steps.version.outputs.name }}"
           FILE="${{ steps.file.outputs.path }}"
-          NOTICE="Unofficial project for educational purposes. Not affiliated with, endorsed by, or sponsored by YouTube or Google. It plays music from YouTube Music without an official API, so using it may go against the YouTube Terms of Service and the rights of the artists and labels who own the music. You are responsible for how you use it."
+          .github/scripts/release-notes.sh "$TAG" > release-notes.md
           # The Android job and the other platforms all publish to the same release; whoever is first
           # creates it, the rest add their file (retry covers two jobs creating it at the same moment).
           for attempt in 1 2 3 4 5; do
             if gh release view "$TAG" >/dev/null 2>&1; then
               gh release upload "$TAG" "$FILE" --clobber && exit 0
             else
-              gh release create "$TAG" "$FILE" --title "Sonora $TAG" --target "${GITHUB_SHA}" --notes "$NOTICE" --generate-notes && exit 0
+              gh release create "$TAG" "$FILE" --title "Sonora $TAG" --target "${GITHUB_SHA}" --notes-file release-notes.md && exit 0
             fi
             sleep 15
           done
@@ -100,6 +102,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Work out the version
         id: version
@@ -137,14 +141,14 @@ jobs:
         run: |
           TAG="v${{ steps.version.outputs.name }}"
           FILE="${{ steps.file.outputs.path }}"
-          NOTICE="Unofficial project for educational purposes. Not affiliated with, endorsed by, or sponsored by YouTube or Google. It plays music from YouTube Music without an official API, so using it may go against the YouTube Terms of Service and the rights of the artists and labels who own the music. You are responsible for how you use it."
+          .github/scripts/release-notes.sh "$TAG" > release-notes.md
           # The Android job and the other platforms all publish to the same release; whoever is first
           # creates it, the rest add their file (retry covers two jobs creating it at the same moment).
           for attempt in 1 2 3 4 5; do
             if gh release view "$TAG" >/dev/null 2>&1; then
               gh release upload "$TAG" "$FILE" --clobber && exit 0
             else
-              gh release create "$TAG" "$FILE" --title "Sonora $TAG" --target "${GITHUB_SHA}" --notes "$NOTICE" --generate-notes && exit 0
+              gh release create "$TAG" "$FILE" --title "Sonora $TAG" --target "${GITHUB_SHA}" --notes-file release-notes.md && exit 0
             fi
             sleep 15
           done
