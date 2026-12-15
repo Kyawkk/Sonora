@@ -48,6 +48,9 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Sonora"
+            // The packaged app ships a trimmed Java runtime; these are needed for HTTPS (jdk.crypto.ec),
+            // networking, JNA / FFmpeg native loading and the OS media controls.
+            modules("java.net.http", "java.naming", "java.sql", "java.management", "jdk.unsupported", "jdk.crypto.ec", "jdk.management")
             packageVersion = appVersion
             description = "Sonora music player"
             vendor = "Kyaw Zin Linn"
