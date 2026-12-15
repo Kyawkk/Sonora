@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -334,7 +335,7 @@ private fun SonoraAppContent() {
                         }
                     }
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                        SnackbarHost(snackbarHostState)
+                        if (!nowPlayingOpen) SnackbarHost(snackbarHostState)
                         AnimatedVisibility(
                             visible = hasMini,
                             modifier = if (useRail || !showBottomBar) Modifier.navigationBarsPadding() else Modifier,
@@ -423,6 +424,13 @@ private fun SonoraAppContent() {
                     animatedVisibilityScope = this@AnimatedVisibility,
                 )
                         }
+                    }
+                    // Messages (link copied, errors) must show above Now Playing, which covers the main host.
+                    if (nowPlayingOpen) {
+                        SnackbarHost(
+                            snackbarHostState,
+                            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp),
+                        )
                     }
                 }
             }
