@@ -23,7 +23,13 @@ jobs:
       - name: Unit tests and debug build
         run: ./gradlew testDebugUnitTest :app:assembleDebug
       - name: Android lint (report only for now)
-        run: ./gradlew :app:lintDebug
+        run: |
+          ./gradlew :app:lintDebug || STATUS=$?
+          # Print every lint ERROR in the log so it can be fixed without downloading the report.
+          for f in app/build/reports/lint-results-debug.txt app/build/intermediates/lint_intermediate_text_report/debug/lintReportDebug/lint-results-debug.txt; do
+            [ -f "$f" ] && grep -E -A4 '^[^ ].*: Error:' "$f" | head -80 && break
+          done
+          exit ${STATUS:-0}
         continue-on-error: true
       - name: Upload lint report
         if: always()
