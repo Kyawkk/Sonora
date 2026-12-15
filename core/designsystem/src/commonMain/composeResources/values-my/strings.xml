@@ -434,4 +434,13 @@
     <string name="sync_decline">ငြင်းမည်</string>
     <string name="sync_too_many_attempts">ကုဒ်မှားများလွန်း၍ sync ကို ရပ်လိုက်သည်။ ကုဒ်အသစ်အတွက် ပြန်စပါ။</string>
     <string name="queue_drag_to_reorder">အစီအစဉ်ပြောင်းရန် ဆွဲပါ</string>
+    <string name="disclaimer_title">စတင်မလုပ်မီ</string>
+    <string name="disclaimer_body">Sonora သည် ပညာရေးရည်ရွယ်ချက်ဖြင့် ပြုလုပ်ထားသော တရားဝင်မဟုတ်သည့် လွတ်လပ်သော စီမံကိန်းတစ်ခု ဖြစ်သည်။ YouTube သို့မဟုတ် Google နှင့် မဆက်စပ်ပါ၊ ထောက်ခံခြင်း၊ အထောက်အပံ့ပေးခြင်း မရှိပါ။\n\nတရားဝင် API မသုံးဘဲ YouTube Music မှ သီချင်းများကို ဖွင့်ပေးသောကြောင့် အသုံးပြုခြင်းသည် YouTube ၏ ဝန်ဆောင်မှုစည်းမျဉ်းများနှင့် သီချင်းပိုင်ရှင် အနုပညာရှင်များနှင့် တံဆိပ်များ၏ အခွင့်အရေးများကို ဖောက်ဖျက်နိုင်သည်။ အသုံးပြုပုံအတွက် သင်ကိုယ်တိုင် တာဝန်ယူရမည်။\n\nတတ်နိုင်ပါက သင်ချစ်သော အနုပညာရှင်များကို ငွေပေးဝန်ဆောင်မှုဖြင့်လည်း ထောက်ခံပါ။\n\nအခမဲ့ ဂီတ (အခမဲ့ ဂီတအပိုင်းနှင့် ရှာဖွေရေးစစ်ထုတ်မှု) မှာ ကွဲပြားပါသည်။ ၎င်းသည် Internet Archive မှ ဖြစ်ပြီး အနုပညာရှင်များက Creative Commons လိုင်စင်ဖြင့် မျှဝေထားသည်။ ထုတ်ဝေမှုတိုင်းတွင် အနုပညာရှင်နှင့် လိုင်စင်ကို ပြထားသဖြင့် လိုင်စင်စည်းမျဉ်းများကို လိုက်နာပါ။</string>
+    <string name="disclaimer_confirm">နားလည်ပါပြီ</string>
+    <string name="settings_legal_notice">ဥပဒေဆိုင်ရာ အသိပေးချက်</string>
+    <string name="settings_legal_notice_desc">တရားဝင်မဟုတ်သော အက်ပ်၊ YouTube သို့မဟုတ် Google နှင့် မဆက်စပ်ပါ</string>
+    <string name="search_filter_free_music">အခမဲ့ ဂီတ</string>
+    <string name="home_free_music">အခမဲ့ ဂီတ</string>
+    <string name="settings_free_music_credits">အခမဲ့ ဂီတ အသိအမှတ်ပြုချက်</string>
+    <string name="settings_free_music_credits_desc">Internet Archive · Creative Commons</string>
 </resources>

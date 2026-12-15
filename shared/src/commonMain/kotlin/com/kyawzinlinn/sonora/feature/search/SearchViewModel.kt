@@ -179,6 +179,7 @@ class SearchViewModel (
         SearchFilter.ARTISTS -> artists.size
         SearchFilter.ALBUMS -> albums.size
         SearchFilter.PLAYLISTS -> playlists.size
+        SearchFilter.FREE_MUSIC -> freeMusic.size
     }
 
     fun openCategory(filter: SearchFilter?) {
@@ -280,6 +281,7 @@ class SearchViewModel (
         SearchFilter.ARTISTS -> existing.copy(artists = (existing.artists + incoming.artists).distinctBy { it.id })
         SearchFilter.ALBUMS -> existing.copy(albums = (existing.albums + incoming.albums).distinctBy { it.id })
         SearchFilter.PLAYLISTS -> existing.copy(playlists = (existing.playlists + incoming.playlists).distinctBy { it.id })
+        SearchFilter.FREE_MUSIC -> existing.copy(freeMusic = (existing.freeMusic + incoming.freeMusic).distinctBy { it.id })
     }
 
     fun removeHistoryItem(query: String) {

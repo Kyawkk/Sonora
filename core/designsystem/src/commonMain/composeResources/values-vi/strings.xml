@@ -434,4 +434,13 @@
     <string name="sync_decline">Từ chối</string>
     <string name="sync_too_many_attempts">Nhập sai mã quá nhiều lần nên đồng bộ đã dừng. Hãy bắt đầu lại để có mã mới.</string>
     <string name="queue_drag_to_reorder">Kéo để sắp xếp lại</string>
+    <string name="disclaimer_title">Trước khi bắt đầu</string>
+    <string name="disclaimer_body">Sonora là một dự án độc lập, không chính thức, được làm cho mục đích học tập. Ứng dụng không liên kết, không được chứng thực hay tài trợ bởi YouTube hoặc Google.\n\nỨng dụng phát nhạc từ YouTube Music mà không dùng API chính thức, nên việc sử dụng có thể vi phạm Điều khoản dịch vụ của YouTube và quyền của các nghệ sĩ và hãng đĩa sở hữu bài hát. Bạn tự chịu trách nhiệm về cách sử dụng.\n\nNếu có thể, hãy ủng hộ các nghệ sĩ bạn yêu thích qua một dịch vụ trả phí.\n\nNhạc miễn phí (mục Nhạc miễn phí và bộ lọc tìm kiếm) thì khác: nhạc đến từ Internet Archive và được nghệ sĩ chia sẻ theo giấy phép Creative Commons. Mỗi bản phát hành đều hiển thị nghệ sĩ và giấy phép, vì vậy hãy tuân thủ điều khoản giấy phép.</string>
+    <string name="disclaimer_confirm">Tôi hiểu</string>
+    <string name="settings_legal_notice">Thông báo pháp lý</string>
+    <string name="settings_legal_notice_desc">Ứng dụng không chính thức, không liên kết với YouTube hoặc Google</string>
+    <string name="search_filter_free_music">Nhạc miễn phí</string>
+    <string name="home_free_music">Nhạc miễn phí</string>
+    <string name="settings_free_music_credits">Ghi công nhạc miễn phí</string>
+    <string name="settings_free_music_credits_desc">Internet Archive · Creative Commons</string>
 </resources>

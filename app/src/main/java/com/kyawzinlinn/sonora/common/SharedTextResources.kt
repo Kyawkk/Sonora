@@ -27,6 +27,8 @@ fun SharedText.stringRes(): Int = when (this) {
     SharedText.SEARCH_FILTER_ARTISTS -> R.string.search_filter_artists
     SharedText.SEARCH_FILTER_ALBUMS -> R.string.search_filter_albums
     SharedText.SEARCH_FILTER_PLAYLISTS -> R.string.search_filter_playlists
+    SharedText.SEARCH_FILTER_FREE_MUSIC -> R.string.search_filter_free_music
+    SharedText.HOME_FREE_MUSIC -> R.string.home_free_music
     SharedText.MSG_QUEUED_DOWNLOAD -> R.string.msg_queued_download
     SharedText.MSG_ADDED_TO_QUEUE -> R.string.msg_added_to_queue
     SharedText.MSG_IMPORTED_LOCAL -> R.string.msg_imported_local

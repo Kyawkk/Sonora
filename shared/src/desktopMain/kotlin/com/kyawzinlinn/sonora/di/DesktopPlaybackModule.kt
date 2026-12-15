@@ -2,7 +2,7 @@ package com.kyawzinlinn.sonora.di
 
 import com.kyawzinlinn.sonora.common.NetworkStatus
 import com.kyawzinlinn.sonora.data.local.SharedDownloadRepository
-import com.kyawzinlinn.sonora.data.local.UnsupportedLocalAudioRepository
+import com.kyawzinlinn.sonora.data.local.FileLocalAudioRepository
 import com.kyawzinlinn.sonora.data.network.StreamHeaderSink
 import com.kyawzinlinn.sonora.domain.repository.DownloadRepository
 import com.kyawzinlinn.sonora.domain.repository.LocalAudioRepository
@@ -30,5 +30,11 @@ fun desktopPlaybackModule(): Module = module {
             downloadsDir = java.io.File(System.getProperty("user.home"), ".sonora/downloads").path,
         )
     }
-    single<LocalAudioRepository> { UnsupportedLocalAudioRepository() }
+    single<LocalAudioRepository> {
+        FileLocalAudioRepository(
+            dao = get(),
+            scanRoots = { listOf(java.io.File(System.getProperty("user.home"), "Music").path) },
+            skipDirectories = setOf(".sonora"),
+        )
+    }
 }

@@ -9,6 +9,8 @@ import com.kyawzinlinn.sonora.data.local.SonoraDatabase
 import com.kyawzinlinn.sonora.data.lyrics.LrclibLyricsRepository
 import com.kyawzinlinn.sonora.data.lyrics.LyricsRepository
 import com.kyawzinlinn.sonora.data.network.ContentLocale
+import com.kyawzinlinn.sonora.data.freemusic.FreeMusicDiscoveryRepository
+import com.kyawzinlinn.sonora.data.freemusic.InternetArchiveSource
 import com.kyawzinlinn.sonora.data.network.InnerTubeMusicDiscoveryRepository
 import com.kyawzinlinn.sonora.data.network.StreamHeaderSink
 import com.kyawzinlinn.sonora.data.preferences.AppPreferencesRepository
@@ -56,7 +58,10 @@ val sharedDataModule = module {
         }
     }
     single<MusicDiscoveryRepository> {
-        InnerTubeMusicDiscoveryRepository(get(), get(), getOrNull<StreamHeaderSink>(), getOrNull<ContentLocale>())
+        FreeMusicDiscoveryRepository(
+            delegate = InnerTubeMusicDiscoveryRepository(get(), get(), getOrNull<StreamHeaderSink>(), getOrNull<ContentLocale>()),
+            source = InternetArchiveSource(get(), get()),
+        )
     }
     single<LyricsRepository> {
         val preferences = get<UserPreferencesRepository>()

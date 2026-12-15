@@ -53,6 +53,11 @@ data class AppPreferences(
     val lastUpdateCheckMs: Long = 0L,
     /** Version the user chose not to be reminded about. */
     val skippedUpdateVersion: String? = null,
+    /**
+     * The user has read the "unofficial app" notice. Defaults to true so the dialog doesn't flash
+     * for returning users while preferences are still loading; the stored value defaults to false.
+     */
+    val disclaimerAccepted: Boolean = true,
 )
 
 interface UserPreferencesRepository {
@@ -81,6 +86,7 @@ interface UserPreferencesRepository {
     suspend fun setAutoCheckUpdates(enabled: Boolean) {}
     suspend fun setLastUpdateCheckMs(timeMs: Long) {}
     suspend fun setSkippedUpdateVersion(version: String?) {}
+    suspend fun setDisclaimerAccepted(accepted: Boolean) {}
 }
 
 class AppPreferencesRepository(
@@ -111,6 +117,7 @@ class AppPreferencesRepository(
         val AUTO_CHECK_UPDATES = booleanPreferencesKey("auto_check_updates")
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check_ms")
         val SKIPPED_UPDATE = stringPreferencesKey("skipped_update_version")
+        val DISCLAIMER_ACCEPTED = booleanPreferencesKey("disclaimer_accepted")
     }
 
     override val preferences: Flow<AppPreferences> = dataStore.data.map { prefs ->
@@ -147,6 +154,7 @@ class AppPreferencesRepository(
             autoCheckUpdates = prefs[Keys.AUTO_CHECK_UPDATES] ?: true,
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK] ?: 0L,
             skippedUpdateVersion = prefs[Keys.SKIPPED_UPDATE]?.takeIf { it.isNotBlank() },
+            disclaimerAccepted = prefs[Keys.DISCLAIMER_ACCEPTED] ?: false,
         )
     }
 
@@ -242,6 +250,10 @@ class AppPreferencesRepository(
         dataStore.edit {
             if (version.isNullOrBlank()) it.remove(Keys.SKIPPED_UPDATE) else it[Keys.SKIPPED_UPDATE] = version
         }
+    }
+
+    override suspend fun setDisclaimerAccepted(accepted: Boolean) {
+        dataStore.edit { it[Keys.DISCLAIMER_ACCEPTED] = accepted }
     }
 
     override suspend fun setResumeLastSession(enabled: Boolean) {

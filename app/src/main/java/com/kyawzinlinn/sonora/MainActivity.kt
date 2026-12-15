@@ -161,6 +161,12 @@ class MainActivity : ComponentActivity() {
                     currentDownload = currentDownload,
                     onDownloadCurrentTrack = playbackViewModel::downloadCurrentTrack,
                     overlay = {
+                        if (!prefs.disclaimerAccepted) {
+                            com.kyawzinlinn.sonora.ui.components.DisclaimerDialog(
+                                onConfirm = appViewModel::acceptDisclaimer,
+                                showDelayMs = 700L,
+                            )
+                        }
                         sharedSong?.let { shared ->
                             com.kyawzinlinn.sonora.ui.components.SharedSongSheet(
                                 song = shared.song,

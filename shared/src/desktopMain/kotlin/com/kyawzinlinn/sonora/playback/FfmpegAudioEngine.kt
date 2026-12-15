@@ -49,7 +49,13 @@ class FfmpegAudioEngine : AudioEngine {
         var out: SourceDataLine? = null
         try {
             listener?.onBuffering(true)
-            val g = FFmpegFrameGrabber(uri)
+            // FFmpeg doesn't decode %20 and friends in file:// URLs, so hand it a plain path.
+            val source = if (uri.startsWith("file:")) {
+                runCatching { java.io.File(java.net.URI(uri)).path }.getOrDefault(uri)
+            } else {
+                uri
+            }
+            val g = FFmpegFrameGrabber(source)
             grabber = g
             headers["User-Agent"]?.let { g.setOption("user_agent", it) }
             val extra = headers.filterKeys { it != "User-Agent" }

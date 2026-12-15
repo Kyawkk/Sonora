@@ -434,4 +434,13 @@
     <string name="sync_decline">拒绝</string>
     <string name="sync_too_many_attempts">错误配对码次数过多，同步已停止。请重新开始以获取新配对码。</string>
     <string name="queue_drag_to_reorder">拖动以重新排序</string>
+    <string name="disclaimer_title">开始之前</string>
+    <string name="disclaimer_body">Sonora 是一个为教育目的而制作的非官方独立项目，与 YouTube 或 Google 没有关联，也未获得其认可或赞助。\n\n它在不使用官方 API 的情况下播放 YouTube Music 的音乐，因此使用它可能违反 YouTube 服务条款，也可能侵犯拥有这些音乐的艺人和唱片公司的权利。你需要为自己的使用方式负责。\n\n如果条件允许，也请通过付费服务支持你喜爱的艺人。\n\n免费音乐（“免费音乐”栏目和搜索筛选）则不同：它来自 Internet Archive，由艺术家以 Creative Commons 许可证分享。每张作品都会显示艺术家和许可证，请遵守许可证条款。</string>
+    <string name="disclaimer_confirm">我明白了</string>
+    <string name="settings_legal_notice">法律声明</string>
+    <string name="settings_legal_notice_desc">非官方应用，与 YouTube 或 Google 无关</string>
+    <string name="search_filter_free_music">免费音乐</string>
+    <string name="home_free_music">免费音乐</string>
+    <string name="settings_free_music_credits">免费音乐署名</string>
+    <string name="settings_free_music_credits_desc">Internet Archive · Creative Commons</string>
 </resources>

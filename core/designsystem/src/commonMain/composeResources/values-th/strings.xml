@@ -434,4 +434,13 @@
     <string name="sync_decline">ปฏิเสธ</string>
     <string name="sync_too_many_attempts">ป้อนรหัสผิดหลายครั้งเกินไป จึงหยุดซิงค์แล้ว เริ่มใหม่เพื่อรับรหัสใหม่</string>
     <string name="queue_drag_to_reorder">ลากเพื่อจัดลำดับใหม่</string>
+    <string name="disclaimer_title">ก่อนเริ่มใช้งาน</string>
+    <string name="disclaimer_body">Sonora เป็นโปรเจกต์อิสระที่ไม่เป็นทางการ สร้างขึ้นเพื่อการศึกษา ไม่มีส่วนเกี่ยวข้อง ไม่ได้รับการรับรอง หรือสนับสนุนโดย YouTube หรือ Google\n\nแอปเล่นเพลงจาก YouTube Music โดยไม่ใช้ API อย่างเป็นทางการ การใช้งานจึงอาจขัดต่อข้อกำหนดในการให้บริการของ YouTube และสิทธิของศิลปินและค่ายเพลงเจ้าของเพลง คุณต้องรับผิดชอบการใช้งานของตัวเอง\n\nหากทำได้ โปรดสนับสนุนศิลปินที่คุณรักผ่านบริการแบบเสียเงินด้วย\n\nเพลงฟรี (ส่วนเพลงฟรีและตัวกรองการค้นหา) แตกต่างออกไป: มาจาก Internet Archive และศิลปินแบ่งปันภายใต้สัญญาอนุญาต Creative Commons แต่ละผลงานจะแสดงศิลปินและสัญญาอนุญาต โปรดปฏิบัติตามเงื่อนไขของสัญญาอนุญาต</string>
+    <string name="disclaimer_confirm">ฉันเข้าใจ</string>
+    <string name="settings_legal_notice">ประกาศทางกฎหมาย</string>
+    <string name="settings_legal_notice_desc">แอปไม่เป็นทางการ ไม่เกี่ยวข้องกับ YouTube หรือ Google</string>
+    <string name="search_filter_free_music">เพลงฟรี</string>
+    <string name="home_free_music">เพลงฟรี</string>
+    <string name="settings_free_music_credits">เครดิตเพลงฟรี</string>
+    <string name="settings_free_music_credits_desc">Internet Archive · Creative Commons</string>
 </resources>

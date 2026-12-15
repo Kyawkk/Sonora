@@ -26,6 +26,8 @@ enum class SharedText(val english: String) {
     SEARCH_FILTER_ARTISTS("Artists"),
     SEARCH_FILTER_ALBUMS("Albums"),
     SEARCH_FILTER_PLAYLISTS("Playlists"),
+    SEARCH_FILTER_FREE_MUSIC("Free music"),
+    HOME_FREE_MUSIC("Free music"),
     MSG_QUEUED_DOWNLOAD("Queued \"%s\" for download"),
     MSG_ADDED_TO_QUEUE("Added \"%s\" to queue"),
     MSG_IMPORTED_LOCAL("Imported %d local audio file(s)"),

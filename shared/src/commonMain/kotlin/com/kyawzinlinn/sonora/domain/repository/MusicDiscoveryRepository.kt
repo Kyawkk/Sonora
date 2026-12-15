@@ -19,6 +19,8 @@ enum class SearchFilter(val label: SharedText, val params: String) {
     ARTISTS(SharedText.SEARCH_FILTER_ARTISTS, "EgWKAQIgAWoMEAMQBBAJEAoQBRAV"),
     ALBUMS(SharedText.SEARCH_FILTER_ALBUMS, "EgWKAQIYAWoMEAMQBBAJEAoQBRAV"),
     PLAYLISTS(SharedText.SEARCH_FILTER_PLAYLISTS, "EgWKAQIoAWoMEAMQBBAJEAoQBRAV"),
+    /** Free, legal music from the Internet Archive; handled by FreeMusicDiscoveryRepository, not YouTube Music. */
+    FREE_MUSIC(SharedText.SEARCH_FILTER_FREE_MUSIC, ""),
 }
 
 interface MusicDiscoveryRepository {

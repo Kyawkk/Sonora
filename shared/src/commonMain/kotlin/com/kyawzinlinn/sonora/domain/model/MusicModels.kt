@@ -92,9 +92,12 @@ data class SearchResults(
     val artists: List<ArtistSummary> = emptyList(),
     val albums: List<PlaylistSummary> = emptyList(),
     val playlists: List<PlaylistSummary> = emptyList(),
+    /** Free, legal releases (Internet Archive). */
+    val freeMusic: List<PlaylistSummary> = emptyList(),
 ) {
     val isEmpty: Boolean
-        get() = songs.isEmpty() && videos.isEmpty() && artists.isEmpty() && albums.isEmpty() && playlists.isEmpty()
+        get() = songs.isEmpty() && videos.isEmpty() && artists.isEmpty() && albums.isEmpty() &&
+            playlists.isEmpty() && freeMusic.isEmpty()
 }
 
 fun SongItem.toPlaybackTrack(resolvedMediaUri: String): PlaybackTrack = PlaybackTrack(

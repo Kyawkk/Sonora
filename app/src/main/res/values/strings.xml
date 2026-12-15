@@ -436,4 +436,6 @@
     <string name="sync_decline">Decline</string>
     <string name="sync_too_many_attempts">Too many wrong codes, so sync was stopped. Start again for a new code.</string>
     <string name="queue_drag_to_reorder">Drag to reorder</string>
+    <string name="search_filter_free_music">Free music</string>
+    <string name="home_free_music">Free music</string>
 </resources>

@@ -54,7 +54,10 @@ object NetworkProvidesModule {
         json: Json,
         streamHeaders: StreamHeadersHolder,
         clientLocale: InnerTubeClientLocale,
-    ): MusicDiscoveryRepository = InnerTubeMusicDiscoveryRepository(transport, json, streamHeaders, clientLocale)
+    ): MusicDiscoveryRepository = com.kyawzinlinn.sonora.data.freemusic.FreeMusicDiscoveryRepository(
+        delegate = InnerTubeMusicDiscoveryRepository(transport, json, streamHeaders, clientLocale),
+        source = com.kyawzinlinn.sonora.data.freemusic.InternetArchiveSource(transport, json),
+    )
 
     @Provides
     @Singleton

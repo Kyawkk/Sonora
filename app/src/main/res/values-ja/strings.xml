@@ -434,4 +434,6 @@
     <string name="sync_decline">拒否</string>
     <string name="sync_too_many_attempts">誤ったコードが多すぎるため同期を停止しました。新しいコードで再開してください。</string>
     <string name="queue_drag_to_reorder">ドラッグして並べ替え</string>
+    <string name="search_filter_free_music">無料の音楽</string>
+    <string name="home_free_music">無料の音楽</string>
 </resources>

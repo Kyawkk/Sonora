@@ -436,4 +436,13 @@
     <string name="sync_decline">Decline</string>
     <string name="sync_too_many_attempts">Too many wrong codes, so sync was stopped. Start again for a new code.</string>
     <string name="queue_drag_to_reorder">Drag to reorder</string>
+    <string name="disclaimer_title">Before you start</string>
+    <string name="disclaimer_body">Sonora is an unofficial, independent project made for educational purposes. It is not affiliated with, endorsed by, or sponsored by YouTube or Google.\n\nIt plays music from YouTube Music without an official API, so using it may go against the YouTube Terms of Service and the rights of the artists and labels who own the music. You are responsible for how you use it.\n\nIf you can, please also support the artists you love through a paid service.\n\nFree music (the Free music shelf and search filter) is different: it comes from the Internet Archive and is shared by its artists under Creative Commons licences. Each release shows its artist and licence, so please follow the licence terms.</string>
+    <string name="disclaimer_confirm">I understand</string>
+    <string name="settings_legal_notice">Legal notice</string>
+    <string name="settings_legal_notice_desc">Unofficial app, not affiliated with YouTube or Google</string>
+    <string name="search_filter_free_music">Free music</string>
+    <string name="home_free_music">Free music</string>
+    <string name="settings_free_music_credits">Free music credits</string>
+    <string name="settings_free_music_credits_desc">Internet Archive · Creative Commons</string>
 </resources>

@@ -150,7 +150,12 @@ class SharedDownloadRepository(
         val total = probe.headers["Content-Range"]?.substringAfter('/', "")?.toLongOrNull()
             ?: probe.headers["Content-Length"]?.toLongOrNull()
             ?: error("Unknown stream length")
-        val extension = if (probe.headers["Content-Type"].orEmpty().contains("webm", ignoreCase = true)) "webm" else "m4a"
+        val contentType = probe.headers["Content-Type"].orEmpty().lowercase()
+        val extension = when {
+            "webm" in contentType -> "webm"
+            "mpeg" in contentType || "mp3" in contentType -> "mp3"
+            else -> "m4a"
+        }
 
         fs.createDirectories(downloadsDir.toPath())
         val part = partFile(song.id)

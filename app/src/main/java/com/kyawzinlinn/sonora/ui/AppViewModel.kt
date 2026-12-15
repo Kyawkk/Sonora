@@ -56,6 +56,11 @@ class AppViewModel @Inject constructor(
 
     private val dismissedUpdate = MutableStateFlow<String?>(null)
 
+    /** The user tapped "I understand" on the first-launch notice. */
+    fun acceptDisclaimer() {
+        viewModelScope.launch { preferencesRepository.setDisclaimerAccepted(true) }
+    }
+
     /** A newer release to offer right after launch; null when there is nothing to show. */
     val updatePrompt: StateFlow<UpdatePrompt?> = combine(
         updateRepository?.state ?: flowOf(UpdateState()),

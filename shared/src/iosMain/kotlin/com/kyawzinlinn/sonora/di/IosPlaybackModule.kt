@@ -3,7 +3,7 @@ package com.kyawzinlinn.sonora.di
 import com.kyawzinlinn.sonora.common.NetworkStatus
 import com.kyawzinlinn.sonora.data.local.SharedDownloadRepository
 import com.kyawzinlinn.sonora.data.preferences.iosDocumentsDirectory
-import com.kyawzinlinn.sonora.data.local.UnsupportedLocalAudioRepository
+import com.kyawzinlinn.sonora.data.local.FileLocalAudioRepository
 import com.kyawzinlinn.sonora.data.network.StreamHeaderSink
 import com.kyawzinlinn.sonora.domain.repository.DownloadRepository
 import com.kyawzinlinn.sonora.domain.repository.LocalAudioRepository
@@ -33,5 +33,13 @@ fun iosPlaybackModule(): Module = module {
             downloadsDir = iosDocumentsDirectory() + "/downloads",
         )
     }
-    single<LocalAudioRepository> { UnsupportedLocalAudioRepository() }
+    single<LocalAudioRepository> {
+        // "Scan" looks through the app's Documents folder (files added with the Files app);
+        // picked files are copied into Documents/local first.
+        FileLocalAudioRepository(
+            dao = get(),
+            scanRoots = { listOf(iosDocumentsDirectory()) },
+            skipDirectories = setOf("downloads"),
+        )
+    }
 }
