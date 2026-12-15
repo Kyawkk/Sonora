@@ -213,6 +213,12 @@ The tag sets `versionName` (`1.0.0`) and `versionCode` on Android and the versio
 
 ---
 
+## Support the developer
+
+Sonora is free, with no ads and no paywalls, and it will stay that way. Every feature works without paying. If you'd like to support the time that goes into it, you can [buy me a coffee on Ko-fi](https://ko-fi.com/kyawzinlinn). It's not payment for the music, so please also support the artists you love.
+
+---
+
 ## License
 
 ```text
