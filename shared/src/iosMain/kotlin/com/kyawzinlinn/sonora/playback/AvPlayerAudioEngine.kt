@@ -80,7 +80,8 @@ class AvPlayerAudioEngine : AudioEngine {
                 pollState()
                 checkEnded()
                 checkLoadTimeout()
-                delay(400L)
+                // Nothing changes quickly while a song sits paused or nothing is loaded: check less often.
+                delay(if (player.currentItem == null || (readyReported && !wantsPlaying)) 1_000L else 400L)
             }
         }
     }

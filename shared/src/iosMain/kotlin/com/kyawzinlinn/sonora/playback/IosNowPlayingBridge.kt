@@ -47,6 +47,14 @@ class IosNowPlayingBridge(private val controller: PlaybackController) {
     private var effectiveDurationMs = 0L
     private var effectiveForTrackId: String? = null
 
+    /** Newest position from the player, so every Now Playing update carries the real time, never an old one. */
+    private var latestPositionMs = 0L
+    /** What the lock screen was last told (iOS counts on from there), and when. */
+    private var sentPositionMs = 0L
+    private var sentAtMs = 0L
+    /** Track, play state and speed as last published; other snapshot changes don't touch the lock screen. */
+    private var publishedKey: String? = null
+
     private fun publish(snapshot: PlaybackSnapshot) {
         val track = snapshot.currentTrack
         val center = MPNowPlayingInfoCenter.defaultCenter()
@@ -58,13 +66,14 @@ class IosNowPlayingBridge(private val controller: PlaybackController) {
             MPMediaItemPropertyTitle to track.title,
             MPMediaItemPropertyArtist to track.artist,
             MPMediaItemPropertyPlaybackDuration to (if (effectiveForTrackId == track.id && effectiveDurationMs > 0L) effectiveDurationMs else track.durationMs) / 1000.0,
-            MPNowPlayingInfoPropertyPlaybackRate to if (snapshot.isPlaying) 1.0 else 0.0,
+            // The real speed: iOS counts the time on at this rate, so a fixed 1.0 drifts at 1.5x.
+            MPNowPlayingInfoPropertyPlaybackRate to if (snapshot.isPlaying) snapshot.playbackSpeed.toDouble() else 0.0,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime to latestPositionMs / 1000.0,
         )
         artwork?.let { info[MPMediaItemPropertyArtwork] = it }
-        (center.nowPlayingInfo?.get(MPNowPlayingInfoPropertyElapsedPlaybackTime))?.let {
-            info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = it
-        }
         center.nowPlayingInfo = info
+        sentPositionMs = latestPositionMs
+        sentAtMs = currentTimeMillis()
     }
 
     private fun loadArtwork(url: String) {
@@ -115,7 +124,14 @@ class IosNowPlayingBridge(private val controller: PlaybackController) {
                     artwork = null
                     if (url != null) loadArtwork(url)
                 }
-                publish(snapshot)
+                val trackId = snapshot.currentTrack?.id
+                val key = "$trackId|${snapshot.isPlaying}|${snapshot.playbackSpeed}"
+                if (key != publishedKey) {
+                    // A new song starts at 0, not at where the last one was.
+                    if (trackId != publishedKey?.substringBefore('|')) latestPositionMs = 0L
+                    publishedKey = key
+                    publish(snapshot)
+                }
             }
         }
         commands.changePlaybackPositionCommand.addTargetWithHandler { event ->
@@ -126,19 +142,19 @@ class IosNowPlayingBridge(private val controller: PlaybackController) {
         scope.launch {
             // The lock screen uses the same length and position as the Now Playing screen. iOS moves the
             // time on by itself while playing, so only changes (a seek, a new length) are sent.
-            var lastPos = 0L
-            var lastAt = 0L
             controller.positionFlow.collect { position ->
+                latestPositionMs = position.positionMs
                 val center = MPNowPlayingInfoCenter.defaultCenter()
                 val info = center.nowPlayingInfo ?: return@collect
                 val now = currentTimeMillis()
-                val playing = lastSnapshot?.isPlaying == true
-                val expected = lastPos + if (playing) now - lastAt else 0L
+                val snap = lastSnapshot
+                val speed = if (snap?.isPlaying == true) snap.playbackSpeed.toDouble() else 0.0
+                val expected = sentPositionMs + ((now - sentAtMs) * speed).toLong()
                 val jumped = abs(position.positionMs - expected) > 1_500L
                 val trackId = lastSnapshot?.currentTrack?.id
                 val lengthChanged = position.durationMs > 0L &&
                     (position.durationMs != effectiveDurationMs || trackId != effectiveForTrackId)
-                if (jumped || lengthChanged || now - lastAt > 10_000L) {
+                if (jumped || lengthChanged || now - sentAtMs > 10_000L) {
                     val update = mutableMapOf<Any?, Any?>(
                         MPNowPlayingInfoPropertyElapsedPlaybackTime to position.positionMs / 1000.0,
                     )
@@ -148,8 +164,8 @@ class IosNowPlayingBridge(private val controller: PlaybackController) {
                         effectiveForTrackId = trackId
                     }
                     center.nowPlayingInfo = info + update
-                    lastPos = position.positionMs
-                    lastAt = now
+                    sentPositionMs = position.positionMs
+                    sentAtMs = now
                 }
             }
         }
