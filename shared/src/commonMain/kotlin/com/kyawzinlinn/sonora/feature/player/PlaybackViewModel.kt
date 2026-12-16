@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.feature.player
 
+import com.kyawzinlinn.sonora.common.localPathToFileUri
 import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -164,8 +165,15 @@ class PlaybackViewModel(
                 if (resume && snapshot.value.queue.isEmpty()) {
                     val saved = playbackStateStore.load()
                     if (saved != null && snapshot.value.queue.isEmpty()) {
+                        // A song downloaded since it was saved (or whose saved stream link has expired) plays
+                        // from the file on the device: no network, no wait.
+                        val tracks = saved.queue.map { it.toPlaybackTrack() }.map { track ->
+                            if (track.isLiveStream || track.id.startsWith("local:")) return@map track
+                            val path = runCatchingCancellable { downloadRepository?.getCompletedLocalPath(track.id) }.getOrNull()
+                            if (path.isNullOrBlank()) track else track.copy(mediaUri = localPathToFileUri(path), isLocal = true)
+                        }
                         playbackController.restoreQueue(
-                            tracks = saved.queue.map { it.toPlaybackTrack() },
+                            tracks = tracks,
                             startIndex = saved.currentIndex,
                             positionMs = saved.positionMs,
                         )
