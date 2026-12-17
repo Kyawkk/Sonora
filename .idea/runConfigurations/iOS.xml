@@ -1,0 +1,12 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="iOSApp" type="KmmRunConfiguration" factoryName="iOS Application" defaultName="iOS Application">
+    <option name="SELECTED_TARGET_DEVICE_ID" value="" />
+    <option name="IS_SELECTED_DEVICE_MAC" value="false" />
+    <option name="TARGET_DEVICE_IDENTIFIER" value="" />
+    <option name="IOS_APP_RUN_CONFIGURATION_EXECUTABLE_NAME" value="iosApp" />
+    <option name="IOS_APP_RUN_CONFIGURATION_WORKING_DIR" value="$PROJECT_DIR$/iosApp" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>
