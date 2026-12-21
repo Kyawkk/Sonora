@@ -229,19 +229,6 @@ Release signing reads `SONORA_STORE_FILE`, `SONORA_STORE_PASSWORD`, `SONORA_KEY_
 
 ---
 
-## Releases
-
-Releases are published automatically by GitHub Actions. Push a version tag and two workflows run: `release.yml` builds the signed Android APK, and `desktop-release.yml` builds the macOS (Apple Silicon and Intel), Windows and Linux installers and the iOS IPA. Everything is attached to one GitHub release with generated Markdown notes:
-
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-The tag sets `versionName` (`1.0.0`) and `versionCode` on Android and the version of the desktop and iOS builds. See [`.github/RELEASING.md`](.github/RELEASING.md) for the required repository secrets. Pull requests and pushes to `main` run unit tests and a debug build (`.github/workflows/ci.yml`).
-
----
-
 ## Sponsor & Support
 
 Sonora is free and open-source, with no ads and no paywalls, and it will stay that way. Every feature works without paying.
