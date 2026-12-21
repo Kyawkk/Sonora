@@ -71,8 +71,8 @@ These are from Android. The iPhone and desktop apps use the same screens.
 ### Playback & Audio Engine
 - **Background Media3 Service**: Lifecycle-independent playback via `MediaLibraryService` and `MediaController` with Android Auto / media browse support and lock-screen / notification controls.
 - **Reliable Chunked Streaming**: Custom `ChunkedRangeDataSource` fetches `googlevideo.com` streams in bounded 512 KB byte-range chunks with `C.WAKE_MODE_NETWORK` to prevent mid-track stalls and CDN 403 errors.
-- **Audio Quality & Badge**: Selectable **Low**, **Medium**, and **High** streaming & download quality in Settings, plus an optional quality badge (`LOW` / `MED` / `HIGH` / `LOCAL`) in Now Playing.
-- **Crossfade, Gapless & Equalizer**: Configurable `0s` (Gapless), `3s`, `5s`, or `8s` crossfade, volume normalization, playback speed (`0.5x`–`2.0x`), sleep timer (timed or end-of-song), and multi-band equalizer with presets.
+- **Audio Quality & Path Details**: Selectable **Low**, **Medium**, and **High** streaming & download quality in Settings, a live stream bitrate badge (`kbps`) in Now Playing (hidden when unavailable), and an **Audio Path** summary showing active source, bitrate, and speed.
+- **Crossfade, Gapless & Equalizer**: Configurable `0s` (Gapless with smooth 900ms equal-power micro-crossfade), `3s`, `5s`, or `8s` crossfade, volume normalization, playback speed (`0.5x`–`2.0x`), sleep timer with gentle fade-out (timed or end-of-song), and an Android studio equalizer with live frequency curve, vertical band faders, Preamp/Loudness Boost, Bass Boost, Surround Virtualizer, and presets.
 - **Interactive Queue**: Drag-to-reorder (with edge auto-scroll) and swipe-to-remove queue management, YouTube Music's real "Up next" list, lookahead pre-resolution and automatic related-track radio continuation.
 - **Share & Song Details**: Share a song as a Sonora link that opens and offers it in the app, copy the link, or open a **Song details** page from any track's ⋮ menu.
 - **Streaming Cache & Start Radio**: An on-disk stream cache for replays and "Start radio" from any song.
@@ -80,20 +80,23 @@ These are from Android. The iPhone and desktop apps use the same screens.
 
 ### Now Playing & Synchronized Lyrics
 - **Dynamic Palette & Atmospheric Blur**: Extracts dominant/vibrant colors via `androidx.palette:palette-ktx` to tint play controls, seekbar, and equalizer bars over a smoothly crossfading blurred artwork backdrop.
-- **Synced Lyrics**: Time-synced scrolling lyrics from YouTube Music, LRCLIB and lrcmux, with plain-text fallbacks, progressive line blur, single-tap line seeking, adjustable text size, a full-screen view, playback-speed-aware timing, and a smooth skeleton-to-lyrics reveal.
+- **Lyrics Motion Layout & Artwork Swipe**: In compact Now Playing, toggling Lyrics smoothly shrinks and docks the album art beside the title, artist, and Like button while synced lyrics glide into view. Swipe left/right on the Now Playing artwork or MiniPlayer to skip tracks.
+- **Synced Lyrics**: Time-synced scrolling lyrics from YouTube Music, LRCLIB and lrcmux, with plain-text fallbacks, offline caching, progressive line blur, single-tap line seeking, adjustable text size, a full-screen view, playback-speed-aware timing, and a smooth skeleton-to-lyrics reveal.
 - **Floating Lyrics Overlay**: Optional synced lyrics bar shown over other apps while music plays in the background (needs the "Display over other apps" permission), with animated line changes and the app's artwork-tinted design.
 - **Share Lyric Card**: Export selected lyric lines as a high-resolution (1440×1800) image card with blurred artwork, cover and the app font.
 
-### Offline Downloads, Library & Sync
-- **Offline-First Resolution**: Automatically prefers local device audio and completed `.m4a` downloads before making remote stream requests.
+### Offline Downloads, Account Sync & Cross-Device Control
+- **Google / YouTube Music Sign-In**: Securely sign in (AndroidKeyStore, iOS Keychain, Desktop AES-GCM) to sync your YouTube Music playlists, liked songs, artists, albums, and history across Home and Library, create/update YouTube Music playlists, and sync your account to nearby devices over Wi-Fi.
+- **Continue Playback & Live Remote Control**: Hand off your full queue and exact timestamp to nearby Android, iOS, or Desktop devices over Wi-Fi radar, or switch to **Remote Control** mode to view live artwork, progress, and control Play/Pause/Previous/Next on another device.
+- **Offline-First Resolution & Caching**: Automatically prefers local device audio and completed `.m4a` downloads before making remote stream requests, and caches synced/plain lyrics (`OfflineLyricsStore`) and artwork (`OfflineArtworkStore`) locally across Android, Desktop, and iOS.
 - **Chunked WorkManager Downloads**: Single-track and batch playlist downloads respect the selected audio quality and use bounded `Range` requests with live progress tracking.
 - **Storage Manager**: Inspect downloaded tracks, per-track file sizes, and active download progress in Settings, remove individual items, or clear downloads/cache.
-- **Auto-Download Liked Songs**: Optionally keep every liked song available offline, with download retry and cancel.
-- **Library & Smart Mixes**: Auto-generated *Most Played*, *Recently Added*, and *Offline Ready* smart mixes, custom playlists, favorite artists, Spotify CSV import, JSON backup/restore, local audio scanning, and LAN peer sync.
+- **Auto-Download Liked Songs**: Optionally keep every liked song (both local and synced from YouTube Music) available offline, with download retry and cancel.
+- **Library, Multi-Source Import & Sharing**: Auto-generated *Most Played*, *Recently Added*, and *Offline Ready* smart mixes, custom playlists, batch multi-select in playlists, Listening Recap stats, playlist sharing via Wi-Fi radar or `.sonora` export, multi-source import (Spotify, Deezer, `.sonora`, CSV, and Wi-Fi transfer), JSON backup/restore, and local audio scanning.
 
-### Adaptive UI, Motion & Widget
-- **Phone, Foldable & Tablet Layouts**: Uses `WindowSizeClass` to switch smoothly between a frosted `Haze` bottom navigation bar and a `NavigationRail` (both smoothly hidden on secondary detail screens), plus a two-pane Now Playing + Queue/Lyrics layout and a pinned side panel on the Artist page on expanded screens.
-- **Motion & Tactile Polish**: `MotionLayout` collapsing headers on Home and the Artist, Playlist, and Category detail screens, unified `SonoraAnimatedListItem` entrance animations, shimmer loading skeletons, predictive back gestures, and subtle haptic feedback.
+### Adaptive UI, Desktop Chrome & Motion
+- **Phone, Foldable, Tablet & Desktop Layouts**: Uses `WindowSizeClass` to switch smoothly between a frosted `Haze` bottom navigation bar, a transparent blurred `NavigationRail`, and a native Desktop sidebar (`240dp`), full-width frosted `DesktopPlayerBar`, and toggleable `320dp` Queue & Lyrics side drawer — plus Desktop keyboard shortcuts (`Space`, `Esc`, `←/→` ±10s, `⌘/Ctrl+←/→`, `⌘/Ctrl+F`, `⌘/Ctrl+L`).
+- **Motion & Tactile Polish**: Progressive frosted-glass collapsing headers across Home, Library, Search, Import, and detail screens, a scroll-morphing floating `MiniPlayer`, unified `SonoraGlassSheet` bottom sheets and `SonoraAnimatedListItem` entrance animations, shimmer loading skeletons, predictive back gestures, and subtle haptic feedback.
 - **Home Screen Widget**: Resizable widget with a blurred artwork backdrop, thumbnail, and Like / Play-Pause / Next buttons that stay in sync with playback.
 - **Eight Languages**: English, Burmese, Vietnamese, Korean, Japanese, Thai, and Chinese (Simplified & Traditional), with in-app language switching and no restart.
 - **Themes & Settings**: Light, dark and pure-black themes, artwork-tinted backgrounds, and a redesigned Settings page that also links to the Xiaomi / HyperOS background-running permissions.
@@ -121,9 +124,10 @@ Sonora/
 ```
 
 - **Multiplatform**: Android, iOS and Desktop run the same shared screens and logic, including downloads,
-  synced lyrics, share links and in-app language switching. A few platform-specific extras are Android-only
-  for now: Android Auto, the home screen widget, floating lyrics, the equalizer, Spotify import and
-  local audio scanning.
+  synced lyrics, Google/YouTube Music account sync, Wi-Fi playback handoff & remote control,
+  multi-source playlist import/export, share links and in-app language switching. A few platform-specific
+  extras are Android-only for now: Android Auto, the home screen widget, floating lyrics, the equalizer,
+  and local audio scanning.
 
 - **State & UDF**: Feature `ViewModel`s expose immutable `StateFlow` UI states collected lifecycle-safely via `collectAsStateWithLifecycle()`.
 - **Data Layer**: `Room` for library/playlists/downloads/history, `DataStore` for preferences & search history, `OkHttp` + `kotlinx.serialization` for InnerTube/Lyrics/SponsorBlock, and `WorkManager` (`HiltWorkerFactory`) for background downloads.
