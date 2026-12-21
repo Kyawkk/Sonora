@@ -243,7 +243,7 @@ fun RadioStationTile(
                 scaleX = scale
                 scaleY = scale
             }
-            .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick),
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
     ) {
         Box {
             StationLogo(

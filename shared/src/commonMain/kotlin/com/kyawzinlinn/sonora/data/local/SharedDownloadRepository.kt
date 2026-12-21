@@ -8,6 +8,8 @@ import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import com.kyawzinlinn.sonora.data.local.dao.LibraryDao
 import com.kyawzinlinn.sonora.data.local.entity.DownloadEntity
 import com.kyawzinlinn.sonora.data.local.entity.DownloadStatus
+import com.kyawzinlinn.sonora.data.lyrics.LyricsRepository
+import com.kyawzinlinn.sonora.data.lyrics.OfflineLyricsStore
 import com.kyawzinlinn.sonora.data.network.createPlatformHttpClient
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
 import com.kyawzinlinn.sonora.domain.model.AppResult
@@ -50,6 +52,9 @@ class SharedDownloadRepository(
     private val streamHeaders: StreamHeaderStore?,
     private val networkStatus: NetworkStatus?,
     private val downloadsDir: String,
+    private val offlineLyricsStore: OfflineLyricsStore? = null,
+    private val lyricsRepository: LyricsRepository? = null,
+    private val offlineArtworkStore: OfflineArtworkStore? = null,
 ) : DownloadRepository {
 
     private val fs = FileSystem.SYSTEM
@@ -60,13 +65,17 @@ class SharedDownloadRepository(
     private val jobs = mutableMapOf<String, Job>()
 
     init {
-        // Pick up where the last run stopped.
+        // Pick up where the last run stopped, and backfill offline lyrics for existing downloads.
         scope.launch {
             runCatchingCancellable {
                 dao.observeDownloads().first()
                     .filter { it.status == DownloadStatus.QUEUED.name || it.status == DownloadStatus.DOWNLOADING.name }
                     .forEach { start(it.toSong(), unmeteredOnly = false) }
             }
+            if (offlineLyricsStore != null && lyricsRepository != null) {
+                offlineLyricsStore.syncMissingForDownloads(dao, lyricsRepository)
+            }
+            offlineArtworkStore?.syncMissingForDownloads(dao)
         }
     }
 
@@ -84,6 +93,9 @@ class SharedDownloadRepository(
         return if (fs.exists(file) && (fs.metadataOrNull(file)?.size ?: 0L) > 0L) path else null
     }
 
+    override suspend fun getCompletedArtworkUri(trackId: String): String? =
+        offlineArtworkStore?.localUri(trackId)
+
     override suspend fun enqueueDownload(song: SongItem) = enqueueDownload(song, unmeteredOnly = false)
 
     override suspend fun enqueueDownload(song: SongItem, unmeteredOnly: Boolean) {
@@ -97,6 +109,8 @@ class SharedDownloadRepository(
         val existing = dao.getDownload(trackId)
         existing?.localFilePath?.let { runCatching { fs.delete(it.toPath()) } }
         runCatching { fs.delete(partFile(trackId)) }
+        offlineLyricsStore?.delete(trackId)
+        offlineArtworkStore?.delete(trackId)
         dao.deleteDownload(trackId)
     }
 
@@ -186,6 +200,22 @@ class SharedDownloadRepository(
         runCatching { fs.delete(target) }
         fs.atomicMove(part, target)
         dao.upsertDownload(song.toEntity(DownloadStatus.COMPLETED, target.toString(), 100, total, total))
+        if (offlineLyricsStore != null && lyricsRepository != null) {
+            scope.launch {
+                offlineLyricsStore.prefetchIfMissing(
+                    trackId = song.id,
+                    title = song.title,
+                    artist = song.artist,
+                    durationMs = song.durationMs,
+                    lyricsRepository = lyricsRepository,
+                )
+            }
+        }
+        if (offlineArtworkStore != null) {
+            scope.launch {
+                offlineArtworkStore.prefetchIfMissing(song.id, song.artworkUrl)
+            }
+        }
     }
 
     private suspend fun markFailed(song: SongItem) {
@@ -216,8 +246,14 @@ class SharedDownloadRepository(
         )
 
     private fun DownloadEntity.toSong() = SongItem(
-        id = trackId, title = title, artist = artist, album = album, artistId = artistId,
-        albumId = albumId, artworkUrl = artworkUrl, durationMs = durationMs,
+        id = trackId,
+        title = title,
+        artist = artist,
+        album = album,
+        artistId = artistId,
+        albumId = albumId,
+        artworkUrl = offlineArtworkStore?.localUri(trackId) ?: artworkUrl,
+        durationMs = durationMs,
     )
 
     private fun DownloadEntity.toDomain(): DownloadItem {

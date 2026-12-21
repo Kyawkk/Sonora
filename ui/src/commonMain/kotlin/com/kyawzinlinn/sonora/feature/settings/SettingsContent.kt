@@ -19,12 +19,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,6 +52,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -73,6 +76,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -92,11 +96,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -209,7 +211,7 @@ fun SettingsContent(
         MaterialTheme.colorScheme.background == Color.Black -> 0.10f
         else -> 0.14f
     }
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .drawBehind {
@@ -225,51 +227,122 @@ fun SettingsContent(
                 )
             },
     ) {
-    AnimatedContent(
-        targetState = page,
-        transitionSpec = {
-            val forward = targetState != SettingsPage.ROOT
-            val duration = SonoraMotion.MEDIUM_DURATION_MS
-            val enter = slideInHorizontally(tween(duration, easing = SonoraMotion.StandardEasing)) { w ->
-                if (forward) w / 4 else -w / 4
-            } + fadeIn(tween(duration / 2, delayMillis = duration / 4))
-            val exit = slideOutHorizontally(tween(duration, easing = SonoraMotion.StandardEasing)) { w ->
-                if (forward) -w / 4 else w / 4
-            } + fadeOut(tween(duration / 3))
-            enter togetherWith exit
-        },
-        label = "settingsPage",
-        modifier = Modifier.fillMaxSize(),
-    ) { current ->
-        when (current) {
-            SettingsPage.ROOT -> SettingsRoot(
-                state = state,
-                storageStats = storageStats,
-                downloadCount = downloads.size,
-                automaticRegion = automaticRegion,
-                updatesSummary = updatesSummary,
-                onOpen = { page = it },
-            )
-            else -> SettingsSubPage(
-                title = stringResource(current.titleRes()),
-                onBack = { page = SettingsPage.ROOT },
-                grouped = current != SettingsPage.UPDATES,
-            ) {
+        val isTwoPane = maxWidth >= 720.dp
+        if (isTwoPane) {
+            val activeDetail = if (page == SettingsPage.ROOT) SettingsPage.APPEARANCE else page
+            Row(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.weight(0.42f).fillMaxHeight()) {
+                    SettingsRoot(
+                        state = state,
+                        storageStats = storageStats,
+                        downloadCount = downloads.size,
+                        automaticRegion = automaticRegion,
+                        updatesSummary = updatesSummary,
+                        onShowMessage = actions.onShowMessage,
+                        onOpen = { page = it },
+                    )
+                }
+                VerticalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                )
+                Box(modifier = Modifier.weight(0.58f).fillMaxHeight()) {
+                    AnimatedContent(
+                        targetState = activeDetail,
+                        transitionSpec = {
+                            fadeIn(tween(SonoraMotion.FAST_DURATION_MS)) togetherWith
+                                fadeOut(tween(SonoraMotion.FAST_DURATION_MS))
+                        },
+                        label = "settingsDetailPane",
+                        modifier = Modifier.fillMaxSize(),
+                    ) { current ->
+                        SettingsSubPage(
+                            title = stringResource(current.titleRes()),
+                            onBack = null,
+                            grouped = current != SettingsPage.UPDATES,
+                        ) {
+                            SettingsPageBody(
+                                page = current,
+                                state = state,
+                                actions = actions,
+                                storageStats = storageStats,
+                                downloads = downloads,
+                                automaticRegion = automaticRegion,
+                                versionName = versionName,
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            AnimatedContent(
+                targetState = page,
+                transitionSpec = {
+                    val forward = targetState != SettingsPage.ROOT
+                    val duration = SonoraMotion.MEDIUM_DURATION_MS
+                    val enter = slideInHorizontally(tween(duration, easing = SonoraMotion.StandardEasing)) { w ->
+                        if (forward) w / 4 else -w / 4
+                    } + fadeIn(tween(duration / 2, delayMillis = duration / 4))
+                    val exit = slideOutHorizontally(tween(duration, easing = SonoraMotion.StandardEasing)) { w ->
+                        if (forward) -w / 4 else w / 4
+                    } + fadeOut(tween(duration / 3))
+                    enter togetherWith exit
+                },
+                label = "settingsPage",
+                modifier = Modifier.fillMaxSize(),
+            ) { current ->
                 when (current) {
-                    SettingsPage.APPEARANCE -> AppearancePage(state, actions)
-                    SettingsPage.PLAYBACK -> PlaybackPage(state, actions)
-                    SettingsPage.QUALITY -> QualityPage(state, actions)
-                    SettingsPage.STORAGE -> StoragePage(state, actions, storageStats, downloads)
-                    SettingsPage.REGION -> RegionPage(state, actions, automaticRegion)
-                    SettingsPage.PRIVACY -> PrivacyPage(state, actions)
-                    SettingsPage.DATA -> DataPage(actions)
-                    SettingsPage.UPDATES -> LocalSettingsPlatform.current.updatesPage?.invoke(this)
-                    SettingsPage.ABOUT -> AboutPage(actions, versionName)
-                    SettingsPage.ROOT -> Unit
+                    SettingsPage.ROOT -> SettingsRoot(
+                        state = state,
+                        storageStats = storageStats,
+                        downloadCount = downloads.size,
+                        automaticRegion = automaticRegion,
+                        updatesSummary = updatesSummary,
+                        onShowMessage = actions.onShowMessage,
+                        onOpen = { page = it },
+                    )
+                    else -> SettingsSubPage(
+                        title = stringResource(current.titleRes()),
+                        onBack = { page = SettingsPage.ROOT },
+                        grouped = current != SettingsPage.UPDATES,
+                    ) {
+                        SettingsPageBody(
+                            page = current,
+                            state = state,
+                            actions = actions,
+                            storageStats = storageStats,
+                            downloads = downloads,
+                            automaticRegion = automaticRegion,
+                            versionName = versionName,
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ColumnScope.SettingsPageBody(
+    page: SettingsPage,
+    state: AppPreferences,
+    actions: SettingsActions,
+    storageStats: StorageStats,
+    downloads: List<DownloadItem>,
+    automaticRegion: String,
+    versionName: String,
+) {
+    when (page) {
+        SettingsPage.APPEARANCE -> AppearancePage(state, actions)
+        SettingsPage.PLAYBACK -> PlaybackPage(state, actions)
+        SettingsPage.QUALITY -> QualityPage(state, actions)
+        SettingsPage.STORAGE -> StoragePage(state, actions, storageStats, downloads)
+        SettingsPage.REGION -> RegionPage(state, actions, automaticRegion)
+        SettingsPage.PRIVACY -> PrivacyPage(state, actions)
+        SettingsPage.DATA -> DataPage(actions)
+        SettingsPage.UPDATES -> LocalSettingsPlatform.current.updatesPage?.invoke(this)
+        SettingsPage.ABOUT -> AboutPage(actions, versionName)
+        SettingsPage.ROOT -> Unit
     }
 }
 
@@ -305,6 +378,7 @@ fun SettingsRoot(
     downloadCount: Int,
     automaticRegion: String,
     updatesSummary: String?,
+    onShowMessage: (String) -> Unit = {},
     onOpen: (SettingsPage) -> Unit,
 ) {
     val platform = LocalSettingsPlatform.current
@@ -315,6 +389,13 @@ fun SettingsRoot(
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.sm),
         )
+
+        SonoraAnimatedListItem(index = 0) {
+            com.kyawzinlinn.sonora.feature.auth.GoogleAccountCard(
+                onShowMessage = onShowMessage,
+                modifier = Modifier.padding(horizontal = SonoraSpacing.md),
+            )
+        }
 
         val themeLabel = stringResource(
             when (state.themeMode) {
@@ -327,91 +408,118 @@ fun SettingsRoot(
         val off = stringResource(Res.string.settings_off)
 
         SettingsGroupCard {
-            SettingsGroupRow(
-                icon = Icons.Rounded.Palette,
-                title = stringResource(Res.string.settings_appearance_section),
-                summary = listOfNotNull(
-                    themeLabel,
-                    stringResource(Res.string.settings_pure_black).takeIf { state.usePureBlack },
-                ).joinToString(" · "),
-                onClick = { onOpen(SettingsPage.APPEARANCE) },
-            )
-            SettingsGroupRow(
-                icon = Icons.Rounded.PlayCircle,
-                title = stringResource(Res.string.settings_group_playback),
-                summary = listOf(
-                    stringResource(Res.string.settings_summary_autoplay, if (state.autoplayRadio) on else off),
-                    if (state.crossfadeSeconds == 0) {
-                        stringResource(Res.string.settings_summary_gapless)
-                    } else {
-                        stringResource(Res.string.settings_summary_crossfade, state.crossfadeSeconds)
-                    },
-                ).joinToString(" · "),
-                onClick = { onOpen(SettingsPage.PLAYBACK) },
-            )
-            SettingsGroupRow(
-                icon = Icons.Rounded.HighQuality,
-                title = stringResource(Res.string.settings_audio_quality),
-                summary = stringResource(
-                    Res.string.settings_summary_quality,
-                    qualityLabel(state.audioQuality),
-                    qualityLabel(state.mobileAudioQuality),
-                    qualityLabel(state.downloadQuality),
-                ),
-                onClick = { onOpen(SettingsPage.QUALITY) },
-            )
-            SettingsGroupRow(
-                icon = Icons.Rounded.Download,
-                title = stringResource(Res.string.settings_group_storage),
-                summary = stringResource(
-                    Res.string.settings_summary_storage,
-                    downloadCount.coerceAtLeast(storageStats.downloadCount),
-                    storageStats.formattedDownloads(),
-                ),
-                onClick = { onOpen(SettingsPage.STORAGE) },
-            )
+            SonoraAnimatedListItem(index = 1) {
+                SettingsGroupRow(
+                    icon = Icons.Rounded.Palette,
+                    title = stringResource(Res.string.settings_appearance_section),
+                    summary = listOfNotNull(
+                        themeLabel,
+                        stringResource(Res.string.settings_pure_black).takeIf { state.usePureBlack },
+                    ).joinToString(" · "),
+                    onClick = { onOpen(SettingsPage.APPEARANCE) },
+                )
+            }
+            SonoraAnimatedListItem(index = 2) {
+                SettingsGroupRow(
+                    icon = Icons.Rounded.PlayCircle,
+                    title = stringResource(Res.string.settings_group_playback),
+                    summary = listOf(
+                        stringResource(Res.string.settings_summary_autoplay, if (state.autoplayRadio) on else off),
+                        if (state.crossfadeSeconds == 0) {
+                            stringResource(Res.string.settings_summary_gapless)
+                        } else {
+                            stringResource(Res.string.settings_summary_crossfade, state.crossfadeSeconds)
+                        },
+                    ).joinToString(" · "),
+                    onClick = { onOpen(SettingsPage.PLAYBACK) },
+                )
+            }
+            SonoraAnimatedListItem(index = 3) {
+                SettingsGroupRow(
+                    icon = Icons.Rounded.HighQuality,
+                    title = stringResource(Res.string.settings_audio_quality),
+                    summary = stringResource(
+                        Res.string.settings_summary_quality,
+                        qualityLabel(state.audioQuality),
+                        qualityLabel(state.mobileAudioQuality),
+                        qualityLabel(state.downloadQuality),
+                    ),
+                    onClick = { onOpen(SettingsPage.QUALITY) },
+                )
+            }
+            SonoraAnimatedListItem(index = 4) {
+                SettingsGroupRow(
+                    icon = Icons.Rounded.Download,
+                    title = stringResource(Res.string.settings_group_storage),
+                    summary = stringResource(
+                        Res.string.settings_summary_storage,
+                        downloadCount.coerceAtLeast(storageStats.downloadCount),
+                        storageStats.formattedDownloads(),
+                    ),
+                    onClick = { onOpen(SettingsPage.STORAGE) },
+                )
+            }
         }
 
         SettingsGroupCard {
-            SettingsGroupRow(
-                icon = Icons.Rounded.Language,
-                title = stringResource(Res.string.settings_group_region),
-                summary = listOf(
-                    regionLabel(state.contentRegion, automaticRegion),
-                    languageLabel(state.contentLanguage),
-                ).joinToString(" · "),
-                onClick = { onOpen(SettingsPage.REGION) },
-            )
-            SettingsGroupRow(
-                icon = Icons.Rounded.PrivacyTip,
-                title = stringResource(Res.string.settings_group_privacy),
-                summary = stringResource(
-                    if (state.pauseHistory) Res.string.settings_summary_history_paused else Res.string.settings_summary_history_on,
-                ),
-                onClick = { onOpen(SettingsPage.PRIVACY) },
-            )
-            if (platform.backupSupported || platform.localSyncSupported) {
+            SonoraAnimatedListItem(index = 5) {
                 SettingsGroupRow(
-                    icon = Icons.Rounded.Sync,
-                    title = stringResource(Res.string.settings_data_sync_section),
-                    summary = stringResource(Res.string.settings_summary_data),
-                    onClick = { onOpen(SettingsPage.DATA) },
+                    icon = Icons.Rounded.Language,
+                    title = stringResource(Res.string.settings_group_region),
+                    summary = listOf(
+                        regionLabel(state.contentRegion, automaticRegion),
+                        languageLabel(state.contentLanguage),
+                    ).joinToString(" · "),
+                    onClick = { onOpen(SettingsPage.REGION) },
                 )
+            }
+            SonoraAnimatedListItem(index = 6) {
+                SettingsGroupRow(
+                    icon = Icons.Rounded.PrivacyTip,
+                    title = stringResource(Res.string.settings_group_privacy),
+                    summary = stringResource(
+                        if (state.pauseHistory) Res.string.settings_summary_history_paused else Res.string.settings_summary_history_on,
+                    ),
+                    onClick = { onOpen(SettingsPage.PRIVACY) },
+                )
+            }
+            if (platform.backupSupported || platform.localSyncSupported) {
+                SonoraAnimatedListItem(index = 7) {
+                    SettingsGroupRow(
+                        icon = Icons.Rounded.Sync,
+                        title = stringResource(Res.string.settings_data_sync_section),
+                        summary = stringResource(Res.string.settings_summary_data),
+                        onClick = { onOpen(SettingsPage.DATA) },
+                    )
+                }
             }
             if (platform.updatesPage != null && updatesSummary != null) {
+                SonoraAnimatedListItem(index = 8) {
+                    SettingsGroupRow(
+                        icon = Icons.Rounded.SystemUpdate,
+                        title = stringResource(Res.string.settings_group_updates),
+                        summary = updatesSummary,
+                        onClick = { onOpen(SettingsPage.UPDATES) },
+                    )
+                }
+            }
+            SonoraAnimatedListItem(index = 9) {
                 SettingsGroupRow(
-                    icon = Icons.Rounded.SystemUpdate,
-                    title = stringResource(Res.string.settings_group_updates),
-                    summary = updatesSummary,
-                    onClick = { onOpen(SettingsPage.UPDATES) },
+                    icon = Icons.Rounded.Info,
+                    title = stringResource(Res.string.artist_about),
+                    summary = stringResource(Res.string.settings_summary_about),
+                    onClick = { onOpen(SettingsPage.ABOUT) },
                 )
             }
-            SettingsGroupRow(
-                icon = Icons.Rounded.Info,
-                title = stringResource(Res.string.artist_about),
-                summary = stringResource(Res.string.settings_summary_about),
-                onClick = { onOpen(SettingsPage.ABOUT) },
-            )
+            val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+            SonoraAnimatedListItem(index = 10) {
+                SettingsGroupRow(
+                    icon = Icons.Rounded.Favorite,
+                    title = "Sponsor Sonora",
+                    summary = "Support development on Ko-fi",
+                    onClick = { runCatching { uriHandler.openUri("https://ko-fi.com/kyawzinlinn") } },
+                )
+            }
         }
     }
 }

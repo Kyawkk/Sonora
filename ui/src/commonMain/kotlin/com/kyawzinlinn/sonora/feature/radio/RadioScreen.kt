@@ -192,16 +192,20 @@ fun RadioScreen(
                                 modifier = Modifier.padding(bottom = SonoraSpacing.sm),
                             )
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md)) {
-                                items(liked, key = { "liked_${it.id}" }) { station ->
-                                    RadioStationTile(
-                                        station = station,
-                                        isPlaying = station.id == currentPlayingTrackId,
-                                        onClick = { viewModel.playStation(station) },
-                                        onToggleLike = { viewModel.toggleLike(station.id) },
-                                        modifier = Modifier
-                                            .width(124.dp)
-                                            .animateItem(),
-                                    )
+                                items(liked.size, key = { "liked_${liked[it].id}" }) { index ->
+                                    val station = liked[index]
+                                    SonoraAnimatedListItem(
+                                        index = index,
+                                        modifier = Modifier.animateItem(),
+                                    ) {
+                                        RadioStationTile(
+                                            station = station,
+                                            isPlaying = station.id == currentPlayingTrackId,
+                                            onClick = { viewModel.playStation(station) },
+                                            onToggleLike = { viewModel.toggleLike(station.id) },
+                                            modifier = Modifier.width(124.dp),
+                                        )
+                                    }
                                 }
                             }
                         }

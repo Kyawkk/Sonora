@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -81,7 +82,8 @@ import com.kyawzinlinn.sonora.feature.home.HomeScreen
 import com.kyawzinlinn.sonora.feature.importspotify.ImportSpotifyScreen
 import com.kyawzinlinn.sonora.feature.library.LibraryScreen
 import com.kyawzinlinn.sonora.feature.player.LyricsUiState
-import com.kyawzinlinn.sonora.feature.player.MiniPlayer
+import com.kyawzinlinn.sonora.feature.player.MiniPlayerOverlay
+import com.kyawzinlinn.sonora.feature.player.rememberMiniPlayerScrollState
 import com.kyawzinlinn.sonora.feature.player.NowPlayingScreen
 import com.kyawzinlinn.sonora.feature.radio.RadioScreen
 import com.kyawzinlinn.sonora.feature.recap.RecapScreen
@@ -104,6 +106,8 @@ import dev.chrisbanes.haze.materials.HazeMaterials
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
+import com.kyawzinlinn.sonora.data.network.AudioQualityOption
+import com.kyawzinlinn.sonora.domain.model.AudioQualityConfig
 import com.kyawzinlinn.sonora.domain.model.SongItem
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
@@ -111,6 +115,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.navigation.NavDestination
 import com.kyawzinlinn.sonora.ui.motion.SonoraTransitions
 import kotlinx.coroutines.CancellationException
@@ -128,7 +133,12 @@ fun SonoraAppShell(
     windowSizeClass: WindowSizeClass,
     isOfflineMode: Boolean,
     audioQualityLabel: String? = null,
+    audioQuality: AudioQualityConfig = AudioQualityConfig.HIGH,
+    liveBitrateKbps: Int? = null,
+    availableAudioQualities: List<AudioQualityOption> = emptyList(),
+    onSetAudioQuality: (AudioQualityConfig) -> Unit = {},
     playbackSnapshot: PlaybackSnapshot,
+    enrichedArtworkUrl: String? = null,
     positionFlow: Flow<PlaybackPosition>,
     lyricsState: LyricsUiState,
     isCurrentTrackLiked: Boolean,
@@ -165,6 +175,8 @@ fun SonoraAppShell(
     onSetSleepTimerEndOfSong: () -> Unit,
     onCancelSleepTimer: () -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit = {},
+    onBuildHandoffOffer: () -> com.kyawzinlinn.sonora.data.importexport.NearbyPlaybackOffer? = { null },
+    onHandoffAccepted: () -> Unit = {},
     onClearPlaybackError: () -> Unit,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
@@ -261,6 +273,10 @@ fun SonoraAppShell(
             val showNavRail = useNavRail && isTopLevelDestination
             val showBottomBar = !useNavRail && isTopLevelDestination
             val hazeState = rememberHazeState()
+            val miniScrollState = rememberMiniPlayerScrollState()
+            LaunchedEffect(currentDestination?.route, playbackSnapshot.currentTrack?.id) {
+                miniScrollState.expand()
+            }
             val navBarInsetsBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val bottomNavHeight by animateDpAsState(
                 targetValue = if (showBottomBar) 60.dp + navBarInsetsBottom else navBarInsetsBottom,
@@ -284,66 +300,15 @@ fun SonoraAppShell(
                 ),
                 label = "navRailProgress",
             )
+            val navRailStartPadding = 80.dp * railProgress.value
 
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding),
             ) {
-                // One animated 0..1 value read only in the layout phase: the rail slides in at its
-                // full width while its slot grows, so the content is pushed over in lockstep with no
-                // recomposition and no re-measuring of the rail itself.
                 Box(
-                    modifier = Modifier
-                        .layout { measurable, constraints ->
-                            val railWidthPx = 80.dp.roundToPx()
-                            val placeable = measurable.measure(
-                                constraints.copy(
-                                    minWidth = railWidthPx,
-                                    maxWidth = railWidthPx,
-                                ),
-                            )
-                            val slotWidth = (placeable.width * railProgress.value).roundToInt()
-                            layout(slotWidth, placeable.height) {
-                                placeable.placeRelative(slotWidth - placeable.width, 0)
-                            }
-                        }
-                        .clipToBounds()
-                        .graphicsLayer { alpha = railProgress.value },
-                ) {
-                    NavigationRail(
-                        containerColor = Color.Transparent,
-                        modifier = Modifier
-                            .width(80.dp)
-                            .fillMaxHeight()
-                            .sonoraFrostedGlass(hazeState = hazeState)
-                            .statusBarsPadding()
-                            .navigationBarsPadding(),
-                    ) {
-                        destinations.forEach { destination ->
-                            val selected = currentDestination?.hierarchy?.any {
-                                it.hasRoute(destination.route::class)
-                            } == true
-                            val label = stringResource(destination.labelRes)
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { navigateToTopLevel(destination) },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
-                                        contentDescription = label,
-                                    )
-                                },
-                                label = { Text(text = label) },
-                            )
-                        }
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight(),
+                    modifier = Modifier.fillMaxSize(),
                 ) {
                     Column(
                         modifier = Modifier
@@ -380,7 +345,7 @@ fun SonoraAppShell(
                     ) {
                         CompositionLocalProvider(
                             LocalMiniPlayerBottomPadding provides totalBottomClearance,
-                            LocalNavRailStartPadding provides 0.dp,
+                            LocalNavRailStartPadding provides navRailStartPadding,
                             LocalHazeState provides hazeState,
                             // Shared artwork between screens (cover → page header and back).
                             LocalSharedTransitionScope provides this@SharedTransitionLayout,
@@ -422,6 +387,7 @@ fun SonoraAppShell(
                             },
                             modifier = Modifier
                                 .fillMaxSize()
+                                .nestedScroll(miniScrollState.nestedScrollConnection)
                                 .hazeSource(state = hazeState),
                         ) {
                         sonoraDestinations(
@@ -435,37 +401,65 @@ fun SonoraAppShell(
                     }
                 }
 
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .layout { measurable, constraints ->
+                            val railWidthPx = 80.dp.roundToPx()
+                            val placeable = measurable.measure(
+                                constraints.copy(
+                                    minWidth = railWidthPx,
+                                    maxWidth = railWidthPx,
+                                ),
+                            )
+                            val slotWidth = (placeable.width * railProgress.value).roundToInt()
+                            layout(slotWidth, placeable.height) {
+                                placeable.placeRelative(slotWidth - placeable.width, 0)
+                            }
+                        }
+                        .clipToBounds()
+                        .graphicsLayer { alpha = railProgress.value },
+                ) {
+                    SonoraAndroidNavRail(
+                        destinations = destinations,
+                        currentDestination = currentDestination,
+                        hazeState = hazeState,
+                        onSelect = navigateToTopLevel,
+                    )
+                }
+
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth(),
                 ) {
-                    AnimatedVisibility(
+                    val isImmersivePage = currentDestination?.hierarchy?.any {
+                        it.hasRoute(SonoraRoute.PlaylistDetail::class) ||
+                            it.hasRoute(SonoraRoute.ArtistDetail::class) ||
+                            it.hasRoute(SonoraRoute.CategoryDetail::class)
+                    } == true
+                    MiniPlayerOverlay(
                         visible = playbackSnapshot.currentTrack != null && !isNowPlayingOpen,
-                        modifier = if (useNavRail || !showBottomBar) Modifier.navigationBarsPadding() else Modifier,
-                        enter = slideInVertically(
-                            animationSpec = tween(SonoraMotion.FAST_DURATION_MS),
-                        ) { it } + fadeIn(),
-                        exit = slideOutVertically(
-                            animationSpec = tween(SonoraMotion.FAST_DURATION_MS),
-                        ) { it } + fadeOut(),
-                    ) {
-                        playbackSnapshot.currentTrack?.let { track ->
-                            MiniPlayer(
-                                track = track,
-                                isPlaying = playbackSnapshot.isPlaying,
-                                isBuffering = playbackSnapshot.status == PlaybackStatus.BUFFERING,
-                                hasNext = playbackSnapshot.hasNext,
-                                positionFlow = positionFlow,
-                                onClick = { isNowPlayingOpen = true },
-                                onPlayPauseClick = onPlayPauseClick,
-                                onNextClick = onNextClick,
-                                hazeState = hazeState,
-                                sharedTransitionScope = this@SharedTransitionLayout,
-                                animatedVisibilityScope = this@AnimatedVisibility,
-                            )
-                        }
-                    }
+                        track = playbackSnapshot.currentTrack,
+                        isPlaying = playbackSnapshot.isPlaying,
+                        isBuffering = playbackSnapshot.status == PlaybackStatus.BUFFERING,
+                        hasNext = playbackSnapshot.hasNext,
+                        hasPrevious = playbackSnapshot.hasPrevious,
+                        isLiked = isCurrentTrackLiked,
+                        forceDark = isImmersivePage,
+                        useRail = useNavRail,
+                        showBottomBar = showBottomBar,
+                        navRailStartPadding = navRailStartPadding,
+                        positionFlow = positionFlow,
+                        scrollState = miniScrollState,
+                        hazeState = hazeState,
+                        onClick = { isNowPlayingOpen = true },
+                        onPlayPauseClick = onPlayPauseClick,
+                        onNextClick = onNextClick,
+                        onPreviousClick = onPreviousClick,
+                        onToggleLike = onToggleLikeCurrentTrack,
+                        sharedTransitionScope = this@SharedTransitionLayout,
+                    )
                     AnimatedVisibility(
                         visible = showBottomBar,
                         enter = expandVertically(
@@ -483,65 +477,12 @@ fun SonoraAppShell(
                             shrinkTowards = Alignment.Bottom,
                         ) + fadeOut(tween(SonoraMotion.FAST_DURATION_MS)),
                     ) {
-                        Surface(
-                            color = Color.Transparent,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .sonoraFrostedGlass(hazeState = hazeState),
-                        ) {
-                            Column {
-                                HorizontalDivider(
-                                    thickness = 0.5.dp,
-                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
-                                )
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .navigationBarsPadding()
-                                        .height(60.dp),
-                                    horizontalArrangement = Arrangement.SpaceEvenly,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    destinations.forEach { destination ->
-                                        val selected = currentDestination?.hierarchy?.any {
-                                            it.hasRoute(destination.route::class)
-                                        } == true
-                                        val label = stringResource(destination.labelRes)
-                                        val tint = if (selected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        }
-                                        Column(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .clickable(
-                                                    interactionSource = remember { MutableInteractionSource() },
-                                                    indication = null,
-                                                    onClick = { navigateToTopLevel(destination) },
-                                                )
-                                                .padding(vertical = 6.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                                        ) {
-                                            Icon(
-                                                imageVector = if (selected) destination.selectedIcon else destination.unselectedIcon,
-                                                contentDescription = label,
-                                                tint = tint,
-                                                modifier = Modifier.size(22.dp),
-                                            )
-                                            Text(
-                                                text = label,
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                                ),
-                                                color = tint,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        SonoraAndroidBottomBar(
+                            destinations = destinations,
+                            currentDestination = currentDestination,
+                            hazeState = hazeState,
+                            onSelect = navigateToTopLevel,
+                        )
                     }
                 }
             }
@@ -569,12 +510,17 @@ fun SonoraAppShell(
             ) {
             NowPlayingScreen(
                 snapshot = playbackSnapshot,
+                enrichedArtworkUrl = enrichedArtworkUrl,
                 positionFlow = positionFlow,
                 lyricsState = lyricsState,
                 isCurrentTrackLiked = isCurrentTrackLiked,
                 downloadItem = currentDownload,
                 onDownload = onDownloadCurrentTrack,
                 audioQualityLabel = audioQualityLabel,
+                audioQuality = audioQuality,
+                liveBitrateKbps = liveBitrateKbps,
+                availableAudioQualities = availableAudioQualities,
+                onSetAudioQuality = onSetAudioQuality,
                 isExpandedWidth = isExpandedWidth,
                 onCollapse = { isNowPlayingOpen = false },
                 onToggleLike = onToggleLikeCurrentTrack,
@@ -606,6 +552,9 @@ fun SonoraAppShell(
                 onSetSleepTimerEndOfSong = onSetSleepTimerEndOfSong,
                 onCancelSleepTimer = onCancelSleepTimer,
                 onSetPlaybackSpeed = onSetPlaybackSpeed,
+                onBuildHandoffOffer = onBuildHandoffOffer,
+                onHandoffAccepted = onHandoffAccepted,
+                onShowMessage = showMessage,
                 sharedTransitionScope = this@SharedTransitionLayout,
                 animatedVisibilityScope = this@AnimatedVisibility,
             )

@@ -1,8 +1,6 @@
 package com.kyawzinlinn.sonora.app
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.kyawzinlinn.sonora.ui.components.SonoraConfirmSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -30,18 +28,15 @@ fun UpdatePrompt() {
     val latest = state.latest
     if (dismissed || !state.updateAvailable || latest == null) return
     val uriHandler = LocalUriHandler.current
-    AlertDialog(
-        onDismissRequest = { dismissed = true },
-        title = { Text(stringResource(Res.string.update_prompt_title)) },
-        text = { Text(stringResource(Res.string.settings_updates_available, latest.version)) },
-        confirmButton = {
-            TextButton(onClick = {
-                uriHandler.openUri(latest.downloadUrl ?: latest.pageUrl)
-                dismissed = true
-            }) { Text(stringResource(Res.string.settings_updates_download)) }
+    SonoraConfirmSheet(
+        title = stringResource(Res.string.update_prompt_title),
+        message = stringResource(Res.string.settings_updates_available, latest.version),
+        confirmLabel = stringResource(Res.string.settings_updates_download),
+        cancelLabel = stringResource(Res.string.update_prompt_later),
+        onConfirm = {
+            uriHandler.openUri(latest.downloadUrl ?: latest.pageUrl)
+            dismissed = true
         },
-        dismissButton = {
-            TextButton(onClick = { dismissed = true }) { Text(stringResource(Res.string.update_prompt_later)) }
-        },
+        onDismiss = { dismissed = true },
     )
 }

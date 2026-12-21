@@ -1,6 +1,8 @@
 package com.kyawzinlinn.sonora.domain.repository
 
 import com.kyawzinlinn.sonora.common.SharedText
+import com.kyawzinlinn.sonora.domain.model.AccountLibraryData
+import com.kyawzinlinn.sonora.domain.model.AccountProfile
 import com.kyawzinlinn.sonora.domain.model.AppResult
 import com.kyawzinlinn.sonora.domain.model.ArtistDetail
 import com.kyawzinlinn.sonora.domain.model.ArtistSummary
@@ -65,6 +67,29 @@ interface MusicDiscoveryRepository {
         videoId: String,
         quality: AudioQualityConfig = AudioQualityConfig.HIGH,
     ): AppResult<String>
+
+    fun invalidateStream(videoId: String) {}
+
+    suspend fun getAccountProfile(): AppResult<AccountProfile> =
+        AppResult.Success(AccountProfile(name = ""))
+
+    suspend fun getAccountLibrary(): AppResult<AccountLibraryData> =
+        AppResult.Success(AccountLibraryData())
+
+    suspend fun setSongLikeStatus(videoId: String, liked: Boolean): AppResult<Unit> =
+        AppResult.Success(Unit)
+
+    suspend fun setPlaylistSavedStatus(playlistId: String, saved: Boolean): AppResult<Unit> =
+        AppResult.Success(Unit)
+
+    suspend fun createRemotePlaylist(title: String, videoIds: List<String> = emptyList()): AppResult<String?> =
+        AppResult.Success(null)
+
+    suspend fun addSongsToRemotePlaylist(playlistId: String, videoIds: List<String>): AppResult<Unit> =
+        AppResult.Success(Unit)
+
+    suspend fun renameRemotePlaylist(playlistId: String, newTitle: String): AppResult<Unit> =
+        AppResult.Success(Unit)
 }
 
 interface RadioRepository {

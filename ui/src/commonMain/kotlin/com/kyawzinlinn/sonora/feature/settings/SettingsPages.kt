@@ -60,7 +60,7 @@ import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.AlertDialog
+import com.kyawzinlinn.sonora.ui.components.SonoraConfirmSheet
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -92,11 +92,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -106,6 +104,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraAnimatedListItem
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraPillTab
+import com.kyawzinlinn.sonora.data.importexport.SharedLibraryBackupManager
+import com.kyawzinlinn.sonora.domain.model.AppResult
+import com.kyawzinlinn.sonora.feature.detail.rememberPlaylistExportAction
+import com.kyawzinlinn.sonora.feature.importspotify.rememberPlaylistFilePicker
+import com.kyawzinlinn.sonora.ui.components.rememberCopyToClipboard
+import kotlinx.coroutines.launch
+import org.koin.mp.KoinPlatform
 import com.kyawzinlinn.sonora.core.designsystem.resources.Res
 import com.kyawzinlinn.sonora.core.designsystem.resources.action_clear_all
 import com.kyawzinlinn.sonora.core.designsystem.resources.action_close
@@ -340,6 +345,20 @@ fun ColumnScope.StoragePage(
     val platform = LocalSettingsPlatform.current
     var showDownloadsSheet by remember { mutableStateOf(false) }
     var showClearDownloadsConfirm by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val backupManager = remember { KoinPlatform.getKoin().getOrNull<SharedLibraryBackupManager>() }
+    val exportBackup = rememberPlaylistExportAction(onResult = actions.onShowMessage)
+    val restoreBackupPicker = rememberPlaylistFilePicker { _, content ->
+        scope.launch {
+            val mgr = backupManager ?: return@launch
+            when (val res = mgr.restoreBackupJson(content)) {
+                is AppResult.Success -> actions.onShowMessage(
+                    "Restored ${res.data.playlistsRestored} playlists & ${res.data.likedSongsRestored} liked songs",
+                )
+                is AppResult.Failure -> actions.onShowMessage(res.error.userMessage)
+            }
+        }
+    }
 
     SettingsSwitchRow(
         title = stringResource(Res.string.settings_auto_download_liked),
@@ -372,6 +391,24 @@ fun ColumnScope.StoragePage(
             showChevron = false,
         )
     }
+    SettingsNavRow(
+        title = "Backup library",
+        subtitle = "Export playlists and liked songs to a .sonora-backup file",
+        onClick = {
+            scope.launch {
+                val mgr = backupManager ?: return@launch
+                val payload = mgr.exportBackupJson()
+                exportBackup("sonora-library.sonora-backup", payload)
+            }
+        },
+        showChevron = false,
+    )
+    SettingsNavRow(
+        title = "Restore backup",
+        subtitle = "Import playlists and liked songs from a .sonora-backup file",
+        onClick = restoreBackupPicker,
+        showChevron = false,
+    )
 
     if (showDownloadsSheet) {
         DownloadsSheet(
@@ -492,7 +529,7 @@ fun ColumnScope.DataPage(actions: SettingsActions) {
 fun ColumnScope.AboutPage(actions: SettingsActions, versionName: String) {
     val platform = LocalSettingsPlatform.current
     val uriHandler = LocalUriHandler.current
-    val clipboard = LocalClipboardManager.current
+    val copyToClipboard = rememberCopyToClipboard()
     var showLicensesDialog by remember { mutableStateOf(false) }
     var showLegalNotice by remember { mutableStateOf(false) }
     val copied = stringResource(Res.string.settings_diagnostics_copied)
@@ -503,6 +540,11 @@ fun ColumnScope.AboutPage(actions: SettingsActions, versionName: String) {
         subtitle = stringResource(Res.string.settings_developer_name) + " · " +
             stringResource(Res.string.settings_developer_subtitle),
         onClick = { openUrl("https://github.com/Kyawkk") },
+    )
+    SettingsNavRow(
+        title = "Sponsor Sonora",
+        subtitle = "Support development on Ko-fi · ko-fi.com/kyawzinlinn",
+        onClick = { openUrl("https://ko-fi.com/kyawzinlinn") },
     )
     SettingsNavRow(
         title = stringResource(Res.string.settings_github_repo),
@@ -536,7 +578,7 @@ fun ColumnScope.AboutPage(actions: SettingsActions, versionName: String) {
     SettingsNavRow(
         title = stringResource(Res.string.settings_copy_diagnostics),
         onClick = {
-            clipboard.setText(AnnotatedString("Sonora v$versionName | ${platform.systemInfo}"))
+            copyToClipboard("Sonora v$versionName | ${platform.systemInfo}")
             actions.onShowMessage(copied)
         },
         showChevron = false,
@@ -552,26 +594,18 @@ fun ColumnScope.AboutPage(actions: SettingsActions, versionName: String) {
     }
 
     if (showLicensesDialog) {
-        AlertDialog(
-            onDismissRequest = { showLicensesDialog = false },
-            title = { Text(stringResource(Res.string.settings_licenses_title)) },
-            text = {
-                Text(
-                    text = stringResource(Res.string.settings_licenses_intro) + "\n\n" +
-                        "• Jetpack Compose & Material 3 (Apache 2.0)\n" +
-                        "• AndroidX Media3 / ExoPlayer (Apache 2.0)\n" +
-                        "• AndroidX Room, Hilt & WorkManager (Apache 2.0)\n" +
-                        "• Coil Image Loading (Apache 2.0)\n" +
-                        "• OkHttp & Kotlinx Serialization (Apache 2.0)\n" +
-                        "• Haze Backdrop Blur (Apache 2.0)",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showLicensesDialog = false }) {
-                    Text(stringResource(Res.string.action_close))
-                }
-            },
+        SonoraConfirmSheet(
+            title = stringResource(Res.string.settings_licenses_title),
+            message = stringResource(Res.string.settings_licenses_intro) + "\n\n" +
+                "• Jetpack Compose & Material 3 (Apache 2.0)\n" +
+                "• AndroidX Media3 / ExoPlayer (Apache 2.0)\n" +
+                "• AndroidX Room, Hilt & WorkManager (Apache 2.0)\n" +
+                "• Coil Image Loading (Apache 2.0)\n" +
+                "• OkHttp & Kotlinx Serialization (Apache 2.0)\n" +
+                "• Haze Backdrop Blur (Apache 2.0)",
+            confirmLabel = stringResource(Res.string.action_close),
+            onConfirm = { showLicensesDialog = false },
+            onDismiss = { showLicensesDialog = false },
         )
     }
 }

@@ -87,8 +87,13 @@ class LibraryRepositoryImpl(
             }
         }
 
-    override suspend fun createCustomPlaylist(title: String, songs: List<SongItem>): String {
-        val id = "custom_${randomId()}"
+    override suspend fun createCustomPlaylist(
+        title: String,
+        songs: List<SongItem>,
+        sourcePrefix: String,
+    ): String {
+        val prefix = sourcePrefix.trim().ifEmpty { "custom" }
+        val id = "${prefix}_${randomId()}"
         val now = currentTimeMillis()
         val playlist = PlaylistEntity(
             id = id,

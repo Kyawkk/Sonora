@@ -41,6 +41,23 @@ data class ArtistSummary(
     val subscriberCount: String? = null,
 )
 
+@Serializable
+data class AccountProfile(
+    val name: String,
+    val handle: String? = null,
+    val avatarUrl: String? = null,
+    val isPremium: Boolean = false,
+)
+
+@Serializable
+data class AccountLibraryData(
+    val playlists: List<PlaylistSummary> = emptyList(),
+    val artists: List<ArtistSummary> = emptyList(),
+    val albums: List<PlaylistSummary> = emptyList(),
+    val likedSongs: List<SongItem> = emptyList(),
+    val historySongs: List<SongItem> = emptyList(),
+)
+
 data class PlaylistDetail(
     val id: String,
     val title: String,

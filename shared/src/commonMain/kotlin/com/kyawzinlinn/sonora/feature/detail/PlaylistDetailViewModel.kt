@@ -2,6 +2,8 @@ package com.kyawzinlinn.sonora.feature.detail
 
 import com.kyawzinlinn.sonora.common.SharedText
 import com.kyawzinlinn.sonora.common.SharedTexts
+import com.kyawzinlinn.sonora.data.auth.AccountLibraryRepository
+import com.kyawzinlinn.sonora.data.auth.YouTubeAuthManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kyawzinlinn.sonora.domain.model.AppResult
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -40,6 +43,8 @@ class PlaylistDetailViewModel (
     private val libraryRepository: LibraryRepository,
     private val downloadRepository: DownloadRepository,
     private val trackPlaybackLauncher: TrackPlaybackLauncher,
+    private val authManager: YouTubeAuthManager? = null,
+    private val accountLibraryRepository: AccountLibraryRepository? = null,
 ) : ViewModel() {
 
     private val route = args
@@ -66,7 +71,10 @@ class PlaylistDetailViewModel (
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlaylistDetailUiState.Loading)
 
     val playlistId: String get() = route.playlistId
-    val isCustomPlaylist: Boolean = route.playlistId.startsWith("custom_")
+    val isCustomPlaylist: Boolean =
+        route.playlistId.startsWith("custom_") ||
+            route.playlistId.startsWith("spotify_") ||
+            route.playlistId.startsWith("deezer_")
     val isSmartPlaylist: Boolean = route.playlistId.startsWith("smart_")
 
     val likedSongIds: StateFlow<Set<String>> = libraryRepository.observeLikedSongIds()
@@ -130,7 +138,9 @@ class PlaylistDetailViewModel (
                         )
                     }
                 }
-                route.playlistId.startsWith("custom_") -> {
+                route.playlistId.startsWith("custom_") ||
+                    route.playlistId.startsWith("spotify_") ||
+                    route.playlistId.startsWith("deezer_") -> {
                     combine(
                         libraryRepository.observePlaylist(route.playlistId),
                         libraryRepository.observePlaylistTracks(route.playlistId),
@@ -228,6 +238,7 @@ class PlaylistDetailViewModel (
     fun toggleSavePlaylist() {
         val detail = (uiState.value as? PlaylistDetailUiState.Content)?.detail ?: return
         viewModelScope.launch {
+            val wasSaved = libraryRepository.observeSavedPlaylistIds().first().contains(detail.id)
             libraryRepository.toggleSavePlaylist(
                 playlist = LibraryPlaylist(
                     id = detail.id,
@@ -238,6 +249,21 @@ class PlaylistDetailViewModel (
                 ),
                 songs = detail.songs,
             )
+            if (authManager?.isSignedIn == true) {
+                val nextSaved = !wasSaved
+                val summary = com.kyawzinlinn.sonora.domain.model.PlaylistSummary(
+                    id = detail.id,
+                    title = detail.title,
+                    subtitle = detail.subtitle,
+                    artworkUrl = detail.artworkUrl,
+                    isAlbum = detail.isAlbum,
+                )
+                accountLibraryRepository?.setPlaylistSavedOptimistic(summary, nextSaved)
+                val res = discoveryRepository.setPlaylistSavedStatus(detail.id, saved = nextSaved)
+                if (res is AppResult.Failure) {
+                    accountLibraryRepository?.setPlaylistSavedOptimistic(summary, wasSaved)
+                }
+            }
         }
     }
 

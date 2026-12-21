@@ -39,6 +39,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -192,6 +193,7 @@ fun LazyListScope.homeMoodSection(
     moodSongs: List<SongItem>,
     moodPlaylists: List<PlaylistSummary>,
     tracks: HomeTrackRowState,
+    onSeeAllClick: (HomeShelf) -> Unit,
 ) {
     val onPlaylistClick = tracks.onPlaylistClick
     item(key = "mood_section", contentType = "mood_section") {
@@ -205,8 +207,28 @@ fun LazyListScope.homeMoodSection(
             label = "homeMoodTransition",
         ) { (activeMood, loading, moodTracks, playlists) ->
             if (activeMood != null) {
+                val canSeeAll = moodTracks.size > 9 || !activeMood.browseId.isNullOrBlank()
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    SectionHeader(title = activeMood.title)
+                    SectionHeader(
+                        title = activeMood.title,
+                        actionLabel = if (canSeeAll) stringResource(Res.string.action_see_all) else null,
+                        onActionClick = if (canSeeAll) {
+                            {
+                                onSeeAllClick(
+                                    HomeShelf(
+                                        id = activeMood.key,
+                                        title = activeMood.title,
+                                        browseId = activeMood.browseId,
+                                        browseParams = activeMood.params,
+                                        songs = moodTracks,
+                                        playlists = playlists,
+                                    ),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                    )
                     if (loading && moodTracks.isEmpty() && playlists.isEmpty()) {
                         val shimmerProgress = rememberShimmerProgress()
                         Column(
@@ -225,8 +247,30 @@ fun LazyListScope.homeMoodSection(
                         }
                         Spacer(modifier = Modifier.height(SonoraSpacing.md))
                     } else if (moodTracks.isNotEmpty()) {
-                        moodTracks.forEach { song ->
-                            HomeSongRow(song = song, tracks = tracks, modifier = Modifier.fillMaxWidth())
+                        val previewSongs = moodTracks.take(12)
+                        val rowCount = previewSongs.size.coerceIn(1, 3)
+                        val gridHeight = (rowCount * 68).dp
+                        LazyHorizontalGrid(
+                            rows = GridCells.Fixed(rowCount),
+                            contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
+                            horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
+                            verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xxs),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(gridHeight),
+                        ) {
+                            gridItemsIndexed(
+                                items = previewSongs,
+                                key = { _, it -> "mood_song_${it.id}" },
+                                contentType = { _, _ -> "grid_track_row" },
+                            ) { index, song ->
+                                SonoraAnimatedListItem(
+                                    index = index / rowCount,
+                                    modifier = Modifier.animateItem(),
+                                ) {
+                                    HomeSongRow(song = song, tracks = tracks, modifier = Modifier.width(316.dp))
+                                }
+                            }
                         }
                         Spacer(modifier = Modifier.height(SonoraSpacing.md))
                     }
@@ -235,16 +279,21 @@ fun LazyListScope.homeMoodSection(
                             contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
                             horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                         ) {
-                            items(
+                            itemsIndexed(
                                 items = playlists,
-                                key = { "mood_pl_${it.id}" },
-                                contentType = { "playlist_card" },
-                            ) { playlist ->
-                                PlaylistCarouselCard(
-                                    playlist = playlist,
-                                    onClick = { onPlaylistClick(playlist.id) },
-                                    sharedKey = "pl:mood:${playlist.id}",
-                                )
+                                key = { _, it -> "mood_pl_${it.id}" },
+                                contentType = { _, _ -> "playlist_card" },
+                            ) { index, playlist ->
+                                SonoraAnimatedListItem(
+                                    index = index,
+                                    modifier = Modifier.animateItem(),
+                                ) {
+                                    PlaylistCarouselCard(
+                                        playlist = playlist,
+                                        onClick = { onPlaylistClick(playlist.id) },
+                                        sharedKey = "pl:mood:${playlist.id}",
+                                    )
+                                }
                             }
                         }
                         Spacer(modifier = Modifier.height(SonoraSpacing.md))
@@ -357,48 +406,24 @@ fun LazyListScope.homeBrowseSection(
             SectionHeader(title = row.title)
         }
         item(key = "browse_row_$rowIndex", contentType = "genre_carousel") {
-            val cardHeight = 72.dp
-            if (row.cards.size > 8) {
-                // Long sections (e.g. Genres) use two rows so more fit on screen.
-                LazyHorizontalGrid(
-                    rows = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
-                    modifier = Modifier.height(cardHeight * 2 + SonoraSpacing.sm),
-                ) {
-                    items(
-                        items = row.cards,
-                        key = { "browse_${rowIndex}_${it.category.title}" },
-                        contentType = { "genre_card" },
-                    ) { card ->
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
+                horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
+            ) {
+                itemsIndexed(
+                    items = row.cards,
+                    key = { _, it -> "browse_${rowIndex}_${it.category.title}" },
+                    contentType = { _, _ -> "genre_card" },
+                ) { index, card ->
+                    SonoraAnimatedListItem(
+                        index = index,
+                        modifier = Modifier.animateItem(),
+                    ) {
                         GenreCategoryCard(
                             category = card.category,
                             onClick = { onGenreClick(card.category.title, card.browseId, card.params) },
-                            modifier = Modifier
-                                .width(148.dp)
-                                .animateItem(),
-                            height = cardHeight,
-                        )
-                    }
-                }
-            } else {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
-                ) {
-                    items(
-                        items = row.cards,
-                        key = { "browse_${rowIndex}_${it.category.title}" },
-                        contentType = { "genre_card" },
-                    ) { card ->
-                        GenreCategoryCard(
-                            category = card.category,
-                            onClick = { onGenreClick(card.category.title, card.browseId, card.params) },
-                            modifier = Modifier
-                                .width(148.dp)
-                                .animateItem(),
-                            height = 84.dp,
+                            modifier = Modifier.width(164.dp),
+                            height = 76.dp,
                         )
                     }
                 }
@@ -412,41 +437,48 @@ fun LazyListScope.homeBrowseSection(
 fun LazyListScope.homeFavoriteArtistsSection(
     favoriteArtists: List<FavoriteArtist>,
     onArtistClick: (String) -> Unit,
+    keyPrefix: String = "fav_artists",
+    title: String? = null,
 ) {
-    item(key = "fav_artists_hdr", contentType = "section_header") {
-        SectionHeader(title = stringResource(Res.string.home_favorite_artists))
+    item(key = "${keyPrefix}_hdr", contentType = "section_header") {
+        SectionHeader(title = title ?: stringResource(Res.string.home_favorite_artists))
     }
-    item(key = "fav_artists_row", contentType = "artist_carousel") {
+    item(key = "${keyPrefix}_row", contentType = "artist_carousel") {
         LazyRow(
             contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
             horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
         ) {
-            items(
+            itemsIndexed(
                 items = favoriteArtists,
-                key = { "fav_artist_${it.id}" },
-                contentType = { "favorite_artist_card" },
-            ) { artist ->
-                Column(
-                    modifier = Modifier
-                        .width(88.dp)
-                        .clip(SonoraShapes.medium)
-                        .clickable { onArtistClick(artist.id) }
-                        .padding(vertical = SonoraSpacing.xxs),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                key = { _, it -> "${keyPrefix}_${it.id}" },
+                contentType = { _, _ -> "favorite_artist_card" },
+            ) { index, artist ->
+                SonoraAnimatedListItem(
+                    index = index,
+                    modifier = Modifier.animateItem(),
                 ) {
-                    ArtworkThumbnail(
-                        imageUrl = artist.artworkUrl,
-                        contentDescription = artist.name,
-                        size = 76.dp,
-                        shape = CircleShape,
-                    )
-                    Spacer(modifier = Modifier.height(SonoraSpacing.xs))
-                    Text(
-                        text = artist.name,
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Column(
+                        modifier = Modifier
+                            .width(88.dp)
+                            .clip(SonoraShapes.medium)
+                            .clickable { onArtistClick(artist.id) }
+                            .padding(vertical = SonoraSpacing.xxs),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        ArtworkThumbnail(
+                            imageUrl = artist.artworkUrl,
+                            contentDescription = artist.name,
+                            size = 76.dp,
+                            shape = CircleShape,
+                        )
+                        Spacer(modifier = Modifier.height(SonoraSpacing.xs))
+                        Text(
+                            text = artist.name,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -472,16 +504,21 @@ fun LazyListScope.homeSongCarouselSection(
             contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
             horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
         ) {
-            items(
+            itemsIndexed(
                 items = songs,
-                key = { "${itemKeyPrefix}_${it.id}" },
-                contentType = { "recent_song_card" },
-            ) { song ->
-                SongCarouselCard(
-                    song = song,
-                    isCurrent = song.id == currentPlayingTrackId,
-                    onClick = { onSongClick(song) },
-                )
+                key = { _, it -> "${itemKeyPrefix}_${it.id}" },
+                contentType = { _, _ -> "recent_song_card" },
+            ) { index, song ->
+                SonoraAnimatedListItem(
+                    index = index,
+                    modifier = Modifier.animateItem(),
+                ) {
+                    SongCarouselCard(
+                        song = song,
+                        isCurrent = song.id == currentPlayingTrackId,
+                        onClick = { onSongClick(song) },
+                    )
+                }
             }
         }
         Spacer(modifier = Modifier.height(SonoraSpacing.md))
@@ -506,23 +543,30 @@ fun LazyListScope.homeShelvesSection(
                     } else {
                         null
                     },
+                    modifier = Modifier.animateItem(),
                 )
             }
             item(key = "${shelf.id}_pl_row", contentType = "carousel") {
                 LazyRow(
+                    modifier = Modifier.animateItem(),
                     contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
                     horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                 ) {
-                    items(
+                    itemsIndexed(
                         items = shelf.playlists,
-                        key = { "${shelf.id}_${it.id}" },
-                        contentType = { "playlist_card" },
-                    ) { playlist ->
-                        PlaylistCarouselCard(
-                            playlist = playlist,
-                            onClick = { onPlaylistClick(playlist.id) },
-                            sharedKey = "pl:${shelf.id}:${playlist.id}",
-                        )
+                        key = { _, it -> "${shelf.id}_${it.id}" },
+                        contentType = { _, _ -> "playlist_card" },
+                    ) { index, playlist ->
+                        SonoraAnimatedListItem(
+                            index = index,
+                            modifier = Modifier.animateItem(),
+                        ) {
+                            PlaylistCarouselCard(
+                                playlist = playlist,
+                                onClick = { onPlaylistClick(playlist.id) },
+                                sharedKey = "pl:${shelf.id}:${playlist.id}",
+                            )
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(SonoraSpacing.md))
@@ -537,6 +581,7 @@ fun LazyListScope.homeShelvesSection(
                     title = shelf.title,
                     actionLabel = stringResource(Res.string.action_see_all),
                     onActionClick = { onSeeAllClick(shelf) },
+                    modifier = Modifier.animateItem(),
                 )
             }
             item(key = "${shelf.id}_songs_grid", contentType = "songs_grid") {
@@ -547,14 +592,20 @@ fun LazyListScope.homeShelvesSection(
                     verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xxs),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(gridHeight),
+                        .height(gridHeight)
+                        .animateItem(),
                 ) {
-                    items(
+                    gridItemsIndexed(
                         items = shelfSongs,
-                        key = { "${shelf.id}_${it.id}" },
-                        contentType = { "grid_track_row" },
-                    ) { song ->
-                        HomeSongRow(song = song, tracks = tracks, modifier = Modifier.width(316.dp))
+                        key = { _, it -> "${shelf.id}_${it.id}" },
+                        contentType = { _, _ -> "grid_track_row" },
+                    ) { index, song ->
+                        SonoraAnimatedListItem(
+                            index = index / rowCount,
+                            modifier = Modifier.animateItem(),
+                        ) {
+                            HomeSongRow(song = song, tracks = tracks, modifier = Modifier.width(316.dp))
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(SonoraSpacing.md))
@@ -579,16 +630,21 @@ fun LazyListScope.homeFallbackSection(
                 contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
                 horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
             ) {
-                items(
+                itemsIndexed(
                     items = suggestedPlaylists,
-                    key = { it.id },
-                    contentType = { "playlist_card" },
-                ) { playlist ->
-                    PlaylistCarouselCard(
-                        playlist = playlist,
-                        onClick = { onPlaylistClick(playlist.id) },
-                        sharedKey = "pl:suggested:${playlist.id}",
-                    )
+                    key = { _, it -> it.id },
+                    contentType = { _, _ -> "playlist_card" },
+                ) { index, playlist ->
+                    SonoraAnimatedListItem(
+                        index = index,
+                        modifier = Modifier.animateItem(),
+                    ) {
+                        PlaylistCarouselCard(
+                            playlist = playlist,
+                            onClick = { onPlaylistClick(playlist.id) },
+                            sharedKey = "pl:suggested:${playlist.id}",
+                        )
+                    }
                 }
             }
             Spacer(modifier = Modifier.height(SonoraSpacing.md))
@@ -596,20 +652,36 @@ fun LazyListScope.homeFallbackSection(
     }
 
     if (recommendedSongs.isNotEmpty()) {
+        val previewSongs = recommendedSongs.take(12)
+        val rowCount = previewSongs.size.coerceIn(1, 3)
+        val gridHeight = (rowCount * 68).dp
         item(key = "songs_header", contentType = "section_header") {
             SectionHeader(title = stringResource(Res.string.home_recommended_songs))
         }
-        itemsIndexed(
-            items = recommendedSongs,
-            key = { _, it -> it.id },
-            contentType = { _, _ -> "track_row" },
-        ) { index, song ->
-            SonoraAnimatedListItem(
-                index = index,
-                modifier = Modifier.animateItem(),
+        item(key = "recommended_songs_grid", contentType = "songs_grid") {
+            LazyHorizontalGrid(
+                rows = GridCells.Fixed(rowCount),
+                contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
+                horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xxs),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(gridHeight),
             ) {
-                HomeSongRow(song = song, tracks = tracks, modifier = Modifier.fillMaxWidth())
+                gridItemsIndexed(
+                    items = previewSongs,
+                    key = { _, it -> "rec_${it.id}" },
+                    contentType = { _, _ -> "grid_track_row" },
+                ) { index, song ->
+                    SonoraAnimatedListItem(
+                        index = index / rowCount,
+                        modifier = Modifier.animateItem(),
+                    ) {
+                        HomeSongRow(song = song, tracks = tracks, modifier = Modifier.width(316.dp))
+                    }
+                }
             }
+            Spacer(modifier = Modifier.height(SonoraSpacing.md))
         }
     }
 }

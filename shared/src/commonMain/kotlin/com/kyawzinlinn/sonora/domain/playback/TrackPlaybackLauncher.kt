@@ -6,6 +6,8 @@ import com.kyawzinlinn.sonora.common.SharedTexts
 import com.kyawzinlinn.sonora.common.localPathToFileUri
 import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import kotlin.concurrent.Volatile
+import com.kyawzinlinn.sonora.data.auth.YouTubeAuthManager
+import com.kyawzinlinn.sonora.data.importexport.NearbyPlaybackOffer
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
 import com.kyawzinlinn.sonora.domain.model.AppError
 import com.kyawzinlinn.sonora.domain.model.AppResult
@@ -20,6 +22,7 @@ import com.kyawzinlinn.sonora.playback.PlaybackController
 import com.kyawzinlinn.sonora.playback.model.PlaybackSnapshot
 import com.kyawzinlinn.sonora.playback.model.PlaybackStatus
 import com.kyawzinlinn.sonora.playback.model.PlaybackTrack
+import com.kyawzinlinn.sonora.playback.model.RepeatModeConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,6 +43,7 @@ class TrackPlaybackLauncher(
     private val libraryRepository: LibraryRepository? = null,
     private val userPreferencesRepository: UserPreferencesRepository? = null,
     private val networkStatus: NetworkStatus? = null,
+    private val authManager: YouTubeAuthManager? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val queueMutex = Mutex()
@@ -51,6 +55,9 @@ class TrackPlaybackLauncher(
     @Volatile private var autoplayRadio: Boolean = true
     @Volatile private var pauseHistory: Boolean = false
     private var lastAutoRadioSeedId: String? = null
+    private var lastRecoveredTrackId: String? = null
+    private var lastHandoffTrackId: String? = null
+    private var lastHandoffPositionMs: Long = 0L
 
     private val _upcoming = MutableStateFlow<List<SongItem>>(emptyList())
 
@@ -80,6 +87,26 @@ class TrackPlaybackLauncher(
                     pauseHistory = prefs.pauseHistory
                 }
             }
+        }
+        scope.launch {
+            playbackController.snapshot
+                .distinctUntilChangedBy { it.status to it.currentTrack?.id }
+                .collect { snapshot ->
+                    val current = snapshot.currentTrack ?: return@collect
+                    if (snapshot.status != PlaybackStatus.ERROR || current.isLocal || current.isLiveStream) return@collect
+                    if (lastRecoveredTrackId == current.id) return@collect
+                    lastRecoveredTrackId = current.id
+                    discoveryRepository.invalidateStream(current.id)
+                    val remote = discoveryRepository.resolveStreamUrl(current.id, activeQuality)
+                    if (remote is AppResult.Success) {
+                        val resumePos = if (lastHandoffTrackId == current.id) lastHandoffPositionMs else 0L
+                        playbackController.replaceCurrentTrackUri(
+                            mediaUri = remote.data,
+                            positionMs = resumePos,
+                            autoPlay = true,
+                        )
+                    }
+                }
         }
         // The queue ran out while songs were still waiting (their stream links were not ready yet) or
         // Up next could be refilled: fill the queue now and carry on instead of stopping.
@@ -173,6 +200,84 @@ class TrackPlaybackLauncher(
         return null
     }
 
+    suspend fun playHandoffOffer(offer: NearbyPlaybackOffer): AppError? {
+        if (offer.tracks.isEmpty()) {
+            return AppError.InvalidInput(SharedTexts.get(SharedText.ERROR_PLAYLIST_EMPTY))
+        }
+        val safeIndex = offer.currentIndex.coerceIn(0, offer.tracks.lastIndex)
+        val target = offer.tracks[safeIndex]
+        if (target.isLiveStream && target.mediaUri.isNotBlank()) {
+            queueMutex.withLock {
+                pendingSourceQueue = emptyList()
+                nextPendingIndex = 0
+                lastAutoRadioSeedId = null
+                publishUpcoming()
+            }
+            val liveTrack = PlaybackTrack(
+                id = target.id,
+                title = target.title,
+                artist = target.artist,
+                album = target.album,
+                artworkUrl = target.artworkUrl,
+                durationMs = target.durationMs,
+                mediaUri = target.mediaUri,
+                isLocal = false,
+                isLiveStream = true,
+                artistId = target.artistId,
+            )
+            playbackController.playQueueAt(
+                tracks = listOf(liveTrack),
+                startIndex = 0,
+                startPositionMs = 0L,
+                autoPlay = offer.isPlaying,
+            )
+            return null
+        }
+
+        val songs = offer.tracks.map { t ->
+            SongItem(
+                id = t.id,
+                title = t.title,
+                artist = t.artist,
+                album = t.album,
+                artworkUrl = t.artworkUrl,
+                durationMs = t.durationMs,
+                artistId = t.artistId,
+            )
+        }
+        val effectiveQuality = resolveEffectiveQuality(null)
+        val firstSong = songs[safeIndex]
+        lastRecoveredTrackId = null
+        lastHandoffTrackId = firstSong.id
+        lastHandoffPositionMs = offer.positionMs.coerceAtLeast(0L)
+        discoveryRepository.invalidateStream(firstSong.id)
+        val firstResult = resolveTrackOfflineFirst(firstSong, effectiveQuality)
+        if (firstResult is AppResult.Failure) return firstResult.error
+
+        queueMutex.withLock {
+            pendingSourceQueue = songs
+            nextPendingIndex = safeIndex + 1
+            activeQuality = effectiveQuality
+            lastAutoRadioSeedId = null
+            publishUpcoming()
+        }
+
+        val repeat = RepeatModeConfig.entries.firstOrNull { it.name == offer.repeatMode } ?: RepeatModeConfig.OFF
+        playbackController.setRepeatMode(repeat)
+        if (playbackController.snapshot.value.shuffleEnabled != offer.shuffleEnabled) {
+            playbackController.toggleShuffle()
+        }
+        playbackController.playQueueAt(
+            tracks = listOf((firstResult as AppResult.Success).data),
+            startIndex = 0,
+            startPositionMs = offer.positionMs.coerceAtLeast(0L),
+            autoPlay = offer.isPlaying,
+        )
+        recordPlay(firstSong)
+        scope.launch { ensureLookaheadQueue(playbackController.snapshot.value) }
+        return null
+    }
+
     private suspend fun ensureLookaheadQueue(snapshot: PlaybackSnapshot) {
         val currentTrack = snapshot.currentTrack ?: return
         if (currentTrack.isLiveStream) return
@@ -200,7 +305,8 @@ class TrackPlaybackLauncher(
             // Nothing left to play: continue with YouTube Music's real "Up next" list for this song
             // (the same list the YouTube Music app shows). The whole list goes into Up next at once,
             // so the queue screen shows it right away; songs get their stream URLs as they come up.
-            if (autoplayRadio &&
+            val shouldFetchUpNext = autoplayRadio || (authManager?.isSignedIn == true)
+            if (shouldFetchUpNext &&
                 remainingAhead == 0 &&
                 nextPendingIndex >= pendingSourceQueue.size &&
                 lastAutoRadioSeedId != latestTrack.id
@@ -346,6 +452,22 @@ class TrackPlaybackLauncher(
     private fun isOnMeteredNetwork(): Boolean =
         runCatchingCancellable { networkStatus?.isMetered() }.getOrNull() ?: false
 
+    /** Pre-warms stream URLs for the top [limit] tracks in the background so tapping them starts faster. */
+    fun prewarmTracks(songs: List<SongItem>, limit: Int = 2) {
+        val candidates = songs.asSequence()
+            .filter { !it.id.startsWith("local:") }
+            .distinctBy { it.id }
+            .take(limit)
+            .toList()
+        if (candidates.isEmpty()) return
+        scope.launch {
+            val quality = resolveEffectiveQuality(null)
+            for (song in candidates) {
+                runCatchingCancellable { resolveTrackOfflineFirst(song, quality) }
+            }
+        }
+    }
+
     private suspend fun recordPlay(song: SongItem) {
         if (pauseHistory) return
         libraryRepository?.recordPlay(song)
@@ -367,14 +489,38 @@ class TrackPlaybackLauncher(
         val downloadedPath = downloadRepository?.getCompletedLocalPath(song.id)
         if (!downloadedPath.isNullOrBlank()) {
             val fileUri = localPathToFileUri(downloadedPath)
+            val offlineArtwork = downloadRepository.getCompletedArtworkUri(song.id)
             return AppResult.Success(
-                song.toPlaybackTrack(fileUri).copy(isLocal = true),
+                song.toPlaybackTrack(fileUri).copy(
+                    isLocal = true,
+                    artworkUrl = offlineArtwork ?: song.artworkUrl,
+                ),
             )
         }
 
         return when (val remote = discoveryRepository.resolveStreamUrl(song.id, quality)) {
             is AppResult.Success -> AppResult.Success(song.toPlaybackTrack(remote.data))
             is AppResult.Failure -> remote
+        }
+    }
+
+    /** Re-resolves the currently playing remote track at [quality], keeping queue and position. */
+    suspend fun reloadCurrentTrackQuality(
+        quality: AudioQualityConfig,
+        positionMs: Long,
+    ) {
+        activeQuality = quality
+        val snap = playbackController.snapshot.value
+        val track = snap.currentTrack ?: return
+        if (track.isLocal || track.isLiveStream) return
+        val wasPlaying = snap.isPlaying || snap.status == PlaybackStatus.BUFFERING
+        val remote = discoveryRepository.resolveStreamUrl(track.id, quality)
+        if (remote is AppResult.Success) {
+            playbackController.replaceCurrentTrackUri(
+                mediaUri = remote.data,
+                positionMs = positionMs.coerceAtLeast(0L),
+                autoPlay = wasPlaying,
+            )
         }
     }
 }

@@ -28,57 +28,57 @@ object SonoraTransitions {
     private val LinearOutSlowIn = CubicBezierEasing(0.0f, 0.0f, 0.2f, 1.0f)
     private val FastOutLinearIn = CubicBezierEasing(0.4f, 0.0f, 1.0f, 1.0f)
 
-    // Material shared-axis timing: 300 ms total; the outgoing page is fully faded by ~90 ms and
-    // the incoming page fades in after that. No overlapping fades = no "double exposure".
-    private const val AXIS_MS = 320
-    private const val FADE_OUT_MS = 90
-    private const val FADE_IN_DELAY_MS = 90
-    private const val FADE_IN_MS = AXIS_MS - FADE_IN_DELAY_MS
-    private const val SLIDE_FRACTION = 10 // pages travel 1/10 of the width
+    // Shared-axis timing: 280 ms continuous motion with immediate overlapping fades so there is
+    // never a blank flash between screens; pages are opaque (see ProvideNavAnimatedScope).
+    private const val AXIS_MS = 280
+    private const val ENTER_FADE_MS = 210
+    private const val EXIT_FADE_MS = 160
+    private const val SLIDE_FRACTION = 12 // subtle 1/12 width travel for calm, GPU-cheap motion
 
     // --- Push / pop between screens (shared axis X) ---------------------------------------
 
-    /** New screen slides in a short way from the right, fading in after the old one is gone. */
+    /** New screen slides in smoothly from the right with immediate fade. */
     val push: EnterTransition =
         slideInHorizontally(tween(AXIS_MS, easing = EmphasizedDecelerate)) { it / SLIDE_FRACTION } +
-            fadeIn(tween(FADE_IN_MS, delayMillis = FADE_IN_DELAY_MS, easing = LinearOutSlowIn))
+            fadeIn(tween(ENTER_FADE_MS, easing = LinearOutSlowIn))
 
-    /** Old screen moves the same distance left and fades out quickly. */
+    /** Old screen drifts left and fades out smoothly. */
     val pushExit: ExitTransition =
         slideOutHorizontally(tween(AXIS_MS, easing = EmphasizedDecelerate)) { -it / SLIDE_FRACTION } +
-            fadeOut(tween(FADE_OUT_MS, easing = FastOutLinearIn))
+            fadeOut(tween(EXIT_FADE_MS, easing = FastOutLinearIn))
 
-    /** Back: previous screen returns from the left (mirror of push). */
+    /** Back: previous screen returns smoothly from the left (mirror of push). */
     val pop: EnterTransition =
         slideInHorizontally(tween(AXIS_MS, easing = EmphasizedDecelerate)) { -it / SLIDE_FRACTION } +
-            fadeIn(tween(FADE_IN_MS, delayMillis = FADE_IN_DELAY_MS, easing = LinearOutSlowIn))
+            fadeIn(tween(ENTER_FADE_MS, easing = LinearOutSlowIn))
 
     /**
-     * Back: current screen slides right, shrinks a little and fades. During the predictive back
+     * Back: current screen slides right, subtly scales down and fades. During the predictive back
      * gesture this plays under the finger, so it reads like Android's own back preview.
      */
     val popExit: ExitTransition =
         slideOutHorizontally(tween(AXIS_MS, easing = EmphasizedDecelerate)) { it / SLIDE_FRACTION } +
-            scaleOut(tween(AXIS_MS, easing = EmphasizedDecelerate), targetScale = 0.92f) +
-            fadeOut(tween(FADE_OUT_MS + 60, easing = FastOutLinearIn))
+            scaleOut(tween(AXIS_MS, easing = EmphasizedDecelerate), targetScale = 0.94f) +
+            fadeOut(tween(EXIT_FADE_MS, easing = FastOutLinearIn))
 
-    // --- Switching bottom-bar tabs (fade through) -----------------------------------------
+    // --- Switching bottom-bar tabs (fast crossfade) ---------------------------------------
 
-    /** Tabs aren't "deeper", so no sideways motion: old fades out, new fades + settles in. */
+    /** Tabs aren't "deeper", so use a crisp crossfade with no full-screen scale jank. */
     val tabEnter: EnterTransition =
-        fadeIn(tween(210, delayMillis = FADE_IN_DELAY_MS, easing = LinearOutSlowIn)) +
-            scaleIn(tween(210, delayMillis = FADE_IN_DELAY_MS, easing = EmphasizedDecelerate), initialScale = 0.96f)
-    val tabExit: ExitTransition = fadeOut(tween(FADE_OUT_MS, easing = FastOutLinearIn))
+        fadeIn(tween(170, easing = LinearOutSlowIn))
+    val tabExit: ExitTransition =
+        fadeOut(tween(120, easing = FastOutLinearIn))
 
     // --- Now Playing sheet ----------------------------------------------------------------
 
-    /** Springs are interruptible: tapping the mini player twice never "jumps". */
+    /** Interruptible springs on both enter and exit: rapid open/close never "jumps". */
     val sheetEnter: EnterTransition =
         slideInVertically(
-            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 420f, visibilityThreshold = IntOffset.VisibilityThreshold),
-        ) { it } + fadeIn(tween(160))
+            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 460f, visibilityThreshold = IntOffset.VisibilityThreshold),
+        ) { it } + fadeIn(tween(150, easing = LinearOutSlowIn))
 
     val sheetExit: ExitTransition =
-        slideOutVertically(tween(300, easing = EmphasizedAccelerate)) { it } +
-            fadeOut(tween(200, delayMillis = 100))
+        slideOutVertically(
+            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 500f, visibilityThreshold = IntOffset.VisibilityThreshold),
+        ) { it } + fadeOut(tween(180, easing = EmphasizedAccelerate))
 }

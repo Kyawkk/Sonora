@@ -42,12 +42,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,6 +67,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.kyawzinlinn.sonora.feature.player.rememberArtworkAccentColor
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,6 +79,7 @@ import com.kyawzinlinn.sonora.core.designsystem.component.GenreCategory
 import com.kyawzinlinn.sonora.core.designsystem.component.GenreCategoryCard
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraGenreCategories
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraAnimatedListItem
+import com.kyawzinlinn.sonora.core.designsystem.component.horizontalFadingEdge
 import com.kyawzinlinn.sonora.core.designsystem.component.ErrorState
 import com.kyawzinlinn.sonora.core.designsystem.component.HomeLoadingSkeleton
 import com.kyawzinlinn.sonora.core.designsystem.component.SectionHeader
@@ -92,6 +97,7 @@ import com.kyawzinlinn.sonora.domain.model.SongItem
 import com.kyawzinlinn.sonora.domain.repository.BrowseCategorySection
 import com.kyawzinlinn.sonora.domain.repository.FavoriteArtist
 import com.kyawzinlinn.sonora.ui.components.LocalMiniPlayerBottomPadding
+import com.kyawzinlinn.sonora.ui.components.LocalNavRailStartPadding
 import com.kyawzinlinn.sonora.domain.repository.HomeShelf
 import com.kyawzinlinn.sonora.feature.player.formatDurationMs
 import com.kyawzinlinn.sonora.ui.components.TrackOverflowMenuButton
@@ -109,6 +115,7 @@ import androidx.compose.ui.draw.drawBehind
 import com.kyawzinlinn.sonora.ui.components.BlurredArtworkBackdrop
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
@@ -160,6 +167,8 @@ fun HomeScreen(
     val playbackMessage by viewModel.playbackMessage.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val radioStations by viewModel.radioStations.collectAsStateWithLifecycle()
+    val accountSession by viewModel.accountSession.collectAsStateWithLifecycle()
+    val accountLibrary by viewModel.accountLibrary.collectAsStateWithLifecycle()
 
     LaunchedEffect(playbackMessage) {
         val msg = playbackMessage
@@ -193,8 +202,8 @@ fun HomeScreen(
                 fadeIn(tween(SonoraMotion.MEDIUM_DURATION_MS)) togetherWith
                     fadeOut(tween(SonoraMotion.FAST_DURATION_MS))
             },
-            // Only animate Loading ↔ Content ↔ Error, not every refreshed feed.
-            contentKey = { it::class },
+            // Animate Loading ↔ Content ↔ Error AND smooth crossfade when account session changes.
+            contentKey = { it::class to (if (it is HomeUiState.Content) accountSession?.cookie else null) },
             label = "homeStateTransition",
         ) { state ->
             when (state) {
@@ -245,6 +254,8 @@ fun HomeScreen(
                             onGenreClick = onGenreClick,
                             onBecauseSongClick = viewModel::playBecauseSong,
                             onRadioClick = onRadioClick,
+                            accountSession = accountSession,
+                            accountLibrary = accountLibrary,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -254,6 +265,7 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeContent(
     shelves: List<HomeShelf>,
@@ -285,6 +297,8 @@ fun HomeContent(
     onGenreClick: (title: String, browseId: String?, params: String?) -> Unit = { _, _, _ -> },
     onBecauseSongClick: (SongItem) -> Unit = {},
     onRadioClick: () -> Unit,
+    accountSession: com.kyawzinlinn.sonora.data.auth.YouTubeAuthSession? = null,
+    accountLibrary: com.kyawzinlinn.sonora.domain.model.AccountLibraryData? = null,
     modifier: Modifier = Modifier,
 ) {
     val fallbackTitle = stringResource(Res.string.home_browse_genres)
@@ -351,6 +365,8 @@ fun HomeContent(
     LaunchedEffect(selectedMood?.key) {
         if (listState.firstVisibleItemIndex > 0) listState.animateScrollToItem(0)
     }
+    var showAccountSheet by remember { mutableStateOf(false) }
+
     // Local blur source: the feed. The header blurs whatever scrolls under it.
     val headerHaze = rememberHazeState()
     // Height of the status-bar strip the glass header covers (0 while the offline banner shows).
@@ -358,11 +374,13 @@ fun HomeContent(
 
     // Artwork-tinted wash at the top of the feed (like YouTube Music): the colour comes from the
     // first item on screen, so it changes softly with the selected mood.
-    val heroArtwork = remember(selectedMood?.key, moodSongs, moodPlaylists, recommendedSongs, shelves) {
+    val heroArtwork = remember(selectedMood?.key, moodSongs, moodPlaylists, accountLibrary, recommendedSongs, shelves) {
         if (selectedMood != null) {
             moodSongs.firstOrNull()?.artworkUrl ?: moodPlaylists.firstOrNull()?.artworkUrl
         } else {
-            recommendedSongs.firstOrNull()?.artworkUrl
+            accountLibrary?.historySongs?.firstOrNull()?.artworkUrl
+                ?: accountLibrary?.likedSongs?.firstOrNull()?.artworkUrl
+                ?: recommendedSongs.firstOrNull()?.artworkUrl
                 ?: shelves.firstNotNullOfOrNull { shelf ->
                     shelf.songs.firstOrNull()?.artworkUrl ?: shelf.playlists.firstOrNull()?.artworkUrl
                 }
@@ -370,8 +388,13 @@ fun HomeContent(
     }
     val heroTint = rememberArtworkAccentColor(heroArtwork, MaterialTheme.colorScheme.primary)
     val background = MaterialTheme.colorScheme.background
-    // Gentler on pure black, so it still reads as black.
-    val washStrength = if (background == Color.Black) 0.22f else 0.38f
+    val isLight = background.luminance() > 0.5f
+    // Gentle luminous wash on light mode; gentler on pure black so it still reads as black.
+    val washStrength = when {
+        isLight -> 0.26f
+        background == Color.Black -> 0.22f
+        else -> 0.38f
+    }
 
     // One holder for the song-row state and actions, remembered so rows can skip recomposing.
     val tracks = remember(
@@ -400,8 +423,10 @@ fun HomeContent(
         strength = washStrength,
         heightDp = HomeTopWashHeight,
         scrolledPx = { scrolledPx },
+        isLight = isLight,
         modifier = Modifier.hazeSource(state = headerHaze),
     )
+    val navRailStart = LocalNavRailStartPadding.current
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -409,11 +434,83 @@ fun HomeContent(
             .nestedScroll(scrollTracker)
             .hazeSource(state = headerHaze),
         contentPadding = PaddingValues(
+            start = navRailStart,
             top = statusBarStrip + HomeHeaderExpandedHeight + SonoraSpacing.xs,
             bottom = SonoraSpacing.md + LocalMiniPlayerBottomPadding.current,
         ),
     ) {
-        homeMoodSection(selectedMood, isMoodLoading, moodSongs, moodPlaylists, tracks)
+        homeMoodSection(selectedMood, isMoodLoading, moodSongs, moodPlaylists, tracks, onSeeAllClick)
+        if (selectedMood == null && accountSession != null) {
+            val accountHistory = accountLibrary?.historySongs.orEmpty()
+            val accountLiked = accountLibrary?.likedSongs.orEmpty()
+            val accountPlaylists = accountLibrary?.playlists.orEmpty()
+            val accountAlbums = accountLibrary?.albums.orEmpty()
+            val accountArtists = accountLibrary?.artists.orEmpty()
+            val accountShelves = buildList {
+                if (accountHistory.isNotEmpty()) {
+                    add(
+                        HomeShelf(
+                            id = "ytm_account_history",
+                            title = "Listen again",
+                            browseId = "FEmusic_history",
+                            songs = accountHistory,
+                        ),
+                    )
+                }
+                if (accountLiked.isNotEmpty()) {
+                    add(
+                        HomeShelf(
+                            id = "ytm_account_liked",
+                            title = "Your Liked Songs",
+                            browseId = "FEmusic_liked_videos",
+                            songs = accountLiked,
+                        ),
+                    )
+                }
+                if (accountPlaylists.isNotEmpty()) {
+                    add(
+                        HomeShelf(
+                            id = "ytm_account_playlists",
+                            title = "Your YouTube Music Playlists",
+                            browseId = "FEmusic_liked_playlists",
+                            playlists = accountPlaylists,
+                        ),
+                    )
+                }
+                if (accountAlbums.isNotEmpty()) {
+                    add(
+                        HomeShelf(
+                            id = "ytm_account_albums",
+                            title = "Your Saved Albums",
+                            browseId = "FEmusic_liked_albums",
+                            playlists = accountAlbums,
+                        ),
+                    )
+                }
+            }
+            if (accountShelves.isNotEmpty()) {
+                homeShelvesSection(
+                    shelves = accountShelves,
+                    tracks = tracks,
+                    onSeeAllClick = onSeeAllClick,
+                )
+            }
+            if (accountArtists.isNotEmpty()) {
+                homeFavoriteArtistsSection(
+                    favoriteArtists = accountArtists.map { artist ->
+                        FavoriteArtist(
+                            id = artist.id,
+                            name = artist.name,
+                            artworkUrl = artist.artworkUrl,
+                            subscriberCount = artist.subscriberCount,
+                        )
+                    },
+                    onArtistClick = onArtistClick,
+                    keyPrefix = "ytm_account_artists",
+                    title = "Your YouTube Music Artists",
+                )
+            }
+        }
         homeRadioSection(radioStations, currentPlayingTrackId, onRadioClick, onStationClick)
         if (selectedMood == null) homeBrowseSection(categoryRows, onGenreClick)
         if (favoriteArtists.isNotEmpty()) homeFavoriteArtistsSection(favoriteArtists, onArtistClick)
@@ -451,11 +548,26 @@ fun HomeContent(
         hazeState = headerHaze,
         selectedMood = selectedMood,
         moodChips = moodChips,
+        accountSession = accountSession,
+        onAccountClick = { showAccountSheet = true },
         onMoodSelected = onMoodSelected,
         onTitleClick = scrollToTop,
         onStatusBarStripMeasured = { statusBarStrip = it },
         modifier = Modifier.align(Alignment.TopCenter),
     )
+
+    if (showAccountSheet) {
+        com.kyawzinlinn.sonora.ui.components.SonoraGlassSheet(
+            onDismiss = { showAccountSheet = false },
+        ) {
+            com.kyawzinlinn.sonora.feature.auth.GoogleAccountCard(
+                showContainer = false,
+                modifier = Modifier
+                    .padding(horizontal = SonoraSpacing.md)
+                    .padding(bottom = SonoraSpacing.lg),
+            )
+        }
+    }
     }
 }
 
@@ -536,6 +648,7 @@ fun HomeArtworkWash(
     heightDp: androidx.compose.ui.unit.Dp,
     scrolledPx: () -> Float,
     modifier: Modifier = Modifier,
+    isLight: Boolean = false,
 ) {
     val fadeMask = remember {
         Brush.verticalGradient(
@@ -563,11 +676,16 @@ fun HomeArtworkWash(
                 drawRect(brush = fadeMask, blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
             },
     ) {
-        BlurredArtworkBackdrop(imageUrl = artworkUrl, alpha = 0.5f)
+        BlurredArtworkBackdrop(
+            imageUrl = artworkUrl,
+            alpha = if (isLight) 0.24f else 0.5f,
+        )
+        val washTint = tint
+        val effectiveStrength = if (isLight) strength * 1.1f else strength * 1.15f
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(colorStops = easedWash(tint, strength * 1.15f))),
+                .background(Brush.verticalGradient(colorStops = easedWash(washTint, effectiveStrength))),
         )
     }
 }
@@ -588,6 +706,8 @@ fun HomeMotionHeader(
     hazeState: HazeState,
     selectedMood: HomeMood?,
     moodChips: List<HomeMood>,
+    accountSession: com.kyawzinlinn.sonora.data.auth.YouTubeAuthSession? = null,
+    onAccountClick: () -> Unit = {},
     onMoodSelected: (HomeMood?) -> Unit,
     onTitleClick: () -> Unit,
     onStatusBarStripMeasured: (Dp) -> Unit,
@@ -595,26 +715,20 @@ fun HomeMotionHeader(
 ) {
     val density = LocalDensity.current
     val hairline = MaterialTheme.colorScheme.outlineVariant
-    // The glass covers the status bar too, so the clock and icons sit on the same frosted surface.
+    // The glass covers the status bar too, fading progressively from full frosted blur at the
+    // top to transparent at the bottom edge (iOS-style progressive blur).
     Column(
         modifier = modifier
             .fillMaxWidth()
             .sonoraFrostedGlass(hazeState = hazeState) {
                 val raw = progressProvider().coerceIn(0f, 1f)
                 alpha = raw * raw * (3f - 2f * raw)
+                progressive = dev.chrisbanes.haze.HazeProgressive.verticalGradient(
+                    startIntensity = 1f,
+                    endIntensity = 0f,
+                )
             }
-            .drawBehind {
-                val raw = progressProvider().coerceIn(0f, 1f)
-                val p = raw * raw * (3f - 2f * raw)
-                if (p > 0f) {
-                    drawLine(
-                        color = hairline.copy(alpha = 0.7f * p),
-                        start = Offset(0f, size.height - 0.5f),
-                        end = Offset(size.width, size.height - 0.5f),
-                        strokeWidth = 1.dp.toPx(),
-                    )
-                }
-            },
+            .padding(bottom = 12.dp),
     ) {
         Spacer(
             modifier = Modifier
@@ -623,7 +737,10 @@ fun HomeMotionHeader(
                 .onSizeChanged { onStatusBarStripMeasured(with(density) { it.height.toDp() }) }
                 .statusBarsPadding(),
         )
-        HomeHeaderLayout(progressProvider = progressProvider) {
+        HomeHeaderLayout(
+            progressProvider = progressProvider,
+            modifier = Modifier.padding(start = LocalNavRailStartPadding.current),
+        ) {
             Text(
                 text = stringResource(Res.string.home_title),
                 style = MaterialTheme.typography.displaySmall.copy(
@@ -638,6 +755,125 @@ fun HomeMotionHeader(
                     // Tap to scroll back to the top (and expand the header).
                     .clickable(onClick = onTitleClick),
             )
+            run {
+                val badgeLabel = when {
+                    accountSession == null -> "Sign in"
+                    accountSession.isPremium -> "Premium"
+                    else -> accountSession.accountName.ifBlank { "Account" }
+                }
+                val isPrem = accountSession?.isPremium == true
+                androidx.compose.material3.Surface(
+                    onClick = onAccountClick,
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    color = if (isPrem) {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f)
+                    },
+                    border = if (isPrem) {
+                        BorderStroke(
+                            width = 0.75.dp,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        )
+                    } else {
+                        null
+                    },
+                    shadowElevation = if (isPrem) 2.dp else 0.dp,
+                    modifier = Modifier.layoutId("home_account"),
+                ) {
+                    Layout(
+                        content = {
+                            if (accountSession != null) {
+                                com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail(
+                                    imageUrl = accountSession.avatarUrl,
+                                    contentDescription = badgeLabel,
+                                    size = 26.dp,
+                                    shape = androidx.compose.foundation.shape.CircleShape,
+                                    modifier = Modifier
+                                        .layoutId("acct_avatar")
+                                        .then(
+                                            if (isPrem) {
+                                                Modifier.border(
+                                                    1.25.dp,
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                                                    androidx.compose.foundation.shape.CircleShape,
+                                                )
+                                            } else {
+                                                Modifier
+                                            },
+                                        ),
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .layoutId("acct_avatar")
+                                        .size(26.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Person,
+                                        contentDescription = badgeLabel,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.layoutId("acct_label"),
+                            ) {
+                                if (isPrem) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                }
+                                Text(
+                                    text = badgeLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (isPrem) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                )
+                            }
+                        },
+                    ) { measurables, _ ->
+                        val linear = progressProvider().coerceIn(0f, 1f)
+                        val eased = linear * linear * (3f - 2f * linear)
+                        val labelProgress = (1f - eased * 1.5f).coerceIn(0f, 1f)
+                        val avatar = measurables.first { it.layoutId == "acct_avatar" }.measure(Constraints())
+                        val label = measurables.first { it.layoutId == "acct_label" }.measure(Constraints())
+                        val pad = 4.dp.roundToPx()
+                        val gap = 6.dp.roundToPx()
+                        val endPad = 11.dp.roundToPx()
+                        val collapsedW = pad + avatar.width + pad
+                        val expandedW = pad + avatar.width + gap + label.width + endPad
+                        val w = androidx.compose.ui.util.lerp(
+                            collapsedW.toFloat(),
+                            expandedW.toFloat(),
+                            labelProgress,
+                        ).roundToInt()
+                        val h = pad + avatar.height + pad
+                        layout(w, h) {
+                            avatar.place(pad, pad)
+                            if (labelProgress > 0.01f) {
+                                label.placeWithLayer(pad + avatar.width + gap, (h - label.height) / 2) {
+                                    alpha = labelProgress
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Box(modifier = Modifier.layoutId("home_chips")) {
                 MoodChipsRow(
                     selectedMood = selectedMood,
@@ -656,9 +892,10 @@ const val HomeTitleCollapsedScale = 22f / 36f
 @Composable
 fun HomeHeaderLayout(
     progressProvider: () -> Float,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    Layout(content = content, modifier = Modifier.fillMaxWidth()) { measurables, constraints ->
+    Layout(content = content, modifier = modifier.fillMaxWidth()) { measurables, constraints ->
         val linear = progressProvider().coerceIn(0f, 1f)
         val eased = linear * linear * (3f - 2f * linear)
         val width = constraints.maxWidth
@@ -673,13 +910,17 @@ fun HomeHeaderLayout(
 
         val titleMeasurable = measurables.first { it.layoutId == "home_title" }
         val chipsMeasurable = measurables.first { it.layoutId == "home_chips" }
+        val accountMeasurable = measurables.firstOrNull { it.layoutId == "home_account" }
         val title = titleMeasurable.measure(Constraints())
+        val account = accountMeasurable?.measure(Constraints())
         val scale = androidx.compose.ui.util.lerp(1f, HomeTitleCollapsedScale, eased)
         val scaledTitleWidth = title.width * scale
 
-        // Chips start under the title and slide up beside it as the header collapses.
+        // Chips start under the title and slide up beside it as the header collapses,
+        // reserving room on the right for the account badge in the collapsed state.
         val chipsX = androidx.compose.ui.util.lerp(0f, marginStart + scaledTitleWidth + chipGap, eased).roundToInt()
-        val chipsWidth = (width - chipsX).coerceAtLeast(0)
+        val accountReserve = account?.let { ((it.width + chipGap + marginStart) * eased).roundToInt() } ?: 0
+        val chipsWidth = (width - chipsX - accountReserve).coerceAtLeast(0)
         val chips = chipsMeasurable.measure(Constraints(minWidth = chipsWidth, maxWidth = chipsWidth))
 
         val titleCenter = androidx.compose.ui.util.lerp(gap + title.height / 2f, height / 2f, eased)
@@ -688,6 +929,11 @@ fun HomeHeaderLayout(
             (height - chips.height) / 2f,
             eased,
         )
+        val accountY = androidx.compose.ui.util.lerp(
+            titleCenter - (account?.height ?: 0) / 2f,
+            (height - (account?.height ?: 0)) / 2f,
+            eased,
+        ).roundToInt()
 
         layout(width, height) {
             title.placeWithLayer(marginStart, (titleCenter - title.height / 2f).roundToInt()) {
@@ -695,6 +941,10 @@ fun HomeHeaderLayout(
                 scaleY = scale
                 transformOrigin = TransformOrigin(0f, 0.5f)
             }
+            account?.placeRelative(
+                x = (width - marginStart - account.width).coerceAtLeast(0),
+                y = accountY,
+            )
             chips.place(chipsX, chipsY.roundToInt())
         }
     }
@@ -716,6 +966,11 @@ fun MoodChipsRow(
         state = chipsState,
         contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
         horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
+        modifier = Modifier.horizontalFadingEdge(
+            listState = chipsState,
+            startEdgeLength = 16.dp,
+            endEdgeLength = 28.dp,
+        ),
     ) {
         item(key = "mood_all", contentType = "mood_chip") {
             SonoraPillTab(

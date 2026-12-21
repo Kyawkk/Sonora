@@ -42,4 +42,28 @@ class ReleaseNotesParserTest {
     fun `blank input gives no blocks`() {
         assertTrue(ReleaseNotesParser.parse("\n \n---\n").isEmpty())
     }
+
+    @Test
+    fun `markdown tables and code blocks become structured blocks`() {
+        val md = """
+            ## Downloads
+            | Platform | File |
+            |---|---|
+            | Android | `Sonora-1.0.4.apk` |
+            | iOS | `Sonora-1.0.4.ipa` |
+
+            ```sh
+            ./gradlew :desktopApp:run
+            ```
+        """.trimIndent()
+        val blocks = ReleaseNotesParser.parse(md)
+        assertEquals(3, blocks.size)
+        assertTrue(blocks[0] is NoteBlock.Heading)
+        val table = blocks[1] as NoteBlock.Table
+        assertEquals(listOf(listOf(NoteSpan("Platform")), listOf(NoteSpan("File"))), table.headers)
+        assertEquals(2, table.rows.size)
+        assertEquals(listOf(NoteSpan("Sonora-1.0.4.apk", code = true)), table.rows[0][1])
+        val code = blocks[2] as NoteBlock.CodeBlock
+        assertEquals("./gradlew :desktopApp:run", code.code)
+    }
 }

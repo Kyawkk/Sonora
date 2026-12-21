@@ -53,6 +53,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import com.kyawzinlinn.sonora.core.designsystem.component.verticalFadingEdge
+import com.kyawzinlinn.sonora.ui.components.SonoraGlassEdgeBox
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -367,7 +369,17 @@ fun QueuePane(
         }
     }
 
-    LazyColumn(state = listState, modifier = modifier) {
+    SonoraGlassEdgeBox(
+        listState = listState,
+        modifier = modifier,
+    ) { edgeSourceModifier ->
+    LazyColumn(
+        state = listState,
+        modifier = Modifier
+            .fillMaxSize()
+            .then(edgeSourceModifier)
+            .verticalFadingEdge(listState = listState, topEdgeLength = 44.dp, bottomEdgeLength = 44.dp),
+    ) {
         if (queue.isEmpty()) upNextHeader()
         if (safeCurrent > 0) {
             item(key = "hdr_history", contentType = "queue_header") {
@@ -386,30 +398,32 @@ fun QueuePane(
                 val lastPosition by rememberUpdatedState(queue.lastIndex)
                 val firstMovablePosition by rememberUpdatedState(safeCurrent + 1)
                 val isUpNext = index > safeCurrent
-                QueueRow(
-                    title = entry.track.title,
-                    artist = entry.track.artist,
-                    artworkUrl = entry.track.artworkUrl,
-                    durationMs = entry.track.durationMs,
-                    isCurrent = index == safeCurrent,
-                    isHistory = index < safeCurrent,
-                    isDragging = draggingKey == entry.key,
-                    isLifted = draggingKey == entry.key || releasedKey == entry.key,
-                    dragOffsetY = { dragOffset(entry.key) },
-                    onClick = { onQueueItemClick(position) },
-                    onRemove = if (index == safeCurrent) null else ({ onRemoveQueueItem(position) }),
-                    dragHandle = if (isUpNext) {
-                        dragHandle(
-                            key = entry.key,
-                            position = { position },
-                            minPosition = { firstMovablePosition },
-                            maxPosition = { lastPosition },
-                            move = onMoveQueueItem,
-                        )
-                    } else {
-                        null
-                    },
-                )
+                com.kyawzinlinn.sonora.core.designsystem.component.SonoraAnimatedListItem(index = index) {
+                    QueueRow(
+                        title = entry.track.title,
+                        artist = entry.track.artist,
+                        artworkUrl = entry.track.artworkUrl,
+                        durationMs = entry.track.durationMs,
+                        isCurrent = index == safeCurrent,
+                        isHistory = index < safeCurrent,
+                        isDragging = draggingKey == entry.key,
+                        isLifted = draggingKey == entry.key || releasedKey == entry.key,
+                        dragOffsetY = { dragOffset(entry.key) },
+                        onClick = { onQueueItemClick(position) },
+                        onRemove = if (index == safeCurrent) null else ({ onRemoveQueueItem(position) }),
+                        dragHandle = if (isUpNext) {
+                            dragHandle(
+                                key = entry.key,
+                                position = { position },
+                                minPosition = { firstMovablePosition },
+                                maxPosition = { lastPosition },
+                                move = onMoveQueueItem,
+                            )
+                        } else {
+                            null
+                        },
+                    )
+                }
             }
             if (index == safeCurrent) upNextHeader()
         }
@@ -441,6 +455,7 @@ fun QueuePane(
                 )
             }
         }
+    }
     }
 }
 

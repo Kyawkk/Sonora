@@ -84,6 +84,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import com.kyawzinlinn.sonora.ui.components.LocalHazeState
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -143,6 +147,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
+import com.kyawzinlinn.sonora.data.network.AudioQualityOption
+import com.kyawzinlinn.sonora.domain.model.AudioQualityConfig
 import com.kyawzinlinn.sonora.domain.model.SongItem
 import com.kyawzinlinn.sonora.ui.components.BlurredArtworkBackdrop
 import com.kyawzinlinn.sonora.ui.components.LightSystemBarIconsWhile
@@ -171,6 +177,10 @@ fun NowPlayingScreen(
     lyricsState: LyricsUiState,
     isCurrentTrackLiked: Boolean,
     audioQualityLabel: String? = null,
+    audioQuality: AudioQualityConfig = AudioQualityConfig.HIGH,
+    liveBitrateKbps: Int? = null,
+    availableAudioQualities: List<AudioQualityOption> = emptyList(),
+    onSetAudioQuality: (AudioQualityConfig) -> Unit = {},
     downloadItem: DownloadItem? = null,
     onDownload: () -> Unit = {},
     isExpandedWidth: Boolean,
@@ -197,6 +207,10 @@ fun NowPlayingScreen(
     onCancelSleepTimer: () -> Unit,
     onSetPlaybackSpeed: (Float) -> Unit = {},
     onArtistClick: (PlaybackTrack) -> Unit = {},
+    enrichedArtworkUrl: String? = null,
+    onBuildHandoffOffer: () -> com.kyawzinlinn.sonora.data.importexport.NearbyPlaybackOffer? = { null },
+    onHandoffAccepted: () -> Unit = {},
+    onShowMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
@@ -208,8 +222,10 @@ fun NowPlayingScreen(
     var isSidePaneVisible by rememberSaveable { mutableStateOf(true) }
     var shareLyricRequest by remember { mutableStateOf<Pair<List<String>, Int>?>(null) }
     var showPlaybackOptions by remember { mutableStateOf(false) }
+    var showHandoffSheet by remember { mutableStateOf(false) }
     var lyricsFullScreen by rememberSaveable { mutableStateOf(false) }
-    val highResArt = remember(track.artworkUrl) { highResArtworkUrl(track.artworkUrl) }
+    val effectiveArtworkUrl = enrichedArtworkUrl ?: track.artworkUrl
+    val highResArt = remember(effectiveArtworkUrl) { highResArtworkUrl(effectiveArtworkUrl) }
     val targetAccentColor = rememberArtworkAccentColor(
         imageUrl = highResArt,
         fallbackColor = MaterialTheme.colorScheme.primary,
@@ -220,6 +236,7 @@ fun NowPlayingScreen(
         label = "nowPlayingAccentColor",
     )
     val coroutineScope = rememberCoroutineScope()
+    val nowPlayingHazeState = rememberHazeState()
     val dragOffsetY = remember { Animatable(0f) }
     val dismissThresholdPx = with(LocalDensity.current) { 140.dp.toPx() }
     val dragProgress = (dragOffsetY.value / (dismissThresholdPx * 2.5f)).coerceIn(0f, 1f)
@@ -273,6 +290,7 @@ fun NowPlayingScreen(
             color = MaterialTheme.colorScheme.background,
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.fillMaxSize().hazeSource(state = nowPlayingHazeState)) {
                 // Immersive album-art background:
                 // 1) the cover, heavily blurred and nearly opaque (cheap: tiny image scaled up)
                 BlurredArtworkBackdrop(imageUrl = track.artworkUrl ?: highResArt, alpha = 0.9f)
@@ -305,21 +323,25 @@ fun NowPlayingScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                            .windowInsetsPadding(WindowInsets.safeDrawing),
-                    ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = SonoraSpacing.xs),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                        .windowInsetsPadding(WindowInsets.safeDrawing),
+                ) {
+                    if (!isExpandedWidth) {
                         Box(
                             modifier = Modifier
-                                .width(36.dp)
-                                .height(4.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)),
-                        )
+                                .fillMaxWidth()
+                                .padding(top = SonoraSpacing.xs),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(36.dp)
+                                    .height(4.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)),
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.height(SonoraSpacing.xs))
                     }
                 NowPlayingTopBar(
                     isCompactWidth = !isExpandedWidth,
@@ -381,6 +403,7 @@ fun NowPlayingScreen(
                             }
                         }
                     },
+                    onHandoffClick = { showHandoffSheet = true },
                 )
 
                 if (isExpandedWidth) {
@@ -486,7 +509,7 @@ fun NowPlayingScreen(
                     }
                 } else {
                     AnimatedContent(
-                        targetState = compactPane,
+                        targetState = compactPane == NowPlayingCompactPane.QUEUE,
                         transitionSpec = {
                             fadeIn(tween(SonoraMotion.MEDIUM_DURATION_MS)) togetherWith
                                 fadeOut(tween(SonoraMotion.FAST_DURATION_MS))
@@ -495,9 +518,9 @@ fun NowPlayingScreen(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
-                    ) { targetPane ->
-                        when (targetPane) {
-                            NowPlayingCompactPane.QUEUE -> QueuePane(
+                    ) { isQueue ->
+                        if (isQueue) {
+                            QueuePane(
                                 queue = snapshot.queue,
                                 currentIndex = snapshot.currentIndex,
                                 onQueueItemClick = onQueueItemClick,
@@ -510,20 +533,8 @@ fun NowPlayingScreen(
                                 onClearUpNext = onClearUpNext,
                                 modifier = Modifier.fillMaxSize(),
                             )
-                            NowPlayingCompactPane.LYRICS -> LyricsPane(
-                                uiState = lyricsState,
-                                positionFlow = positionFlow,
-                                onSeekTo = onSeekTo,
-                                onRetry = onRetryLyrics,
-                                searchQuery = snapshot.currentTrack?.takeIf { !it.isLiveStream }?.let { "${it.title} ${it.artist} lyrics" },
-                                onShareLyric = { lines, index ->
-                                    shareLyricRequest = lines to index
-                                },
-                                onExpand = { lyricsFullScreen = true },
-                                accentColor = accentColor,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            NowPlayingCompactPane.PLAYER -> PlayerMainPane(
+                        } else {
+                            PlayerMainPane(
                                 track = track,
                                 highResArtworkUrl = highResArt,
                                 accentColor = accentColor,
@@ -539,6 +550,22 @@ fun NowPlayingScreen(
                                 onShuffleClick = onShuffleClick,
                                 onRepeatClick = onRepeatClick,
                                 onOpenPlaybackOptions = { showPlaybackOptions = true },
+                                showLyrics = compactPane == NowPlayingCompactPane.LYRICS,
+                                lyricsContent = { lyricsMod ->
+                                    LyricsPane(
+                                        uiState = lyricsState,
+                                        positionFlow = positionFlow,
+                                        onSeekTo = onSeekTo,
+                                        onRetry = onRetryLyrics,
+                                        searchQuery = snapshot.currentTrack?.takeIf { !it.isLiveStream }?.let { "${it.title} ${it.artist} lyrics" },
+                                        onShareLyric = { lines, index ->
+                                            shareLyricRequest = lines to index
+                                        },
+                                        onExpand = { lyricsFullScreen = true },
+                                        accentColor = accentColor,
+                                        modifier = lyricsMod.fillMaxSize(),
+                                    )
+                                },
                                 sharedTransitionScope = sharedTransitionScope,
                                 animatedVisibilityScope = animatedVisibilityScope,
                                 modifier = Modifier
@@ -633,6 +660,17 @@ fun NowPlayingScreen(
                 }
             }
         }
+        }
+
+        CompositionLocalProvider(LocalHazeState provides nowPlayingHazeState) {
+        if (showHandoffSheet) {
+            PlaybackHandoffSheet(
+                offerProvider = onBuildHandoffOffer,
+                onHandoffAccepted = onHandoffAccepted,
+                onShowMessage = onShowMessage,
+                onDismiss = { showHandoffSheet = false },
+            )
+        }
 
         if (showPlaybackOptions) {
             val canOpenArtist = !track.isLocal && !track.isLiveStream && track.artist.isNotBlank()
@@ -667,6 +705,11 @@ fun NowPlayingScreen(
                 onDismiss = { showPlaybackOptions = false },
                 downloadItem = downloadItem,
                 onDownload = onDownload,
+                audioQuality = audioQuality,
+                liveBitrateKbps = liveBitrateKbps,
+                availableAudioQualities = availableAudioQualities,
+                onSetAudioQuality = onSetAudioQuality,
+                onHandoff = { showHandoffSheet = true },
             )
         }
 
@@ -681,6 +724,7 @@ fun NowPlayingScreen(
                     onDismiss = { shareLyricRequest = null },
                 )
             }
+        }
         }
     }
 }

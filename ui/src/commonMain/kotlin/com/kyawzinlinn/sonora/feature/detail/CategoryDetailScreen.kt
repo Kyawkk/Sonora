@@ -293,16 +293,21 @@ fun CategoryDetailScreen(
                                         horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                                     ) {
                                         items(
-                                            items = section.playlists,
-                                            key = { "${section.id}_${it.id}" },
+                                            count = section.playlists.size,
+                                            key = { "${section.id}_${section.playlists[it].id}" },
                                             contentType = { "playlist_card" },
-                                        ) { playlist ->
-                                            PlaylistCarouselCard(
-                                                playlist = playlist,
-                                                onClick = { onPlaylistClick(playlist.id) },
+                                        ) { index ->
+                                            val playlist = section.playlists[index]
+                                            SonoraAnimatedListItem(
+                                                index = index,
                                                 modifier = Modifier.animateItem(),
-                                                sharedKey = "pl:${section.id}:${playlist.id}",
-                                            )
+                                            ) {
+                                                PlaylistCarouselCard(
+                                                    playlist = playlist,
+                                                    onClick = { onPlaylistClick(playlist.id) },
+                                                    sharedKey = "pl:${section.id}:${playlist.id}",
+                                                )
+                                            }
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(SonoraSpacing.md))
@@ -316,13 +321,18 @@ fun CategoryDetailScreen(
                                         contentPadding = carouselPadding(),
                                         horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                                     ) {
-                                        items(section.songs, key = { "${section.id}_card_${it.id}" }) { song ->
-                                            BrowseSongCard(
-                                                song = song,
-                                                isPlaying = song.id == currentPlayingTrackId,
-                                                onClick = { viewModel.playFromSection(song, section.songs) },
+                                        items(section.songs.size, key = { "${section.id}_card_${section.songs[it].id}" }) { index ->
+                                            val song = section.songs[index]
+                                            SonoraAnimatedListItem(
+                                                index = index,
                                                 modifier = Modifier.animateItem(),
-                                            )
+                                            ) {
+                                                BrowseSongCard(
+                                                    song = song,
+                                                    isPlaying = song.id == currentPlayingTrackId,
+                                                    onClick = { viewModel.playFromSection(song, section.songs) },
+                                                )
+                                            }
                                         }
                                     }
                                 }

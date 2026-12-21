@@ -655,143 +655,8 @@ object InnerTubeParser {
         )
     }
 
-    fun extractBestAudioStreamUrl(root: JsonObject, quality: AudioQualityConfig): String? {
-        val streamingData = root["streamingData"]?.asObjectOrNull() ?: return null
-        val adaptive = streamingData["adaptiveFormats"]?.asArrayOrNull().orEmpty()
-            .mapNotNull { it.asObjectOrNull() }
-            .filter { format ->
-                val mimeType = format["mimeType"]?.asStringOrNull().orEmpty()
-                val url = format["url"]?.asStringOrNull()
-                mimeType.startsWith("audio/") && !url.isNullOrBlank()
-            }
-
-        val minScore = if (com.kyawzinlinn.sonora.common.platformPlaysOpus()) 2 else 3
-        val compatibleAdaptive = adaptive.filter { audioCompatibilityScore(it) >= minScore }
-        val pool = when {
-            compatibleAdaptive.isNotEmpty() -> compatibleAdaptive
-            adaptive.isNotEmpty() && com.kyawzinlinn.sonora.common.platformPlaysOpus() ->
-                adaptive.filter { audioCompatibilityScore(it) > 0 }
-            adaptive.isNotEmpty() -> emptyList()
-            else -> streamingData["formats"]?.asArrayOrNull().orEmpty()
-                .mapNotNull { it.asObjectOrNull() }
-                .filter { !it["url"]?.asStringOrNull().isNullOrBlank() }
-        }
-
-        if (pool.isEmpty()) return null
-
-        val sorted = pool.sortedBy { it["bitrate"]?.asIntOrNull() ?: 0 }
-        val chosen = when (quality) {
-            AudioQualityConfig.LOW -> sorted.first()
-            AudioQualityConfig.MEDIUM -> sorted[sorted.lastIndex / 2]
-            AudioQualityConfig.HIGH -> {
-                val maxScore = sorted.maxOf { audioCompatibilityScore(it) }
-                sorted.lastOrNull { audioCompatibilityScore(it) == maxScore } ?: sorted.last()
-            }
-        }
-        println(
-            "Sonora: stream mime=${chosen["mimeType"]?.asStringOrNull()} bitrate=${chosen["bitrate"]?.asIntOrNull()} " +
-                "rate=${chosen["audioSampleRate"]?.asStringOrNull()} approxMs=${chosen["approxDurationMs"]?.asStringOrNull()} quality=$quality",
-        )
-        return chosen["url"]?.asStringOrNull()
-    }
-
-    private fun audioCompatibilityScore(format: JsonObject): Int {
-        val mime = format["mimeType"]?.asStringOrNull().orEmpty().lowercase()
-        if (mime.contains("ec-3") ||
-            mime.contains("ac-3") ||
-            mime.contains("eac3") ||
-            mime.contains("dolby") ||
-            mime.contains("iamf")
-        ) {
-            return 0
-        }
-        // HE-AAC (mp4a.40.5 / .29, the 48 kbps stream): AVPlayer misreads its sample rate and plays it at
-        // half speed with double the length, so platforms without Opus support never pick it.
-        if (!com.kyawzinlinn.sonora.common.platformPlaysOpus() &&
-            (mime.contains("mp4a.40.5") || mime.contains("mp4a.40.29"))
-        ) {
-            return 1
-        }
-        if ((mime.contains("mp4a") || mime.contains("aac")) && mime.contains("mp4")) {
-            return 3
-        }
-        if (mime.contains("opus") || mime.contains("vorbis")) {
-            return 2
-        }
-        return 1
-    }
-
-    private fun parseResponsiveSong(renderer: JsonObject): SongItem? {
-        val videoId = renderer["playlistItemData"]?.asObjectOrNull()
-            ?.get("videoId")?.asStringOrNull()
-            ?: renderer["navigationEndpoint"]?.asObjectOrNull()
-                ?.get("watchEndpoint")?.asObjectOrNull()
-                ?.get("videoId")?.asStringOrNull()
-            ?: return null
-
-        val title = extractFlexColumnText(renderer, 0) ?: return null
-        val secondaryRuns = extractFlexColumnRuns(renderer, 1)
-        val artist = artistFromRuns(secondaryRuns)
-        val durationText = secondaryRuns.lastOrNull { it.isDuration }?.text
-            ?: extractFixedColumnText(renderer)
-        val linkedRuns = (1 until (renderer["flexColumns"]?.asArrayOrNull()?.size ?: 0))
-            .flatMap { extractFlexColumnRuns(renderer, it) }
-        val (artistId, albumId) = runBrowseIds(linkedRuns)
-
-        return SongItem(
-            id = videoId,
-            title = title,
-            artist = artist,
-            artistId = artistId,
-            albumId = albumId,
-            artworkUrl = extractThumbnailUrl(renderer),
-            durationMs = parseDurationTextToMs(durationText),
-        )
-    }
-
-    private fun parseTwoRowSong(renderer: JsonObject): SongItem? {
-        val videoId = renderer["navigationEndpoint"]?.asObjectOrNull()
-            ?.get("watchEndpoint")?.asObjectOrNull()
-            ?.get("videoId")?.asStringOrNull()
-            ?: return null
-        val title = renderer["title"]?.extractRunsText() ?: return null
-        val subtitleRuns = renderer["subtitle"]?.asObjectOrNull()?.get("runs")?.asArrayOrNull()
-            ?.mapNotNull { it.asObjectOrNull() }
-            ?.map { RunSegment(it["text"]?.asStringOrNull().orEmpty(), extractRunBrowseId(it)) }
-            .orEmpty()
-        val artist = artistFromRuns(subtitleRuns).ifBlank { renderer["subtitle"]?.extractRunsText().orEmpty() }
-        val (artistId, albumId) = runBrowseIds(subtitleRuns)
-        return SongItem(
-            id = videoId,
-            title = title,
-            artist = artist,
-            artistId = artistId,
-            albumId = albumId,
-            artworkUrl = extractThumbnailUrl(renderer),
-        )
-    }
-
-    private fun parseTwoRowPlaylistOrAlbum(renderer: JsonObject): PlaylistSummary? {
-        val browseEndpoint = renderer["navigationEndpoint"]?.asObjectOrNull()
-            ?.get("browseEndpoint")?.asObjectOrNull()
-            ?: return null
-        val browseId = browseEndpoint["browseId"]?.asStringOrNull() ?: return null
-        if (browseId.startsWith("UC")) return null
-        val title = renderer["title"]?.extractRunsText() ?: return null
-        val subtitle = renderer["subtitle"]?.extractRunsText().orEmpty()
-        val pageType = browseEndpoint["browseEndpointContextSupportedConfigs"]?.asObjectOrNull()
-            ?.get("browseEndpointContextMusicConfig")?.asObjectOrNull()
-            ?.get("pageType")?.asStringOrNull()
-        val isAlbum = pageType == "MUSIC_PAGE_TYPE_ALBUM" || browseId.startsWith("MPREb")
-
-        return PlaylistSummary(
-            id = browseId,
-            title = title,
-            subtitle = subtitle,
-            artworkUrl = extractThumbnailUrl(renderer),
-            isAlbum = isAlbum,
-        )
-    }
+    fun extractBestAudioStreamUrl(root: JsonObject, quality: AudioQualityConfig): String? =
+        selectBestAudioStreamUrl(root, quality)
 
     fun parseDurationTextToMs(text: String?): Long {
         if (text.isNullOrBlank()) return 0L
@@ -803,146 +668,57 @@ object InnerTubeParser {
         }
     }
 
-    private data class RunSegment(val text: String, val browseId: String? = null) {
-        val isSeparator: Boolean get() = text.trim() == "•" || text.trim() == "·"
-        val isDuration: Boolean get() = DURATION_REGEX.matches(text.trim())
+    fun parseAccountProfile(root: JsonObject): com.kyawzinlinn.sonora.domain.model.AccountProfile? {
+        val header = collectObjectsByKey(root, "activeAccountHeaderRenderer").firstOrNull() ?: return null
+        val name = header["accountName"]?.extractRunsText()?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val handle = header["channelHandle"]?.extractRunsText()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: header["email"]?.extractRunsText()?.trim()?.takeIf { it.isNotEmpty() }
+        val avatar = header["accountPhoto"]?.let { extractThumbnailUrl(JsonObject(mapOf("thumbnail" to it))) }
+        val rawText = root.toString()
+        val isPremium = rawText.contains("Music Premium", ignoreCase = true) ||
+            rawText.contains("YouTube Premium", ignoreCase = true)
+        return com.kyawzinlinn.sonora.domain.model.AccountProfile(
+            name = name,
+            handle = handle,
+            avatarUrl = avatar,
+            isPremium = isPremium,
+        )
     }
 
-    private fun extractFlexColumnText(renderer: JsonObject, index: Int): String? {
-        val runs = extractFlexColumnRuns(renderer, index)
-        if (runs.isEmpty()) return null
-        return runs.joinToString(separator = "") { it.text }.trim().takeIf { it.isNotEmpty() }
-    }
+    fun parseLibraryPlaylists(root: JsonObject): List<PlaylistSummary> =
+        collectObjectsByKey(root, "musicTwoRowItemRenderer")
+            .mapNotNull(::parseTwoRowPlaylistOrAlbum)
+            .filter { it.id != "LM" && it.id != "VLLM" && it.id != "SE" && it.id != "VLSE" }
+            .distinctBy { it.id }
 
-    private fun extractFlexColumnRuns(renderer: JsonObject, index: Int): List<RunSegment> {
-        val columns = renderer["flexColumns"]?.asArrayOrNull() ?: return emptyList()
-        val column = columns.getOrNull(index)?.asObjectOrNull() ?: return emptyList()
-        val runs = column["musicResponsiveListItemFlexColumnRenderer"]?.asObjectOrNull()
-            ?.get("text")?.asObjectOrNull()
-            ?.get("runs")?.asArrayOrNull()
-            ?: return emptyList()
-        return runs.mapNotNull { run ->
-            val obj = run.asObjectOrNull() ?: return@mapNotNull null
-            val text = obj["text"]?.asStringOrNull() ?: return@mapNotNull null
-            RunSegment(text, extractRunBrowseId(obj))
+    fun parseLibraryArtists(root: JsonObject): List<ArtistSummary> {
+        val twoRow = collectObjectsByKey(root, "musicTwoRowItemRenderer").mapNotNull(::parseTwoRowArtist)
+        val responsive = collectObjectsByKey(root, "musicResponsiveListItemRenderer").mapNotNull { r ->
+            val browseId = r["navigationEndpoint"]?.asObjectOrNull()
+                ?.get("browseEndpoint")?.asObjectOrNull()
+                ?.get("browseId")?.asStringOrNull()
+                ?.takeIf { it.startsWith("UC") }
+                ?: return@mapNotNull null
+            val cols = r["flexColumns"]?.asArrayOrNull() ?: return@mapNotNull null
+            val title = cols.getOrNull(0)?.asObjectOrNull()
+                ?.get("musicResponsiveListItemFlexColumnRenderer")?.asObjectOrNull()
+                ?.get("text")?.extractRunsText()?.trim()?.takeIf { it.isNotEmpty() }
+                ?: return@mapNotNull null
+            val sub = cols.getOrNull(1)?.asObjectOrNull()
+                ?.get("musicResponsiveListItemFlexColumnRenderer")?.asObjectOrNull()
+                ?.get("text")?.extractRunsText()?.trim()?.takeIf { it.isNotEmpty() }
+            ArtistSummary(
+                id = browseId,
+                name = title,
+                artworkUrl = extractThumbnailUrl(r),
+                subscriberCount = sub,
+            )
         }
+        return (twoRow + responsive).distinctBy { it.id }
     }
 
-    private fun extractRunBrowseId(run: JsonObject): String? =
-        run["navigationEndpoint"]?.asObjectOrNull()
-            ?.get("browseEndpoint")?.asObjectOrNull()
-            ?.get("browseId")?.asStringOrNull()
-            ?.takeIf { it.isNotBlank() }
-
-    /**
-     * The artist part of a song's subtitle runs. Search results put a type label first
-     * ("Song • Artist • Album • 3:21", "Video • Channel • 2.7K views • 1:24:43"), other lists start
-     * with the artist. Prefer the runs linked to artist pages (keeping "A, B & C" together), and
-     * otherwise skip type labels, view counts and durations.
-     */
-    private fun artistFromRuns(runs: List<RunSegment>): String {
-        val linked = runs.indices.filter { runs[it].browseId?.startsWith("UC") == true }
-        if (linked.isNotEmpty()) {
-            val first = linked.first()
-            // Extend through the joining runs (", ", " & ") up to the last linked run before a "•".
-            var last = first
-            for (i in first + 1 until runs.size) {
-                if (runs[i].isSeparator) break
-                if (runs[i].browseId?.startsWith("UC") == true) last = i
-            }
-            return runs.subList(first, last + 1).joinToString("") { it.text }.trim()
-        }
-        val parts = runs.filterNot { it.isSeparator || it.isDuration }.map { it.text.trim() }.filter { it.isNotEmpty() }
-        val candidates = parts.filterIndexed { index, text ->
-            !(index == 0 && parts.size > 1 && text.lowercase() in TYPE_LABELS) && !VIEWS_REGEX.containsMatchIn(text)
-        }
-        return candidates.firstOrNull() ?: parts.firstOrNull().orEmpty()
-    }
-
-    /** Browse ids linked from a list of runs — used to find a song's artist (UC…) and album (MPREb…). */
-    private fun runBrowseIds(runs: List<RunSegment>): Pair<String?, String?> {
-        val ids = runs.mapNotNull { it.browseId }
-        return ids.firstOrNull { it.startsWith("UC") } to ids.firstOrNull { it.startsWith("MPREb") }
-    }
-
-    private fun extractFixedColumnText(renderer: JsonObject): String? {
-        val columns = renderer["fixedColumns"]?.asArrayOrNull() ?: return null
-        val column = columns.firstOrNull()?.asObjectOrNull() ?: return null
-        return column["musicResponsiveListItemFixedColumnRenderer"]?.asObjectOrNull()
-            ?.get("text")?.extractRunsText()
-    }
-
-    private fun extractThumbnailUrl(renderer: JsonObject): String? {
-        val thumbnails = collectObjectsByKey(renderer, "thumbnails")
-            .firstOrNull()?.get("thumbnails")?.asArrayOrNull()
-            ?: renderer["thumbnail"]?.asObjectOrNull()
-                ?.get("musicThumbnailRenderer")?.asObjectOrNull()
-                ?.get("thumbnail")?.asObjectOrNull()
-                ?.get("thumbnails")?.asArrayOrNull()
-            ?: renderer["thumbnailRenderer"]?.asObjectOrNull()
-                ?.get("musicThumbnailRenderer")?.asObjectOrNull()
-                ?.get("thumbnail")?.asObjectOrNull()
-                ?.get("thumbnails")?.asArrayOrNull()
-            // Queue / radio rows (playlistPanelVideoRenderer): thumbnail = { thumbnails: [...] }.
-            ?: renderer["thumbnail"]?.asObjectOrNull()?.get("thumbnails")?.asArrayOrNull()
-            ?: collectObjectsByKey(renderer, "thumbnail")
-                .firstNotNullOfOrNull { it["thumbnails"]?.asArrayOrNull() }
-
-        val lastUrl = thumbnails?.lastOrNull()?.asObjectOrNull()?.get("url")?.asStringOrNull()
-        return lastUrl?.let { url ->
-            if (url.startsWith("//")) "https:$url" else url
-        }
-    }
-
-    private fun collectObjectsByKey(element: JsonElement, key: String): List<JsonObject> {
-        val results = mutableListOf<JsonObject>()
-        fun walk(node: JsonElement) {
-            when (node) {
-                is JsonObject -> {
-                    val target = node[key]?.asObjectOrNull()
-                    if (target != null) {
-                        results.add(target)
-                    }
-                    for ((_, child) in node) {
-                        walk(child)
-                    }
-                }
-                is JsonArray -> node.forEach(::walk)
-                else -> Unit
-            }
-        }
-        walk(element)
-        return results
-    }
-
-    private fun JsonElement.extractRunsText(): String? {
-        val obj = asObjectOrNull() ?: return asStringOrNull()
-        val runs = obj["runs"]?.asArrayOrNull()
-        if (runs != null) {
-            return runs.mapNotNull { it.asObjectOrNull()?.get("text")?.asStringOrNull() }
-                .joinToString(separator = "")
-                .trim()
-                .takeIf { it.isNotEmpty() }
-        }
-        return obj["simpleText"]?.asStringOrNull()
-    }
-
-    private fun JsonElement.asObjectOrNull(): JsonObject? = this as? JsonObject
-    private fun JsonElement.asArrayOrNull(): JsonArray? = this as? JsonArray
-    private fun JsonElement.asStringOrNull(): String? = runCatchingCancellable { jsonPrimitive.content }.getOrNull()
-    private fun JsonElement.asLongOrNull(): Long? =
-        runCatchingCancellable { jsonPrimitive.longOrNull ?: jsonPrimitive.content.toLongOrNull() }.getOrNull()
-    private fun JsonElement.asIntOrNull(): Int? = runCatchingCancellable { jsonPrimitive.intOrNull ?: jsonPrimitive.longOrNull?.toInt() }.getOrNull()
-
-    private val DURATION_REGEX = Regex("""^\d+:\d{2}(:\d{2})?$""")
-    private val VIEWS_REGEX = Regex("""^[\d.,]+\s*[KMBkmb]?\s+(views|plays|lượt xem|回視聴|回再生|次观看|次觀看|조회수)""")
-
-    private val VIDEO_LABELS = setOf("video", "동영상", "動画", "วิดีโอ", "视频", "影片", "ဗီဒီယို")
-
-    /** Result-type labels YouTube Music puts first in search subtitles, in the app's languages. */
-    private val TYPE_LABELS = setOf(
-        "song", "video", "episode", "podcast", "single", "ep", "album",
-        "bài hát", "video", "노래", "동영상", "曲", "動画", "เพลง", "วิดีโอ", "歌曲", "视频", "影片",
-        "သီချင်း", "ဗီဒီယို",
-    )
+    fun parseLibrarySongs(root: JsonObject): List<SongItem> =
+        collectObjectsByKey(root, "musicResponsiveListItemRenderer")
+            .mapNotNull(::parseResponsiveSong)
+            .distinctBy { it.id }
 }

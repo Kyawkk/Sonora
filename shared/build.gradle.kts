@@ -60,7 +60,35 @@ kotlin {
                     arch.contains("aarch64") -> "linux-arm64"
                     else -> "linux-x86_64"
                 }
-                implementation("org.bytedeco:javacv:1.5.12")
+                implementation("org.bytedeco:javacv:1.5.12") {
+                    exclude(group = "org.bytedeco", module = "opencv")
+                    exclude(group = "org.bytedeco", module = "opencv-platform")
+                    exclude(group = "org.bytedeco", module = "openblas")
+                    exclude(group = "org.bytedeco", module = "openblas-platform")
+                    exclude(group = "org.bytedeco", module = "tesseract")
+                    exclude(group = "org.bytedeco", module = "tesseract-platform")
+                    exclude(group = "org.bytedeco", module = "leptonica")
+                    exclude(group = "org.bytedeco", module = "leptonica-platform")
+                    exclude(group = "org.bytedeco", module = "artoolkitplus")
+                    exclude(group = "org.bytedeco", module = "artoolkitplus-platform")
+                    exclude(group = "org.bytedeco", module = "flandmark")
+                    exclude(group = "org.bytedeco", module = "flandmark-platform")
+                    exclude(group = "org.bytedeco", module = "libdc1394")
+                    exclude(group = "org.bytedeco", module = "libdc1394-platform")
+                    exclude(group = "org.bytedeco", module = "libfreenect")
+                    exclude(group = "org.bytedeco", module = "libfreenect-platform")
+                    exclude(group = "org.bytedeco", module = "libfreenect2")
+                    exclude(group = "org.bytedeco", module = "libfreenect2-platform")
+                    exclude(group = "org.bytedeco", module = "librealsense")
+                    exclude(group = "org.bytedeco", module = "librealsense-platform")
+                    exclude(group = "org.bytedeco", module = "librealsense2")
+                    exclude(group = "org.bytedeco", module = "librealsense2-platform")
+                    exclude(group = "org.bytedeco", module = "videoinput")
+                    exclude(group = "org.bytedeco", module = "videoinput-platform")
+                    exclude(group = "org.bytedeco", module = "flycapture")
+                    exclude(group = "org.bytedeco", module = "flycapture-platform")
+                    exclude(group = "org.bytedeco", module = "ffmpeg-platform")
+                }
                 implementation("org.bytedeco:javacpp:1.5.12:$nativeClassifier")
                 implementation("org.bytedeco:ffmpeg:7.1.1-1.5.12:$nativeClassifier")
             }

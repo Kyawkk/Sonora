@@ -1,14 +1,19 @@
 package com.kyawzinlinn.sonora.data.lyrics
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class LyricsLine(
     val timestampMs: Long,
     val text: String,
 )
 
+@Serializable
 data class TrackLyrics(
     val plainText: String,
     val syncedLines: List<LyricsLine>,
     val source: String,
+    val isOffline: Boolean = false,
 ) {
     val isSynced: Boolean get() = syncedLines.isNotEmpty()
 }

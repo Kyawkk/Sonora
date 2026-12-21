@@ -44,5 +44,9 @@ kotlin {
             implementation(libs.androidx.palette.ktx)
             implementation(libs.androidx.activity.compose)
         }
+        val desktopMain by getting {
+            dependencies {
+            }
+        }
     }
 }

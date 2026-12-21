@@ -12,6 +12,9 @@ import com.kyawzinlinn.sonora.domain.model.AppResult
 import com.kyawzinlinn.sonora.domain.model.ArtistDetail
 import com.kyawzinlinn.sonora.domain.model.AudioQualityConfig
 import com.kyawzinlinn.sonora.domain.model.PlaylistDetail
+import com.kyawzinlinn.sonora.data.auth.YouTubeAuthManager
+import com.kyawzinlinn.sonora.domain.model.AccountLibraryData
+import com.kyawzinlinn.sonora.domain.model.AccountProfile
 import com.kyawzinlinn.sonora.domain.model.SearchResults
 import com.kyawzinlinn.sonora.domain.model.SongItem
 import com.kyawzinlinn.sonora.domain.repository.BrowseCategorySection
@@ -28,10 +31,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 
 class InnerTubeMusicDiscoveryRepository(
@@ -39,6 +45,7 @@ class InnerTubeMusicDiscoveryRepository(
     private val json: Json,
     private val streamHeaders: StreamHeaderSink? = null,
     private val clientLocale: ContentLocale? = null,
+    private val authManager: YouTubeAuthManager? = null,
 ) : MusicDiscoveryRepository {
 
     /** Listener's language / region, so YouTube Music returns local charts, moods and picks. */
@@ -323,19 +330,35 @@ class InnerTubeMusicDiscoveryRepository(
                         }
                     }
                     val root = postInnerTube("browse", body)
-                    val parsed = InnerTubeParser.parseCategoryPage(root, title)
-                    if (parsed.songs.isNotEmpty() || parsed.playlists.isNotEmpty()) {
-                        parsed
-                    } else {
-                        val fallback = search("$title music")
-                        when (fallback) {
-                            is AppResult.Success -> CategoryPage(
-                                title = title,
-                                songs = fallback.data.songs,
-                                playlists = fallback.data.playlists + fallback.data.albums,
-                                continuation = null,
-                            )
-                            is AppResult.Failure -> parsed
+                    when (browseId) {
+                        "FEmusic_history", "FEmusic_liked_videos" -> CategoryPage(
+                            title = title,
+                            songs = InnerTubeParser.parseLibrarySongs(root),
+                            playlists = emptyList(),
+                            continuation = null,
+                        )
+                        "FEmusic_liked_playlists", "FEmusic_liked_albums" -> CategoryPage(
+                            title = title,
+                            songs = emptyList(),
+                            playlists = InnerTubeParser.parseLibraryPlaylists(root),
+                            continuation = null,
+                        )
+                        else -> {
+                            val parsed = InnerTubeParser.parseCategoryPage(root, title)
+                            if (parsed.songs.isNotEmpty() || parsed.playlists.isNotEmpty()) {
+                                parsed
+                            } else {
+                                val fallback = search("$title music")
+                                when (fallback) {
+                                    is AppResult.Success -> CategoryPage(
+                                        title = title,
+                                        songs = fallback.data.songs,
+                                        playlists = fallback.data.playlists + fallback.data.albums,
+                                        continuation = null,
+                                    )
+                                    is AppResult.Failure -> parsed
+                                }
+                            }
                         }
                     }
                 }
@@ -501,6 +524,21 @@ class InnerTubeMusicDiscoveryRepository(
 
     /** Resolved stream links, kept briefly so replays and skips back don't ask YouTube again. */
     private val streamCache = BoundedCache<String, CachedStream>(maxSize = 200)
+    private val lastClientByVideo = BoundedCache<String, String>(maxSize = 200)
+    private val failedClientsByVideo = BoundedCache<String, Set<String>>(maxSize = 200)
+
+    override fun invalidateStream(videoId: String) {
+        val normalized = videoId.trim()
+        if (normalized.isEmpty()) return
+        AudioQualityConfig.entries.forEach { quality ->
+            streamCache.remove("$normalized|${quality.name}")
+        }
+        val lastClient = lastClientByVideo[normalized]
+        if (!lastClient.isNullOrBlank()) {
+            val prev = failedClientsByVideo[normalized].orEmpty()
+            failedClientsByVideo[normalized] = prev + lastClient
+        }
+    }
 
     override suspend fun resolveStreamUrl(
         videoId: String,
@@ -524,7 +562,17 @@ class InnerTubeMusicDiscoveryRepository(
                 fetchVisitorData()
             }.getOrNull()?.also { cachedVisitorData = it }
 
-            for (client in playerClients()) {
+            val skippedClients = failedClientsByVideo[normalized].orEmpty()
+            val allClients = playerClients()
+            val orderedClients = allClients.filter {
+                val name = it.clientJson["clientName"]?.toString()?.trim('"') ?: ""
+                name !in skippedClients
+            }.ifEmpty {
+                failedClientsByVideo.remove(normalized)
+                allClients
+            }
+
+            for (client in orderedClients) {
                 val clientWithVisitor = if (visitorData != null) {
                     buildJsonObject {
                         client.clientJson.forEach { (k, v) -> put(k, v) }
@@ -564,6 +612,25 @@ class InnerTubeMusicDiscoveryRepository(
                     )
                 }
                 if (!url.isNullOrBlank()) {
+                    val probeCode = runCatchingCancellable {
+                        transport.execute(
+                            HttpRequest(
+                                url = url,
+                                method = "GET",
+                                headers = mapOf(
+                                    "User-Agent" to client.userAgent,
+                                    "Range" to "bytes=0-32767",
+                                ),
+                            ),
+                        ).code
+                    }.getOrNull()
+                    if (probeCode == 401 || probeCode == 403 || probeCode == 410) {
+                        logWarn(
+                            "Sonora.Net",
+                            "stream probe HTTP $probeCode for ${client.clientJson["clientName"]} ($normalized); trying next client",
+                        )
+                        continue
+                    }
                     streamHeaders?.putHeaders(
                         url,
                         mapOf("User-Agent" to client.userAgent),
@@ -571,6 +638,10 @@ class InnerTubeMusicDiscoveryRepository(
                     val now = currentTimeMillis()
                     streamCache.removeWhere { it.expiresAtMs <= now }
                     streamCache[cacheKey] = CachedStream(url, client.userAgent, currentTimeMillis() + STREAM_CACHE_MS)
+                    val clientName = client.clientJson["clientName"]?.toString()?.trim('"')
+                    if (!clientName.isNullOrBlank()) {
+                        lastClientByVideo[normalized] = clientName
+                    }
                     return@safeCall url
                 }
             }
@@ -686,7 +757,7 @@ class InnerTubeMusicDiscoveryRepository(
         ),
     )
 
-    private fun webRemixContext(browseId: String): JsonObject = buildJsonObject {
+    private fun webRemixContext(browseId: String? = null): JsonObject = buildJsonObject {
         putJsonObject("context") {
             putJsonObject("client") {
                 put("clientName", "WEB_REMIX")
@@ -695,7 +766,7 @@ class InnerTubeMusicDiscoveryRepository(
                 put("gl", clientGl)
             }
         }
-        put("browseId", browseId)
+        if (browseId != null) put("browseId", browseId)
     }
 
     private suspend fun postInnerTube(
@@ -758,6 +829,20 @@ class InnerTubeMusicDiscoveryRepository(
         val headers = buildMap {
             put("Content-Type", "application/json")
             put("Origin", origin)
+            if (origin == YouTubeAuthManager.YOUTUBE_MUSIC_ORIGIN) {
+                val auth = authManager?.authHeaders(origin).orEmpty()
+                if (auth.isNotEmpty()) {
+                    putAll(auth)
+                    put("X-YouTube-Client-Name", "67")
+                    put("X-YouTube-Client-Version", webRemixVersion)
+                    if (userAgent == null) {
+                        put(
+                            "User-Agent",
+                            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                        )
+                    }
+                }
+            }
             if (userAgent != null) put("User-Agent", userAgent)
             if (!visitorData.isNullOrBlank()) put("X-Goog-Visitor-Id", visitorData)
         }
@@ -766,6 +851,129 @@ class InnerTubeMusicDiscoveryRepository(
         )
         return json.parseToJsonElement(responseText) as? JsonObject
             ?: throw NetworkIOException("Unexpected response format")
+    }
+
+    override suspend fun getAccountProfile(): AppResult<AccountProfile> = safeCall {
+        val root = postInnerTube("account/account_menu", webRemixContext())
+        InnerTubeParser.parseAccountProfile(root) ?: throw SourceUnavailableException()
+    }
+
+    override suspend fun getAccountLibrary(): AppResult<AccountLibraryData> = safeCall {
+        coroutineScope {
+            val playlistsD = async {
+                val primary = runCatchingCancellable { postInnerTube("browse", webRemixContext(browseId = "FEmusic_liked_playlists")) }
+                    .onFailure { logWarn("Sonora.Auth", "Failed to load FEmusic_liked_playlists: ${it.message}") }
+                    .getOrNull()?.let(InnerTubeParser::parseLibraryPlaylists).orEmpty()
+                if (primary.isNotEmpty()) primary
+                else {
+                    runCatchingCancellable { postInnerTube("browse", webRemixContext(browseId = "FEmusic_library_landing")) }
+                        .onFailure { logWarn("Sonora.Auth", "Failed to load FEmusic_library_landing: ${it.message}") }
+                        .getOrNull()?.let(InnerTubeParser::parseLibraryPlaylists).orEmpty()
+                }
+            }
+            val artistsD = async {
+                runCatchingCancellable { postInnerTube("browse", webRemixContext(browseId = "FEmusic_library_corpus_artists")) }
+                    .onFailure { logWarn("Sonora.Auth", "Failed to load FEmusic_library_corpus_artists: ${it.message}") }
+                    .getOrNull()?.let(InnerTubeParser::parseLibraryArtists).orEmpty()
+            }
+            val albumsD = async {
+                runCatchingCancellable { postInnerTube("browse", webRemixContext(browseId = "FEmusic_liked_albums")) }
+                    .onFailure { logWarn("Sonora.Auth", "Failed to load FEmusic_liked_albums: ${it.message}") }
+                    .getOrNull()?.let(InnerTubeParser::parseLibraryPlaylists).orEmpty()
+            }
+            val likedD = async {
+                runCatchingCancellable { postInnerTube("browse", webRemixContext(browseId = "FEmusic_liked_videos")) }
+                    .onFailure { logWarn("Sonora.Auth", "Failed to load FEmusic_liked_videos: ${it.message}") }
+                    .getOrNull()?.let(InnerTubeParser::parseLibrarySongs).orEmpty()
+            }
+            val historyD = async {
+                runCatchingCancellable { postInnerTube("browse", webRemixContext(browseId = "FEmusic_history")) }
+                    .onFailure { logWarn("Sonora.Auth", "Failed to load FEmusic_history: ${it.message}") }
+                    .getOrNull()?.let(InnerTubeParser::parseLibrarySongs).orEmpty()
+            }
+            AccountLibraryData(
+                playlists = playlistsD.await(),
+                artists = artistsD.await(),
+                albums = albumsD.await(),
+                likedSongs = likedD.await(),
+                historySongs = historyD.await(),
+            )
+        }
+    }
+
+    override suspend fun setSongLikeStatus(videoId: String, liked: Boolean): AppResult<Unit> = safeCall {
+        if (authManager?.isSignedIn != true) return@safeCall
+        val endpoint = if (liked) "like/like" else "like/removelike"
+        val body = buildJsonObject {
+            put("context", webRemixContext()["context"]!!)
+            putJsonObject("target") { put("videoId", videoId) }
+        }
+        postInnerTube(endpoint, body)
+    }
+
+    override suspend fun setPlaylistSavedStatus(playlistId: String, saved: Boolean): AppResult<Unit> = safeCall {
+        if (authManager?.isSignedIn != true) return@safeCall
+        val cleanId = playlistId.removePrefix("VL")
+        val endpoint = if (saved) "like/like" else "like/removelike"
+        val body = buildJsonObject {
+            put("context", webRemixContext()["context"]!!)
+            putJsonObject("target") { put("playlistId", cleanId) }
+        }
+        postInnerTube(endpoint, body)
+    }
+
+    override suspend fun createRemotePlaylist(title: String, videoIds: List<String>): AppResult<String?> = safeCall {
+        if (authManager?.isSignedIn != true) return@safeCall null
+        val body = buildJsonObject {
+            put("context", webRemixContext()["context"]!!)
+            put("title", title)
+            put("privacyStatus", "PRIVATE")
+            if (videoIds.isNotEmpty()) {
+                putJsonArray("videoIds") {
+                    videoIds.forEach { add(JsonPrimitive(it)) }
+                }
+            }
+        }
+        val response = postInnerTube("playlist/create", body)
+        response["playlistId"]?.jsonPrimitive?.contentOrNull
+    }
+
+    override suspend fun addSongsToRemotePlaylist(playlistId: String, videoIds: List<String>): AppResult<Unit> = safeCall {
+        if (authManager?.isSignedIn != true || videoIds.isEmpty()) return@safeCall
+        val cleanId = playlistId.removePrefix("VL")
+        val body = buildJsonObject {
+            put("context", webRemixContext()["context"]!!)
+            put("playlistId", cleanId)
+            putJsonArray("actions") {
+                videoIds.forEach { videoId ->
+                    add(
+                        buildJsonObject {
+                            put("action", "ACTION_ADD_VIDEO")
+                            put("addedVideoId", videoId)
+                        },
+                    )
+                }
+            }
+        }
+        postInnerTube("browse/edit_playlist", body)
+    }
+
+    override suspend fun renameRemotePlaylist(playlistId: String, newTitle: String): AppResult<Unit> = safeCall {
+        if (authManager?.isSignedIn != true) return@safeCall
+        val cleanId = playlistId.removePrefix("VL")
+        val body = buildJsonObject {
+            put("context", webRemixContext()["context"]!!)
+            put("playlistId", cleanId)
+            putJsonArray("actions") {
+                add(
+                    buildJsonObject {
+                        put("action", "ACTION_SET_PLAYLIST_NAME")
+                        put("playlistName", newTitle)
+                    },
+                )
+            }
+        }
+        postInnerTube("browse/edit_playlist", body)
     }
 
     private suspend fun executeRequest(request: HttpRequest): String {

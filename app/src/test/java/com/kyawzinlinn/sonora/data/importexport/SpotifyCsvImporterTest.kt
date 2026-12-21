@@ -1,6 +1,10 @@
 package com.kyawzinlinn.sonora.data.importexport
 
+import com.kyawzinlinn.sonora.data.network.DeezerClient
 import com.kyawzinlinn.sonora.domain.model.AppResult
+import com.kyawzinlinn.sonora.domain.repository.PlaylistSource
+import com.kyawzinlinn.sonora.link.ExternalLink
+import com.kyawzinlinn.sonora.link.ExternalLinkParser
 import com.kyawzinlinn.sonora.domain.model.ArtistDetail
 import com.kyawzinlinn.sonora.domain.model.AudioQualityConfig
 import com.kyawzinlinn.sonora.domain.model.PlaylistDetail
@@ -44,6 +48,63 @@ class SpotifyCsvImporterTest {
         assertTrue(importer.parseSpotifyCsv(csv).isEmpty())
     }
 
+    @Test
+    fun `extractDeezerPlaylistId parses standard and localized playlist URLs`() {
+        val client = DeezerClient()
+        assertEquals("908622995", client.extractDeezerPlaylistId("https://www.deezer.com/playlist/908622995"))
+        assertEquals("1479458365", client.extractDeezerPlaylistId("https://www.deezer.com/en/playlist/1479458365?utm_source=copy"))
+        assertTrue(client.isDeezerUrl("https://link.deezer.com/s/35g7JdnYutpDdNYad5LcY"))
+        assertEquals(null, client.extractDeezerPlaylistId("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"))
+    }
+
+    @Test
+    fun `SonoraPlaylistCodec round-trips JSON and compact share links`() {
+        val songs = listOf(
+            SongItem(id = "dQw4w9WgXcQ", title = "Never Gonna Give You Up", artist = "Rick Astley", durationMs = 213_000L),
+        )
+        val jsonText = SonoraPlaylistCodec.encode("Road Trip", PlaylistSource.SPOTIFY, songs)
+        val decodedJson = SonoraPlaylistCodec.decode(jsonText)
+        assertEquals("Road Trip", decodedJson?.title)
+        assertEquals("spotify", decodedJson?.source)
+        assertEquals(1, decodedJson?.songs?.size)
+
+        val link = SonoraPlaylistCodec.encodeShareLink("Road Trip", PlaylistSource.DEEZER, songs)!!
+        val parsed = ExternalLinkParser.parse(link) as? ExternalLink.ImportPlaylistPayload
+        val decodedLink = parsed?.payload?.let { SonoraPlaylistCodec.decodeSharePayload(it) }
+        assertEquals("Road Trip", decodedLink?.title)
+        assertEquals("deezer", decodedLink?.source)
+        assertEquals("dQw4w9WgXcQ", decodedLink?.songs?.firstOrNull()?.id)
+    }
+
+    @Test
+    fun `extractSpotifyPlaylistId supports share URLs and spotify URIs`() {
+        assertEquals(
+            "37i9dQZF1DXcBWIGoYBM5M",
+            importer.extractSpotifyPlaylistId("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc123"),
+        )
+        assertEquals(
+            "37i9dQZF1DXcBWIGoYBM5M",
+            importer.extractSpotifyPlaylistId("spotify:playlist:37i9dQZF1DXcBWIGoYBM5M"),
+        )
+        assertEquals(null, importer.extractSpotifyPlaylistId("https://example.com/not-spotify"))
+    }
+
+    @Test
+    fun `parseSpotifyEmbedHtml extracts playlist title and tracks`() {
+        val html = """
+            <html><body>
+            <script id="__NEXT_DATA__" type="application/json">
+            {"props":{"pageProps":{"state":{"data":{"entity":{"name":"Late Night Drive","trackList":[{"title":"Blinding Lights","subtitle":"The Weeknd"},{"title":"Starboy","subtitle":"The Weeknd,\u00A0Daft Punk"}]}}}}}}
+            </script>
+            </body></html>
+        """.trimIndent()
+        val (name, rows) = importer.parseSpotifyEmbedHtml(html)
+        assertEquals("Late Night Drive", name)
+        assertEquals(2, rows.size)
+        assertEquals(CsvTrackRow("Blinding Lights", "The Weeknd"), rows[0])
+        assertEquals(CsvTrackRow("Starboy", "The Weeknd, Daft Punk"), rows[1])
+    }
+
     private object FakeDiscoveryRepo : MusicDiscoveryRepository {
         override suspend fun getHomeFeed() = AppResult.Success(HomeFeed())
         override suspend fun search(query: String) = AppResult.Success(SearchResults())
@@ -67,7 +128,7 @@ class SpotifyCsvImporterTest {
         override fun observeSavedPlaylistIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observePlaylist(playlistId: String): Flow<LibraryPlaylist?> = flowOf(null)
         override fun observePlaylistTracks(playlistId: String): Flow<List<SongItem>> = flowOf(emptyList())
-        override suspend fun createCustomPlaylist(title: String, songs: List<SongItem>) = "id"
+        override suspend fun createCustomPlaylist(title: String, songs: List<SongItem>, sourcePrefix: String) = "${sourcePrefix}_id"
         override suspend fun toggleSavePlaylist(playlist: LibraryPlaylist, songs: List<SongItem>) {}
         override suspend fun renamePlaylist(playlistId: String, newTitle: String) {}
         override suspend fun deletePlaylist(playlistId: String) {}

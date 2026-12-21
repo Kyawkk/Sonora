@@ -4,6 +4,8 @@ import android.app.Application
 import com.kyawzinlinn.sonora.common.FileTextStore
 import com.kyawzinlinn.sonora.data.local.HomeFeedCache
 import com.kyawzinlinn.sonora.data.lyrics.LyricsRepository
+import com.kyawzinlinn.sonora.data.network.HttpTransport
+import com.kyawzinlinn.sonora.data.network.OkHttpTransport
 import com.kyawzinlinn.sonora.data.preferences.PlaybackStateStore
 import com.kyawzinlinn.sonora.playback.NowPlayingWidgetSync
 import com.kyawzinlinn.sonora.playback.VolumeNormalizer
@@ -47,6 +49,9 @@ interface KoinBridgeEntryPoint {
     fun lyricsRepository(): LyricsRepository
     fun equalizerManager(): SonoraEqualizerManager
     fun userPreferencesRepository(): UserPreferencesRepository
+    fun okHttpTransport(): OkHttpTransport
+    fun youTubeAuthManager(): com.kyawzinlinn.sonora.data.auth.YouTubeAuthManager
+    fun accountLibraryRepository(): com.kyawzinlinn.sonora.data.auth.AccountLibraryRepository
 }
 
 private fun Scope.hilt(): KoinBridgeEntryPoint =
@@ -60,6 +65,8 @@ private val hiltBridgeModule = module {
     single<PlaybackController> { hilt().playbackController() }
     single<LibraryRepository> { hilt().libraryRepository() }
     single<DownloadRepository> { hilt().downloadRepository() }
+    single { hilt().youTubeAuthManager() }
+    single { hilt().accountLibraryRepository() }
     single<LocalAudioRepository> { hilt().localAudioRepository() }
     single<HomeFeedCache> { hilt().homeFeedCache() }
     single<LyricsRepository> { hilt().lyricsRepository() }
@@ -70,6 +77,7 @@ private val hiltBridgeModule = module {
     }
     single { PlaybackStateStore(FileTextStore(androidContext().filesDir.absolutePath)) }
     single<UserPreferencesRepository> { hilt().userPreferencesRepository() }
+    single<HttpTransport> { hilt().okHttpTransport() }
 }
 
 /** Starts Koin; call from `Application.onCreate` after Hilt has been set up. */

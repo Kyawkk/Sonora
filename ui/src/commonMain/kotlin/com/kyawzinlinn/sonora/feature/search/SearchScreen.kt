@@ -33,6 +33,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -66,13 +67,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import com.kyawzinlinn.sonora.ui.components.sonoraFrostedGlass
+import dev.chrisbanes.haze.HazeProgressive
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -138,27 +147,20 @@ fun SearchScreen(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Column(
+        val browseColumns = if (maxWidth >= 600.dp) 3 else 2
+        val headerHazeState = rememberHazeState()
+        val density = LocalDensity.current
+        var headerHeightPx by remember { mutableStateOf(0) }
+        val headerHeightDp = with(density) { headerHeightPx.toDp() }
+        Box(
             modifier = Modifier
                 .widthIn(max = SonoraSpacing.contentMaxWidth)
                 .fillMaxSize(),
         ) {
-            SonoraSearchBar(
-                query = state.query,
-                onQueryChange = viewModel::onQueryChange,
-                onSearch = {
-                    focusManager.clearFocus()
-                    viewModel.submitSearch()
-                },
-                placeholder = stringResource(Res.string.search_hint),
-                clearContentDescription = stringResource(Res.string.action_clear_all),
-                modifier = Modifier.padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.sm),
-            )
-
             val contentKey = when {
                 state.isLoading -> "loading"
                 state.errorMessage != null && state.results.isEmpty && state.matchingRadios.isEmpty() -> "error"
@@ -176,22 +178,30 @@ fun SearchScreen(
                         fadeOut(tween(140))
                 },
                 label = "searchStateTransition",
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .hazeSource(state = headerHazeState),
             ) { target ->
                 when {
-                    target == "loading" -> TrackListLoadingSkeleton()
+                    target == "loading" -> TrackListLoadingSkeleton(
+                        modifier = Modifier.padding(top = headerHeightDp),
+                    )
                     target == "error" -> {
                         ErrorState(
                             title = stringResource(Res.string.nav_search),
                             message = state.errorMessage.orEmpty(),
                             retryLabel = stringResource(Res.string.action_retry),
                             onRetry = { viewModel.submitSearch() },
+                            modifier = Modifier.padding(top = headerHeightDp),
                         )
                     }
                     target == "suggestions" -> {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = LocalMiniPlayerBottomPadding.current),
+                            contentPadding = PaddingValues(
+                                top = headerHeightDp,
+                                bottom = LocalMiniPlayerBottomPadding.current,
+                            ),
                         ) {
                             itemsIndexed(
                                 items = state.suggestions,
@@ -215,10 +225,13 @@ fun SearchScreen(
                         }
                     }
                     target == "history" -> {
-                        val browsePairs = remember { SonoraGenreCategories.chunked(2) }
+                        val browseRows = remember(browseColumns) { SonoraGenreCategories.chunked(browseColumns) }
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(bottom = SonoraSpacing.lg + LocalMiniPlayerBottomPadding.current),
+                            contentPadding = PaddingValues(
+                                top = headerHeightDp,
+                                bottom = SonoraSpacing.lg + LocalMiniPlayerBottomPadding.current,
+                            ),
                         ) {
                             if (state.history.isNotEmpty()) {
                                 item(key = "history_header", contentType = "section_header") {
@@ -253,10 +266,10 @@ fun SearchScreen(
                                 SectionHeader(title = stringResource(Res.string.search_browse_moods))
                             }
                             itemsIndexed(
-                                items = browsePairs,
-                                key = { idx, _ -> "browse_row_$idx" },
+                                items = browseRows,
+                                key = { idx, _ -> "browse_row_${browseColumns}_$idx" },
                                 contentType = { _, _ -> "browse_row" },
-                            ) { rowIdx, pair ->
+                            ) { rowIdx, rowItems ->
                                 SonoraAnimatedListItem(
                                     index = rowIdx,
                                     modifier = Modifier.animateItem(),
@@ -267,14 +280,14 @@ fun SearchScreen(
                                             .padding(horizontal = SonoraSpacing.md, vertical = 6.dp),
                                         horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                                     ) {
-                                        pair.forEach { category ->
+                                        rowItems.forEach { category ->
                                             GenreCategoryCard(
                                                 category = category,
                                                 onClick = { onCategoryClick(category.title) },
                                                 modifier = Modifier.weight(1f),
                                             )
                                         }
-                                        if (pair.size == 1) {
+                                        repeat(browseColumns - rowItems.size) {
                                             Spacer(modifier = Modifier.weight(1f))
                                         }
                                     }
@@ -325,7 +338,7 @@ fun SearchScreen(
                             }
                         }
 
-                        Column(modifier = Modifier.fillMaxSize()) {
+                        Column(modifier = Modifier.fillMaxSize().padding(top = headerHeightDp)) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -680,6 +693,32 @@ fun SearchScreen(
                         }
                     }
                 }
+            }
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { headerHeightPx = it.height }
+                    .sonoraFrostedGlass(hazeState = headerHazeState) {
+                        progressive = HazeProgressive.verticalGradient(
+                            startIntensity = 1f,
+                            endIntensity = 0f,
+                        )
+                    }
+                    .padding(bottom = 12.dp),
+            ) {
+                SonoraSearchBar(
+                    query = state.query,
+                    onQueryChange = viewModel::onQueryChange,
+                    onSearch = {
+                        focusManager.clearFocus()
+                        viewModel.submitSearch()
+                    },
+                    placeholder = stringResource(Res.string.search_hint),
+                    clearContentDescription = stringResource(Res.string.action_clear_all),
+                    modifier = Modifier.padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.sm),
+                )
             }
         }
     }

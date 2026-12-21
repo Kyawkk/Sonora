@@ -16,7 +16,18 @@ interface PlaybackController {
 
     fun playTrack(track: PlaybackTrack)
     fun playQueue(tracks: List<PlaybackTrack>, startIndex: Int = 0)
+    fun playQueueAt(
+        tracks: List<PlaybackTrack>,
+        startIndex: Int = 0,
+        startPositionMs: Long = 0L,
+        autoPlay: Boolean = true,
+    ) {
+        playQueue(tracks, startIndex)
+        if (startPositionMs > 0L) seekTo(startPositionMs)
+        if (!autoPlay) pause()
+    }
     fun restoreQueue(tracks: List<PlaybackTrack>, startIndex: Int = 0, positionMs: Long = 0L)
+    fun replaceCurrentTrackUri(mediaUri: String, positionMs: Long = 0L, autoPlay: Boolean = true)
     fun addToQueue(track: PlaybackTrack)
     fun playNext(track: PlaybackTrack)
     fun removeFromQueue(index: Int)

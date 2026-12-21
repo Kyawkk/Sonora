@@ -7,8 +7,10 @@ import com.kyawzinlinn.sonora.data.local.HomeFeedCache
 import com.kyawzinlinn.sonora.data.local.LibraryRepositoryImpl
 import com.kyawzinlinn.sonora.data.local.SonoraDatabase
 import com.kyawzinlinn.sonora.data.lyrics.LrclibLyricsRepository
+import com.kyawzinlinn.sonora.data.lyrics.OfflineLyricsStore
 import com.kyawzinlinn.sonora.data.lyrics.LyricsRepository
 import com.kyawzinlinn.sonora.data.network.ContentLocale
+import com.kyawzinlinn.sonora.data.auth.YouTubeAuthManager
 import com.kyawzinlinn.sonora.data.freemusic.FreeMusicDiscoveryRepository
 import com.kyawzinlinn.sonora.data.freemusic.InternetArchiveSource
 import com.kyawzinlinn.sonora.data.network.InnerTubeMusicDiscoveryRepository
@@ -57,9 +59,18 @@ val sharedDataModule = module {
             isLenient = true
         }
     }
+    single { YouTubeAuthManager(get<TextFileStore>(StorageNames.APP_FILES)) }
+    single {
+        com.kyawzinlinn.sonora.data.auth.AccountLibraryRepository(
+            authManager = get(),
+            discoveryRepository = get(),
+            store = get<TextFileStore>(StorageNames.HOME_CACHE_FILES),
+            json = get(),
+        )
+    }
     single<MusicDiscoveryRepository> {
         FreeMusicDiscoveryRepository(
-            delegate = InnerTubeMusicDiscoveryRepository(get(), get(), getOrNull<StreamHeaderSink>(), getOrNull<ContentLocale>()),
+            delegate = InnerTubeMusicDiscoveryRepository(get(), get(), getOrNull<StreamHeaderSink>(), getOrNull<ContentLocale>(), get()),
             source = InternetArchiveSource(get(), get()),
         )
     }
@@ -70,6 +81,7 @@ val sharedDataModule = module {
             json = get(),
             discovery = get<MusicDiscoveryRepository>(),
             geniusEnabled = { preferences.preferences.first().geniusLyricsEnabled },
+            offlineStore = getOrNull<OfflineLyricsStore>(),
         )
     }
     single<SponsorBlockRepository> { SponsorBlockRepositoryImpl(get(), get()) }
@@ -98,6 +110,7 @@ val sharedDataModule = module {
             libraryRepository = get(),
             userPreferencesRepository = get(),
             networkStatus = getOrNull(),
+            authManager = getOrNull(),
         )
     }
 }

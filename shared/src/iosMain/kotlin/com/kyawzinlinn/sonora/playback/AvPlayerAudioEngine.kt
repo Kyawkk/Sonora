@@ -13,6 +13,10 @@ import kotlinx.coroutines.launch
 import platform.AVFoundation.AVPlayerItemFailedToPlayToEndTimeNotification
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionCategoryPlayback
+import platform.AVFAudio.AVAudioSessionInterruptionNotification
+import platform.AVFAudio.AVAudioSessionInterruptionTypeBegan
+import platform.AVFAudio.AVAudioSessionInterruptionTypeEnded
+import platform.AVFAudio.AVAudioSessionInterruptionTypeKey
 import platform.AVFAudio.setActive
 import platform.AVFoundation.AVPlayer
 import platform.AVFoundation.AVPlayerItem
@@ -32,6 +36,7 @@ import platform.AVFoundation.replaceCurrentItemWithPlayerItem
 import platform.AVFoundation.AVAssetResourceLoader
 import platform.AVFoundation.seekToTime
 import platform.AVFoundation.setRate
+import platform.AVFoundation.setVolume
 import platform.CoreMedia.CMTimeGetSeconds
 import platform.CoreMedia.CMTimeMakeWithSeconds
 import platform.Foundation.NSNotificationCenter
@@ -53,7 +58,9 @@ class AvPlayerAudioEngine : AudioEngine {
     private var rate: Float = 1f
     private var observer: Any? = null
     private var failObserver: Any? = null
+    private var interruptionObserver: Any? = null
     private var wantsPlaying = false
+    private var interruptedWhilePlaying = false
     private var readyReported = false
     private var endedReported = false
     private var errorReported = false
@@ -73,6 +80,32 @@ class AvPlayerAudioEngine : AudioEngine {
             session.setCategory(AVAudioSessionCategoryPlayback, null)
             session.setActive(true, null)
         }.onFailure { logWarn("Sonora.Playback", "Audio session setup failed", it) }
+        interruptionObserver = NSNotificationCenter.defaultCenter.addObserverForName(
+            name = AVAudioSessionInterruptionNotification,
+            `object` = null,
+            queue = NSOperationQueue.mainQueue,
+        ) { note ->
+            val type = (note?.userInfo?.get(AVAudioSessionInterruptionTypeKey) as? Number)?.toLong()
+            when (type) {
+                AVAudioSessionInterruptionTypeBegan.toLong() -> {
+                    if (wantsPlaying) {
+                        interruptedWhilePlaying = true
+                        wantsPlaying = false
+                        pausedTicks = 0
+                        player.pause()
+                    }
+                }
+                AVAudioSessionInterruptionTypeEnded.toLong() -> {
+                    if (interruptedWhilePlaying) {
+                        interruptedWhilePlaying = false
+                        runCatching { AVAudioSession.sharedInstance().setActive(true, null) }
+                        wantsPlaying = true
+                        player.play()
+                        player.setRate(rate)
+                    }
+                }
+            }
+        }
         // Readiness, failure and the end of a track are checked on a timer as well as through
         // notifications, so a missed notification never leaves a finished song hanging.
         scope.launch {
@@ -107,7 +140,7 @@ class AvPlayerAudioEngine : AudioEngine {
     private var pausedTicks = 0
 
     private fun checkEnded() {
-        if (endedReported || !readyReported || !wantsPlaying) {
+        if (interruptedWhilePlaying || endedReported || !readyReported || !wantsPlaying) {
             pausedTicks = 0
             return
         }
@@ -122,9 +155,10 @@ class AvPlayerAudioEngine : AudioEngine {
             reportEnded()
             return
         }
-        // The player stopped by itself although playback was wanted (the stream ended, even when its
-        // length was unknown or wrong): treat it as the end of the song after a short grace period.
-        if (player.timeControlStatus == AVPlayerTimeControlStatusPaused && position > 1_000L) {
+        // Only treat an unexpected pause as end-of-track when we're near the real end (or duration
+        // is unknown); external pauses (video playback, Control Center) must never skip tracks.
+        val nearEndOrUnknown = duration <= 0L || position >= duration - 2_000L
+        if (nearEndOrUnknown && player.timeControlStatus == AVPlayerTimeControlStatusPaused && position > 1_000L) {
             pausedTicks++
             if (pausedTicks >= 3) reportEnded()
         } else {
@@ -217,17 +251,20 @@ class AvPlayerAudioEngine : AudioEngine {
     }
 
     override fun play() {
+        interruptedWhilePlaying = false
         wantsPlaying = true
         player.play()
         player.setRate(rate)
     }
 
     override fun pause() {
+        interruptedWhilePlaying = false
         wantsPlaying = false
         player.pause()
     }
 
     override fun stop() {
+        interruptedWhilePlaying = false
         wantsPlaying = false
         player.pause()
         player.replaceCurrentItemWithPlayerItem(null)
@@ -240,6 +277,11 @@ class AvPlayerAudioEngine : AudioEngine {
     override fun setSpeed(speed: Float) {
         rate = speed
         if (wantsPlaying) player.setRate(speed)
+    }
+
+    override fun setVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        scope.launch { player.setVolume(clamped) }
     }
 
     override val positionMs: Long
@@ -266,6 +308,7 @@ class AvPlayerAudioEngine : AudioEngine {
 
     override fun release() {
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        interruptionObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
         failObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
         observer?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
         player.pause()

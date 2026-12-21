@@ -5,6 +5,8 @@ sealed interface ExternalLink {
     data class PlayVideo(val videoId: String) : ExternalLink
     data class OpenPlaylist(val playlistId: String, val startVideoId: String? = null) : ExternalLink
     data class OpenArtist(val artistId: String) : ExternalLink
+    data class ImportPlaylistPayload(val payload: String) : ExternalLink
+    data class ImportWifiPlaylist(val url: String) : ExternalLink
 }
 
 object ExternalLinkParser {
@@ -32,13 +34,25 @@ object ExternalLinkParser {
         val query = parseQuery(afterHost.substringAfter('?', ""))
         val segments = path.split('/').filter { it.isNotBlank() }
 
-        // sonora://s/<code>
+        // sonora://s/<code>, sonora://import?p=..., sonora://wifi?url=...
         if (scheme == ShareLink.APP_SCHEME && host == "s") {
             return segments.firstOrNull()?.let(ShareLink::decode)?.let { ExternalLink.PlayVideo(it) }
         }
+        if (scheme == ShareLink.APP_SCHEME && host == "import") {
+            return query["p"]?.takeIf { it.isNotBlank() }?.let { ExternalLink.ImportPlaylistPayload(it) }
+        }
+        if (scheme == ShareLink.APP_SCHEME && host == "wifi") {
+            return query["url"]?.takeIf { it.isNotBlank() }?.let { ExternalLink.ImportWifiPlaylist(decodePercent(it)) }
+        }
         if (scheme == "https" && host == ShareLink.HOST) {
+            if (segments.size == 1 && segments[0] == "p") {
+                return query["p"]?.takeIf { it.isNotBlank() }?.let { ExternalLink.ImportPlaylistPayload(it) }
+            }
             if (segments.size != 2 || segments[0] != "s") return null
             return ShareLink.decode(segments[1])?.let { ExternalLink.PlayVideo(it) }
+        }
+        if (scheme == "http" && path.endsWith("/playlist.sonora")) {
+            return ExternalLink.ImportWifiPlaylist(text)
         }
         if ((scheme != "https" && scheme != "http") || host !in YT_HOSTS) return null
 
@@ -80,4 +94,23 @@ object ExternalLinkParser {
             val idx = pair.indexOf('=')
             if (idx <= 0) null else pair.substring(0, idx) to pair.substring(idx + 1)
         }.toMap()
+
+    private fun decodePercent(raw: String): String {
+        val out = StringBuilder(raw.length)
+        var i = 0
+        while (i < raw.length) {
+            val ch = raw[i]
+            if (ch == '%' && i + 2 < raw.length) {
+                val hex = raw.substring(i + 1, i + 3).toIntOrNull(16)
+                if (hex != null) {
+                    out.append(hex.toChar())
+                    i += 3
+                    continue
+                }
+            }
+            out.append(if (ch == '+') ' ' else ch)
+            i++
+        }
+        return out.toString()
+    }
 }

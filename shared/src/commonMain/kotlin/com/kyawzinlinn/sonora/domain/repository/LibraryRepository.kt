@@ -4,6 +4,22 @@ import com.kyawzinlinn.sonora.data.local.entity.DownloadStatus
 import com.kyawzinlinn.sonora.domain.model.SongItem
 import kotlinx.coroutines.flow.Flow
 
+enum class PlaylistSource {
+    SPOTIFY,
+    DEEZER,
+    YOUTUBE_MUSIC,
+    LOCAL,
+    SMART_MIX,
+}
+
+fun playlistSourceOf(playlistId: String, isCustom: Boolean = false): PlaylistSource = when {
+    playlistId.startsWith("spotify_") -> PlaylistSource.SPOTIFY
+    playlistId.startsWith("deezer_") -> PlaylistSource.DEEZER
+    playlistId.startsWith("smart_") -> PlaylistSource.SMART_MIX
+    playlistId.startsWith("custom_") || isCustom -> PlaylistSource.LOCAL
+    else -> PlaylistSource.YOUTUBE_MUSIC
+}
+
 data class LibraryPlaylist(
     val id: String,
     val title: String,
@@ -62,7 +78,11 @@ interface LibraryRepository {
     fun observeSavedPlaylistIds(): Flow<Set<String>>
     fun observePlaylist(playlistId: String): Flow<LibraryPlaylist?>
     fun observePlaylistTracks(playlistId: String): Flow<List<SongItem>>
-    suspend fun createCustomPlaylist(title: String, songs: List<SongItem> = emptyList()): String
+    suspend fun createCustomPlaylist(
+        title: String,
+        songs: List<SongItem> = emptyList(),
+        sourcePrefix: String = "custom",
+    ): String
     suspend fun toggleSavePlaylist(playlist: LibraryPlaylist, songs: List<SongItem> = emptyList())
     suspend fun renamePlaylist(playlistId: String, newTitle: String)
     suspend fun deletePlaylist(playlistId: String)
@@ -87,6 +107,7 @@ interface DownloadRepository {
     fun observeDownloads(): Flow<List<DownloadItem>>
     fun observeCompletedDownloads(): Flow<List<DownloadItem>>
     suspend fun getCompletedLocalPath(trackId: String): String?
+    suspend fun getCompletedArtworkUri(trackId: String): String? = null
     suspend fun enqueueDownload(song: SongItem)
 
     /** Like [enqueueDownload], but [unmeteredOnly] waits for Wi-Fi before downloading. */

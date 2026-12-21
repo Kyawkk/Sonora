@@ -15,7 +15,9 @@ import com.kyawzinlinn.sonora.core.designsystem.resources.player_queue
 import com.kyawzinlinn.sonora.core.designsystem.resources.player_repeat
 import com.kyawzinlinn.sonora.core.designsystem.resources.player_shuffle
 import androidx.compose.animation.Crossfade
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.ui.semantics.contentDescription
 import com.kyawzinlinn.sonora.data.local.entity.DownloadStatus
@@ -39,7 +41,11 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -51,6 +57,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.util.lerp
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -177,22 +190,26 @@ fun NowPlayingTopBar(
     onOpenEqualizer: () -> Unit,
     onToggleQueue: () -> Unit,
     onToggleLyrics: () -> Unit,
+    onHandoffClick: () -> Unit = {},
 ) {
 
+    val iconBtnModifier = if (isCompactWidth) Modifier.size(38.dp) else Modifier
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = SonoraSpacing.xs, vertical = SonoraSpacing.xxs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onCollapse) {
+        IconButton(onClick = onCollapse, modifier = iconBtnModifier) {
             Icon(
                 imageVector = Icons.Rounded.KeyboardArrowDown,
                 contentDescription = stringResource(Res.string.player_collapse),
             )
         }
         Row(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = SonoraSpacing.xxs),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -203,10 +220,12 @@ fun NowPlayingTopBar(
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
             if (audioQualityBadge != null) {
                 Spacer(modifier = Modifier.width(SonoraSpacing.xs))
                 Surface(
+                    onClick = onOpenPlaybackOptions,
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
                 ) {
@@ -214,15 +233,26 @@ fun NowPlayingTopBar(
                         text = audioQualityBadge,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                     )
                 }
             }
         }
-        // One compact set on every width: Lyrics, Queue and a More menu (cast, share, speed &
-        // timer, equalizer). Speed and timer also show as a pill under the controls when active.
+        // On compact mobile screens keep only Lyrics, Queue and More (Play on device is inside More);
+        // wider layouts also have room for the quick Devices button.
         run {
-            IconButton(onClick = onToggleLyrics) {
+            if (!isCompactWidth) {
+                IconButton(onClick = onHandoffClick, modifier = iconBtnModifier) {
+                    Icon(
+                        imageVector = Icons.Rounded.Devices,
+                        contentDescription = "Continue on another device",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            IconButton(onClick = onToggleLyrics, modifier = iconBtnModifier) {
                 Icon(
                     imageVector = Icons.Rounded.Lyrics,
                     contentDescription = stringResource(Res.string.lyrics_title),
@@ -233,7 +263,7 @@ fun NowPlayingTopBar(
                     },
                 )
             }
-            IconButton(onClick = onToggleQueue) {
+            IconButton(onClick = onToggleQueue, modifier = iconBtnModifier) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                     contentDescription = stringResource(Res.string.player_queue),
@@ -245,7 +275,7 @@ fun NowPlayingTopBar(
                 )
             }
             // ⋮ opens the song's options sheet (cast, share, equalizer, playlist, speed, timer…).
-            IconButton(onClick = onOpenPlaybackOptions) {
+            IconButton(onClick = onOpenPlaybackOptions, modifier = iconBtnModifier) {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
                     contentDescription = stringResource(Res.string.action_more),
@@ -276,13 +306,23 @@ fun PlayerMainPane(
     modifier: Modifier = Modifier,
     onOpenPlaybackOptions: () -> Unit = {},
     isFullScreenExpanded: Boolean = false,
+    showLyrics: Boolean = false,
+    lyricsContent: (@Composable (Modifier) -> Unit)? = null,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val artworkScale by animateFloatAsState(
-        targetValue = if (snapshot.isPlaying) 1.0f else 0.94f,
+        targetValue = if (snapshot.isPlaying || showLyrics) 1.0f else 0.94f,
         animationSpec = SonoraMotion.responsiveSpring(),
         label = "artworkScale",
+    )
+    val lyricsProgress by animateFloatAsState(
+        targetValue = if (showLyrics) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "lyricsMotionProgress",
     )
     val artworkSize by animateDpAsState(
         targetValue = if (isFullScreenExpanded) 400.dp else 360.dp,
@@ -313,195 +353,329 @@ fun PlayerMainPane(
             isFullScreenExpanded -> SonoraSpacing.xxl
             else -> SonoraSpacing.xl
         }
+        val density = LocalDensity.current
+        val artSwipeOffset = remember(track.id) { Animatable(0f) }
+        val artSwipeScope = rememberCoroutineScope()
+        val artHaptics = LocalHapticFeedback.current
+        val swipeThresholdPx = with(density) { 84.dp.toPx() }
 
-        Column(
+        Layout(
             modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            val artworkSharedModifier = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
-                with(sharedTransitionScope) {
-                    Modifier.sharedElement(
-                        sharedContentState = rememberSharedContentState(key = "artwork_${track.id}"),
-                        animatedVisibilityScope = animatedVisibilityScope,
-                    )
-                }
-            } else {
-                Modifier
-            }
-            ArtworkThumbnail(
-                imageUrl = highResArtworkUrl,
-                contentDescription = track.title,
-                size = 400.dp,
-                shape = SonoraShapes.extraLarge,
-                modifier = artworkSharedModifier
-                    .size(clampedArtSize)
-                    .graphicsLayer {
-                        scaleX = artworkScale
-                        scaleY = artworkScale
-                    }
-                    // Glow in the artwork's own colour.
-                    .shadow(
-                        elevation = if (isFullScreenExpanded) 32.dp else 28.dp,
-                        shape = SonoraShapes.extraLarge,
-                        ambientColor = accentColor,
-                        spotColor = accentColor,
-                    ),
-            )
-            Spacer(modifier = Modifier.height(artSpacer))
-
-        Column(
-            modifier = Modifier
-                .widthIn(max = controlsMaxWidth)
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.Start,
-        ) {
-            val titleSharedModifier = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
-                with(sharedTransitionScope) {
-                    Modifier.sharedBounds(
-                        sharedContentState = rememberSharedContentState(key = "title_${track.id}"),
-                        animatedVisibilityScope = animatedVisibilityScope,
-                    )
-                }
-            } else {
-                Modifier
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = track.title,
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        // Long titles scroll instead of being cut off.
-                        modifier = titleSharedModifier.basicMarquee(initialDelayMillis = 2_000),
-                    )
-                    Spacer(modifier = Modifier.height(SonoraSpacing.xxs))
-                    val canOpenArtist = !track.isLocal && !track.isLiveStream && track.artist.isNotBlank()
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = if (canOpenArtist) {
-                            Modifier
-                                .clip(SonoraShapes.small)
-                                .clickable { onArtistClick(track) }
-                                .padding(vertical = 2.dp)
-                        } else {
-                            Modifier
-                        },
-                    ) {
-                        Text(
-                            text = track.artist,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
+            content = {
+                val artworkSharedModifier = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+                    with(sharedTransitionScope) {
+                        Modifier.sharedElement(
+                            sharedContentState = rememberSharedContentState(key = "artwork_${track.id}"),
+                            animatedVisibilityScope = animatedVisibilityScope,
                         )
-                        if (canOpenArtist) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
                     }
+                } else {
+                    Modifier
                 }
-                val haptics = LocalHapticFeedback.current
-                val heartScale by animateFloatAsState(
-                    targetValue = if (isCurrentTrackLiked) 1.15f else 1f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium,
-                    ),
-                    label = "likeHeartScale",
-                )
-                val hazeState = LocalHazeState.current
-                IconButton(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onToggleLike()
-                    },
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
+                val cornerRadius = lerp(24.dp, 10.dp, lyricsProgress)
+                val artShape = androidx.compose.foundation.shape.RoundedCornerShape(cornerRadius)
+                ArtworkThumbnail(
+                    imageUrl = highResArtworkUrl,
+                    contentDescription = track.title,
+                    size = 400.dp,
+                    shape = artShape,
+                    modifier = artworkSharedModifier
+                        .layoutId("motion_art")
                         .then(
-                            if (hazeState != null) {
-                                Modifier.hazeEffect(
-                                    state = hazeState,
-                                    style = HazeMaterials.thin(),
-                                )
+                            if (!showLyrics) {
+                                Modifier.pointerInput(track.id, snapshot.hasNext, snapshot.hasPrevious) {
+                                    detectHorizontalDragGestures(
+                                        onDragEnd = {
+                                            val dx = artSwipeOffset.value
+                                            when {
+                                                dx < -swipeThresholdPx && snapshot.hasNext -> {
+                                                    artHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    onNextClick()
+                                                }
+                                                dx > swipeThresholdPx && snapshot.hasPrevious -> {
+                                                    artHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    onPreviousClick()
+                                                }
+                                            }
+                                            artSwipeScope.launch {
+                                                artSwipeOffset.animateTo(
+                                                    0f,
+                                                    spring(
+                                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                                        stiffness = Spring.StiffnessMedium,
+                                                    ),
+                                                )
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            artSwipeScope.launch {
+                                                artSwipeOffset.animateTo(0f, SonoraMotion.responsiveSpring())
+                                            }
+                                        },
+                                    ) { change, dragAmount ->
+                                        change.consume()
+                                        val next = artSwipeOffset.value + dragAmount
+                                        val canMove = (next < 0f && snapshot.hasNext) || (next > 0f && snapshot.hasPrevious)
+                                        val damped = if (canMove) next else next * 0.25f
+                                        artSwipeScope.launch {
+                                            artSwipeOffset.snapTo(damped.coerceIn(-swipeThresholdPx * 2.2f, swipeThresholdPx * 2.2f))
+                                        }
+                                    }
+                                }
                             } else {
                                 Modifier
                             },
                         )
-                        .background(
-                            if (hazeState != null) {
-                                Color.White.copy(alpha = 0.12f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.40f)
-                            },
+                        .graphicsLayer {
+                            val dx = if (showLyrics) 0f else artSwipeOffset.value
+                            translationX = dx
+                            rotationZ = (dx / 42f).coerceIn(-6f, 6f)
+                            alpha = (1f - (kotlin.math.abs(dx) / (swipeThresholdPx * 4f))).coerceIn(0.6f, 1f)
+                            scaleX = artworkScale
+                            scaleY = artworkScale
+                        }
+                        .shadow(
+                            elevation = lerp(if (isFullScreenExpanded) 32.dp else 28.dp, 8.dp, lyricsProgress),
+                            shape = artShape,
+                            ambientColor = accentColor,
+                            spotColor = accentColor,
                         ),
+                )
+
+                val titleSharedModifier = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+                    with(sharedTransitionScope) {
+                        Modifier.sharedBounds(
+                            sharedContentState = rememberSharedContentState(key = "title_${track.id}"),
+                            animatedVisibilityScope = animatedVisibilityScope,
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+                Row(
+                    modifier = Modifier.layoutId("motion_header"),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = if (isCurrentTrackLiked) {
-                            Icons.Rounded.Favorite
-                        } else {
-                            Icons.Rounded.FavoriteBorder
-                        },
-                        contentDescription = stringResource(
-                            if (isCurrentTrackLiked) Res.string.action_unlike else Res.string.action_like,
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = track.title,
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = lerp(
+                                    MaterialTheme.typography.headlineSmall.fontSize,
+                                    MaterialTheme.typography.titleMedium.fontSize,
+                                    lyricsProgress,
+                                ),
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            modifier = titleSharedModifier.basicMarquee(initialDelayMillis = 2_000),
+                        )
+                        Spacer(modifier = Modifier.height(SonoraSpacing.xxs))
+                        val canOpenArtist = !track.isLocal && !track.isLiveStream && track.artist.isNotBlank()
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = if (canOpenArtist) {
+                                Modifier
+                                    .clip(SonoraShapes.small)
+                                    .clickable { onArtistClick(track) }
+                                    .padding(vertical = 2.dp)
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            Text(
+                                text = track.artist,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontSize = lerp(
+                                        MaterialTheme.typography.bodyLarge.fontSize,
+                                        MaterialTheme.typography.bodyMedium.fontSize,
+                                        lyricsProgress,
+                                    ),
+                                ),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (canOpenArtist) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                    val haptics = LocalHapticFeedback.current
+                    val heartScale by animateFloatAsState(
+                        targetValue = if (isCurrentTrackLiked) 1.15f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium,
                         ),
-                        tint = if (isCurrentTrackLiked) {
-                            accentColor
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                        label = "likeHeartScale",
+                    )
+                    val hazeState = LocalHazeState.current
+                    IconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onToggleLike()
                         },
-                        modifier = Modifier.size(24.dp).graphicsLayer {
-                            scaleX = heartScale
-                            scaleY = heartScale
-                        },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .then(
+                                if (hazeState != null) {
+                                    Modifier.hazeEffect(
+                                        state = hazeState,
+                                        style = HazeMaterials.thin(),
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .background(
+                                if (hazeState != null) {
+                                    Color.White.copy(alpha = 0.12f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.40f)
+                                },
+                            ),
+                    ) {
+                        Icon(
+                            imageVector = if (isCurrentTrackLiked) {
+                                Icons.Rounded.Favorite
+                            } else {
+                                Icons.Rounded.FavoriteBorder
+                            },
+                            contentDescription = stringResource(
+                                if (isCurrentTrackLiked) Res.string.action_unlike else Res.string.action_like,
+                            ),
+                            tint = if (isCurrentTrackLiked) {
+                                accentColor
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(24.dp).graphicsLayer {
+                                scaleX = heartScale
+                                scaleY = heartScale
+                            },
+                        )
+                    }
+                }
+
+                if (lyricsContent != null && lyricsProgress > 0.01f) {
+                    lyricsContent(
+                        Modifier
+                            .layoutId("motion_lyrics")
+                            .graphicsLayer {
+                                alpha = ((lyricsProgress - 0.15f) / 0.85f).coerceIn(0f, 1f)
+                            },
                     )
                 }
+
+                Column(
+                    modifier = Modifier.layoutId("motion_controls"),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    PlaybackSeekBar(
+                        positionFlow = positionFlow,
+                        isLiveStream = track.isLiveStream,
+                        accentColor = accentColor,
+                        onSeekTo = onSeekTo,
+                    )
+                    Spacer(modifier = Modifier.height(SonoraSpacing.lg))
+                    TransportControls(
+                        isPlaying = snapshot.isPlaying,
+                        isBuffering = snapshot.status == PlaybackStatus.BUFFERING,
+                        hasNext = snapshot.hasNext,
+                        hasPrevious = snapshot.hasPrevious,
+                        shuffleEnabled = snapshot.shuffleEnabled,
+                        repeatMode = snapshot.repeatMode,
+                        accentColor = accentColor,
+                        onPlayPauseClick = onPlayPauseClick,
+                        onNextClick = onNextClick,
+                        onPreviousClick = onPreviousClick,
+                        onShuffleClick = onShuffleClick,
+                        onRepeatClick = onRepeatClick,
+                    )
+                    PlaybackOptionsPill(
+                        playbackSpeed = snapshot.playbackSpeed,
+                        sleepTimerRemainingMs = snapshot.sleepTimerRemainingMs,
+                        sleepTimerEndOfSong = snapshot.sleepTimerEndOfSong,
+                        onClick = onOpenPlaybackOptions,
+                        modifier = Modifier.padding(top = SonoraSpacing.sm),
+                    )
+                }
+            },
+        ) { measurables, constraints ->
+            val p = lyricsProgress.coerceIn(0f, 1f)
+            val controlsWidthPx = minOf(constraints.maxWidth, with(density) { controlsMaxWidth.roundToPx() })
+            val compactArtSizePx = with(density) { 52.dp.roundToPx() }
+            val expandedArtSizePx = with(density) { clampedArtSize.roundToPx() }
+            val gapPx = with(density) { 12.dp.roundToPx() }
+            val artSpacerPx = with(density) { artSpacer.roundToPx() }
+            val gapLgPx = with(density) { SonoraSpacing.lg.roundToPx() }
+            val bottomPadPx = with(density) { SonoraSpacing.md.roundToPx() }
+
+            val currentArtSizePx = lerp(expandedArtSizePx.toFloat(), compactArtSizePx.toFloat(), p)
+                .roundToInt()
+                .coerceAtLeast(1)
+            val artPlaceable = measurables.first { it.layoutId == "motion_art" }
+                .measure(Constraints.fixed(currentArtSizePx, currentArtSizePx))
+
+            val headerWidthPx = lerp(
+                controlsWidthPx.toFloat(),
+                (controlsWidthPx - compactArtSizePx - gapPx).coerceAtLeast(1).toFloat(),
+                p,
+            ).roundToInt().coerceAtLeast(1)
+            val headerPlaceable = measurables.first { it.layoutId == "motion_header" }
+                .measure(Constraints.fixedWidth(headerWidthPx))
+
+            val controlsPlaceable = measurables.first { it.layoutId == "motion_controls" }
+                .measure(Constraints.fixedWidth(controlsWidthPx))
+
+            val compactHeaderH = maxOf(compactArtSizePx, headerPlaceable.height)
+            val lyricsTopY = compactHeaderH + gapPx
+            val lyricsBottomY = (constraints.maxHeight - controlsPlaceable.height - bottomPadPx - gapPx).coerceAtLeast(lyricsTopY)
+            val lyricsHeightPx = (lyricsBottomY - lyricsTopY).coerceAtLeast(0)
+            val lyricsPlaceable = measurables.firstOrNull { it.layoutId == "motion_lyrics" }
+                ?.measure(Constraints.fixed(constraints.maxWidth, lyricsHeightPx))
+
+            val totalExpandedH = expandedArtSizePx + artSpacerPx + headerPlaceable.height + gapLgPx + controlsPlaceable.height
+            val expandedTopY = ((constraints.maxHeight - totalExpandedH) / 2).coerceAtLeast(0)
+
+            val artX0 = (constraints.maxWidth - expandedArtSizePx) / 2
+            val artX1 = (constraints.maxWidth - controlsWidthPx) / 2
+            val artY0 = expandedTopY
+            val artY1 = 0
+
+            val headerX0 = (constraints.maxWidth - controlsWidthPx) / 2
+            val headerX1 = artX1 + compactArtSizePx + gapPx
+            val headerY0 = expandedTopY + expandedArtSizePx + artSpacerPx
+            val headerY1 = (compactArtSizePx - headerPlaceable.height) / 2
+
+            val controlsX = (constraints.maxWidth - controlsWidthPx) / 2
+            val controlsY0 = headerY0 + headerPlaceable.height + gapLgPx
+            val controlsY1 = (constraints.maxHeight - controlsPlaceable.height - bottomPadPx).coerceAtLeast(lyricsTopY)
+
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                lyricsPlaceable?.placeRelative(0, lyricsTopY)
+                artPlaceable.placeRelative(
+                    x = lerp(artX0.toFloat(), artX1.toFloat(), p).roundToInt(),
+                    y = lerp(artY0.toFloat(), artY1.toFloat(), p).roundToInt(),
+                )
+                headerPlaceable.placeRelative(
+                    x = lerp(headerX0.toFloat(), headerX1.toFloat(), p).roundToInt(),
+                    y = lerp(headerY0.toFloat(), headerY1.toFloat(), p).roundToInt(),
+                )
+                controlsPlaceable.placeRelative(
+                    x = controlsX,
+                    y = lerp(controlsY0.toFloat(), controlsY1.toFloat(), p).roundToInt(),
+                )
             }
-
-            Spacer(modifier = Modifier.height(SonoraSpacing.lg))
-
-            PlaybackSeekBar(
-                positionFlow = positionFlow,
-                isLiveStream = track.isLiveStream,
-                accentColor = accentColor,
-                onSeekTo = onSeekTo,
-            )
-
-            Spacer(modifier = Modifier.height(SonoraSpacing.lg))
-
-            TransportControls(
-                isPlaying = snapshot.isPlaying,
-                isBuffering = snapshot.status == PlaybackStatus.BUFFERING,
-                hasNext = snapshot.hasNext,
-                hasPrevious = snapshot.hasPrevious,
-                shuffleEnabled = snapshot.shuffleEnabled,
-                repeatMode = snapshot.repeatMode,
-                accentColor = accentColor,
-                onPlayPauseClick = onPlayPauseClick,
-                onNextClick = onNextClick,
-                onPreviousClick = onPreviousClick,
-                onShuffleClick = onShuffleClick,
-                onRepeatClick = onRepeatClick,
-            )
-
-            PlaybackOptionsPill(
-                playbackSpeed = snapshot.playbackSpeed,
-                sleepTimerRemainingMs = snapshot.sleepTimerRemainingMs,
-                sleepTimerEndOfSong = snapshot.sleepTimerEndOfSong,
-                onClick = onOpenPlaybackOptions,
-                modifier = Modifier.padding(top = SonoraSpacing.sm),
-            )
-        }
         }
     }
 }

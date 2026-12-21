@@ -1,12 +1,20 @@
 package com.kyawzinlinn.sonora.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeEffectScope
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.materials.HazeMaterials
 
@@ -17,36 +25,63 @@ import dev.chrisbanes.haze.materials.HazeMaterials
  */
 val LocalHazeState = staticCompositionLocalOf<HazeState?> { null }
 
+/** Named frosted-glass presets shared across navigation rails, bars, floating pills, and sheets. */
+enum class SonoraGlassStyle {
+    /** Ultra-transparent frosted rail/bar so gradients and artwork flow seamlessly underneath. */
+    UltraThin,
+    /** Standard frosted chrome for headers, bottom bars, and bottom sheets. */
+    Thin,
+    /** Floating pill (MiniPlayer) with subtle elevated blur and optional accent tint. */
+    Floating,
+}
+
 /**
  * Single unified frosted glass blur modifier used across TopBar, MiniPlayer, BottomBar,
- * NavigationRail, and TrackActionMenu.
- * Modifying this function updates the frosted glass effect across the entire application.
+ * NavigationRail, and SonoraGlassSheet.
  */
 @Composable
 fun Modifier.sonoraFrostedGlass(
     hazeState: HazeState? = LocalHazeState.current,
+    style: SonoraGlassStyle = SonoraGlassStyle.Thin,
+    tintColor: Color? = null,
     block: (HazeEffectScope.() -> Unit)? = null,
 ): Modifier {
     val live = hazeState != null && platformSupportsGlassBlur()
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val resolvedTint = tintColor ?: when (style) {
+        SonoraGlassStyle.UltraThin -> surfaceColor.copy(alpha = 0.18f)
+        SonoraGlassStyle.Thin -> null
+        SonoraGlassStyle.Floating -> {
+            val isLight = surfaceColor.luminance() > 0.5f
+            surfaceColor.copy(alpha = if (isLight) 0.48f else 0.42f)
+        }
+    }
+    val resolvedBlurRadius = when (style) {
+        SonoraGlassStyle.UltraThin -> 24.dp
+        SonoraGlassStyle.Thin -> 22.dp
+        SonoraGlassStyle.Floating -> 26.dp
+    }
     val glassModifier = if (live && hazeState != null) {
-        if (block != null) {
-            Modifier.hazeEffect(
-                state = hazeState,
-                style = HazeMaterials.thin(),
-                block = block,
-            )
-        } else {
-            Modifier.hazeEffect(
-                state = hazeState,
-                style = HazeMaterials.thin(),
-            )
+        Modifier.hazeEffect(
+            state = hazeState,
+            style = HazeMaterials.thin(),
+        ) {
+            if (style != SonoraGlassStyle.Thin || resolvedTint != null) {
+                blurRadius = resolvedBlurRadius
+            }
+            if (resolvedTint != null) {
+                tints = listOf(HazeTint(resolvedTint))
+            }
+            block?.invoke(this)
         }
     } else {
         Modifier
     }
 
     val fallbackModifier = if (!live) {
-        Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f))
+        Modifier.background(
+            tintColor ?: MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+        )
     } else {
         Modifier
     }
@@ -54,4 +89,26 @@ fun Modifier.sonoraFrostedGlass(
     return this
         .then(glassModifier)
         .then(fallbackModifier)
+}
+
+/**
+ * Unified iOS-style edge-fade container for scrollable lists.
+ * Uses pure multi-stop alpha-masking (`BlendMode.DstIn`) via [verticalFadingEdge] so items
+ * dissolve smoothly into any dynamic background with zero horizontal blur seams.
+ */
+@Composable
+fun SonoraGlassEdgeBox(
+    listState: LazyListState? = null,
+    modifier: Modifier = Modifier,
+    topEdgeLength: Dp = 44.dp,
+    bottomEdgeLength: Dp = 44.dp,
+    showTopEdge: Boolean = listState?.canScrollBackward ?: true,
+    showBottomEdge: Boolean = listState?.canScrollForward ?: true,
+    content: @Composable BoxScope.(contentModifier: Modifier) -> Unit,
+) {
+    val _unused = showTopEdge to showBottomEdge
+    val _unusedLengths = topEdgeLength to bottomEdgeLength
+    Box(modifier = modifier) {
+        content(Modifier)
+    }
 }

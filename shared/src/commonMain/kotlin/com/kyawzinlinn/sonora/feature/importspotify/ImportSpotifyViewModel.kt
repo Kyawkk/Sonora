@@ -1,80 +1,40 @@
 package com.kyawzinlinn.sonora.feature.importspotify
 
-import com.kyawzinlinn.sonora.common.SharedText
-import com.kyawzinlinn.sonora.common.SharedTexts
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
-import com.kyawzinlinn.sonora.data.importexport.SpotifyCsvImporter
-import com.kyawzinlinn.sonora.domain.model.AppResult
-import kotlinx.coroutines.flow.MutableStateFlow
+import com.kyawzinlinn.sonora.data.importexport.PlaylistImportManager
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 data class ImportSpotifyUiState(
     val playlistName: String = "",
+    val playlistUrl: String = "",
     val csvContent: String = "",
+    val selectedFileName: String? = null,
+    val selectedFileTrackCount: Int? = null,
     val isImporting: Boolean = false,
     val processedCount: Int = 0,
     val totalCount: Int = 0,
     val errorMessage: String? = null,
     val completedMessage: String? = null,
+    val importedPlaylistId: String? = null,
 )
 
-class ImportSpotifyViewModel (
-    private val importer: SpotifyCsvImporter,
+class ImportSpotifyViewModel(
+    private val manager: PlaylistImportManager,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(ImportSpotifyUiState())
-    val uiState: StateFlow<ImportSpotifyUiState> = _uiState.asStateFlow()
+    val uiState: StateFlow<ImportSpotifyUiState> = manager.uiState
 
-    fun onPlaylistNameChange(name: String) {
-        _uiState.update { it.copy(playlistName = name, errorMessage = null) }
-    }
+    fun onPlaylistNameChange(name: String) = manager.onPlaylistNameChange(name)
 
-    fun onCsvContentChange(content: String) {
-        _uiState.update { it.copy(csvContent = content, errorMessage = null) }
-    }
+    fun onPlaylistUrlChange(url: String) = manager.onPlaylistUrlChange(url)
 
-    fun startImport() {
-        val current = _uiState.value
-        if (current.isImporting) return
+    fun onCsvContentChange(content: String) = manager.onCsvContentChange(content)
 
-        _uiState.update {
-            it.copy(
-                isImporting = true,
-                processedCount = 0,
-                totalCount = 0,
-                errorMessage = null,
-                completedMessage = null,
-            )
-        }
+    fun onFileSelected(fileName: String, content: String) = manager.onFileSelected(fileName, content)
 
-        viewModelScope.launch {
-            val result = importer.importCsv(
-                playlistName = current.playlistName,
-                csvContent = current.csvContent,
-            ) { processed, total ->
-                _uiState.update {
-                    it.copy(processedCount = processed, totalCount = total)
-                }
-            }
+    fun clearSelectedFile() = manager.clearSelectedFile()
 
-            when (result) {
-                is AppResult.Success -> _uiState.update {
-                    it.copy(
-                        isImporting = false,
-                        completedMessage = SharedTexts.get(SharedText.MSG_IMPORTED_TRACKS, result.data.matchedCount, result.data.totalCount),
-                    )
-                }
-                is AppResult.Failure -> _uiState.update {
-                    it.copy(
-                        isImporting = false,
-                        errorMessage = result.error.userMessage,
-                    )
-                }
-            }
-        }
-    }
+    fun consumeImportedPlaylist() = manager.consumeImportedPlaylist()
+
+    fun startImport() = manager.startImport()
 }

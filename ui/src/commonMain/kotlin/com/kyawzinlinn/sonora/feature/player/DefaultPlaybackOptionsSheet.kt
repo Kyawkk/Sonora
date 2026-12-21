@@ -7,13 +7,12 @@ import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.ui.graphics.graphicsLayer
 import com.kyawzinlinn.sonora.data.local.entity.DownloadStatus
 import com.kyawzinlinn.sonora.domain.repository.DownloadItem
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import org.jetbrains.compose.resources.stringResource
 import com.kyawzinlinn.sonora.core.designsystem.resources.Res
 import com.kyawzinlinn.sonora.core.designsystem.resources.track_action_link_copied
 import com.kyawzinlinn.sonora.ui.components.LocalToaster
 import com.kyawzinlinn.sonora.ui.components.PlatformBackHandler
+import com.kyawzinlinn.sonora.ui.components.rememberCopyToClipboard
 import com.kyawzinlinn.sonora.core.designsystem.resources.action_add_to_playlist
 import com.kyawzinlinn.sonora.core.designsystem.resources.action_copy_link
 import com.kyawzinlinn.sonora.core.designsystem.resources.action_download
@@ -45,7 +44,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Person
@@ -81,6 +82,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -102,6 +104,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraPillTab
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
+import com.kyawzinlinn.sonora.data.network.AudioQualityOption
+import com.kyawzinlinn.sonora.domain.model.AudioQualityConfig
+import com.kyawzinlinn.sonora.feature.settings.qualityLabel
 import com.kyawzinlinn.sonora.ui.components.SonoraGlassSheet
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -134,12 +139,18 @@ fun DefaultPlaybackOptionsSheet(
     onDismiss: () -> Unit,
     downloadItem: DownloadItem? = null,
     onDownload: () -> Unit = {},
+    audioQuality: AudioQualityConfig = AudioQualityConfig.HIGH,
+    liveBitrateKbps: Int? = null,
+    availableAudioQualities: List<AudioQualityOption> = emptyList(),
+    onSetAudioQuality: (AudioQualityConfig) -> Unit = {},
+    onHandoff: () -> Unit = {},
 ) {
     val actions: TrackActionsViewModel? =
         if (LocalInspectionMode.current) null else koinViewModel<TrackActionsViewModel>()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var page by remember { mutableStateOf(OptionsPage.Options) }
+    var showStoryCard by remember { mutableStateOf(false) }
 
     val isLocal = song.id.startsWith("local:")
     val canShare = !isLocal && !song.isLive
@@ -150,7 +161,7 @@ fun DefaultPlaybackOptionsSheet(
     val msgAddedTemplate = stringResource(Res.string.track_action_added_to_playlist)
     val msgLinkCopied = stringResource(Res.string.track_action_link_copied)
     val platform = LocalPlayerPlatformActions.current
-    val clipboard = LocalClipboardManager.current
+    val copyToClipboard = rememberCopyToClipboard()
     val onResult: (TrackActionEvent) -> Unit = { event ->
         val message = when (event) {
             TrackActionEvent.PlayingNext -> msgPlayingNext
@@ -197,9 +208,17 @@ fun DefaultPlaybackOptionsSheet(
                 if (platform.castSupported) {
                     OptionTile(Icons.Rounded.Cast, stringResource(Res.string.player_cast_output)) { closeThen(onCast) }
                 }
+                if (!song.id.startsWith("local:")) {
+                    OptionTile(Icons.Rounded.Devices, "Play on device") { closeThen(onHandoff) }
+                }
                 if (canShare) {
                     OptionTile(Icons.Rounded.Share, stringResource(Res.string.action_share)) {
                         closeThen { platform.shareTrack(song.id, song.title, song.artist) }
+                    }
+                }
+                if (!song.isLive) {
+                    OptionTile(Icons.Rounded.AutoAwesome, "Story Card") {
+                        showStoryCard = true
                     }
                 }
                 if (platform.equalizerSupported) {
@@ -238,7 +257,7 @@ fun DefaultPlaybackOptionsSheet(
                 if (canShare) {
                     OptionTile(Icons.Rounded.Link, stringResource(Res.string.action_copy_link)) {
                         closeThen {
-                            clipboard.setText(AnnotatedString(platform.trackLink(song.id)))
+                            copyToClipboard(platform.trackLink(song.id))
                             toast(msgLinkCopied)
                         }
                     }
@@ -249,6 +268,82 @@ fun DefaultPlaybackOptionsSheet(
                 modifier = Modifier.padding(vertical = SonoraSpacing.xs),
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
             )
+
+            // ---- Audio quality ----
+            if (!song.isLive && !isLocal && availableAudioQualities.isNotEmpty()) {
+                val activeQualityLabel = liveBitrateKbps?.let { "$it kbps" } ?: qualityLabel(audioQuality)
+                SectionHeading(
+                    icon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                    title = "Audio quality",
+                    value = activeQualityLabel,
+                )
+                FlowRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = SonoraSpacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
+                ) {
+                    availableAudioQualities.forEach { option ->
+                        val isSelected = if (liveBitrateKbps != null) {
+                            option.bitrateKbps == liveBitrateKbps
+                        } else {
+                            audioQuality == option.quality
+                        }
+                        SonoraPillTab(
+                            label = "${option.bitrateKbps} kbps",
+                            selected = isSelected,
+                            onClick = { onSetAudioQuality(option.quality) },
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(SonoraSpacing.sm))
+            }
+
+            // ---- Audio path & output ----
+            run {
+                val sourceLabel = when {
+                    isLocal -> "Local audio file"
+                    song.isLive -> "Live radio stream"
+                    downloadItem?.status == DownloadStatus.COMPLETED -> "Offline downloaded track"
+                    else -> "YouTube Music adaptive stream"
+                }
+                val bitrateLabel = when {
+                    isLocal -> "Original file quality"
+                    song.isLive -> "Live stream"
+                    liveBitrateKbps != null -> "$liveBitrateKbps kbps (${qualityLabel(audioQuality)})"
+                    else -> qualityLabel(audioQuality)
+                }
+                Surface(
+                    shape = SonoraShapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = "Audio Path",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "Source: $sourceLabel",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Quality: $bitrateLabel • Speed: ${formatSpeed(playbackSpeed)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(SonoraSpacing.sm))
+            }
 
             // ---- Speed ----
             if (!song.isLive) {
@@ -348,6 +443,19 @@ fun DefaultPlaybackOptionsSheet(
             }
             Spacer(modifier = Modifier.height(SonoraSpacing.sm))
         }
+    }
+    if (showStoryCard) {
+        DefaultStoryCardSheet(
+            params = ShareLyricCardParams(
+                allLines = emptyList(),
+                initialIndex = 0,
+                trackTitle = song.title,
+                trackArtist = song.artist,
+                artworkUrl = song.artworkUrl,
+                accentColor = MaterialTheme.colorScheme.primary,
+                onDismiss = { showStoryCard = false },
+            ),
+        )
     }
 }
 

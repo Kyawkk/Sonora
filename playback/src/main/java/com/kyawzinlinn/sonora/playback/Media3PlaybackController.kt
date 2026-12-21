@@ -94,10 +94,6 @@ class Media3PlaybackController @Inject constructor(
             ) {
                 mediaController?.pause()
                 cancelSleepTimer()
-            } else if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && crossfadeSeconds > 0) {
-                startCrossfadeFadeIn()
-            } else if (crossfadeSeconds == 0) {
-                mediaController?.volume = 1f
             }
             syncSnapshotFromPlayer()
         }
@@ -115,6 +111,11 @@ class Media3PlaybackController @Inject constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            android.util.Log.w(
+                "Sonora.Playback",
+                "Media3 player error: ${error.errorCodeName} ${error.message}",
+                error,
+            )
             _snapshot.update {
                 it.copy(
                     status = PlaybackStatus.ERROR,
@@ -185,15 +186,23 @@ class Media3PlaybackController @Inject constructor(
         playQueue(listOf(track), startIndex = 0)
     }
 
-    override fun playQueue(tracks: List<PlaybackTrack>, startIndex: Int) {
+    override fun playQueue(tracks: List<PlaybackTrack>, startIndex: Int) =
+        playQueueAt(tracks, startIndex, startPositionMs = 0L, autoPlay = true)
+
+    override fun playQueueAt(
+        tracks: List<PlaybackTrack>,
+        startIndex: Int,
+        startPositionMs: Long,
+        autoPlay: Boolean,
+    ) {
         if (tracks.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
         withController { controller ->
             _snapshot.update { it.copy(error = null) }
-            controller.setMediaItems(tracks.map { it.toMediaItem() }, safeIndex, 0L)
+            controller.setMediaItems(tracks.map { it.toMediaItem() }, safeIndex, startPositionMs.coerceAtLeast(0L))
             controller.setPlaybackSpeed(playbackSpeed)
             controller.prepare()
-            controller.play()
+            if (autoPlay) controller.play() else controller.pause()
         }
     }
 
@@ -209,6 +218,43 @@ class Media3PlaybackController @Inject constructor(
                 )
                 controller.setPlaybackSpeed(playbackSpeed)
                 controller.prepare()
+            }
+        }
+    }
+
+    override fun replaceCurrentTrackUri(mediaUri: String, positionMs: Long, autoPlay: Boolean) {
+        withController { controller ->
+            val currentIndex = controller.currentMediaItemIndex
+            val snap = _snapshot.value
+            val current = snap.currentTrack ?: return@withController
+            if (currentIndex !in 0 until controller.mediaItemCount) return@withController
+            val safePositionMs = if (current.durationMs > 0L) {
+                positionMs.coerceIn(0L, current.durationMs)
+            } else {
+                positionMs.coerceAtLeast(0L)
+            }
+            val updatedTrack = current.copy(mediaUri = mediaUri)
+            val updatedQueue = snap.queue.mapIndexed { index, item ->
+                if (index == currentIndex) updatedTrack else item
+            }
+            _snapshot.update {
+                it.copy(
+                    currentTrack = updatedTrack,
+                    queue = updatedQueue,
+                    status = PlaybackStatus.BUFFERING,
+                    error = null,
+                )
+            }
+            controller.replaceMediaItem(currentIndex, updatedTrack.toMediaItem())
+            if (safePositionMs > 0L) {
+                controller.seekTo(currentIndex, safePositionMs)
+            }
+            controller.setPlaybackSpeed(playbackSpeed)
+            controller.prepare()
+            if (autoPlay) {
+                controller.play()
+            } else {
+                controller.pause()
             }
         }
     }
@@ -398,44 +444,17 @@ class Media3PlaybackController @Inject constructor(
         crossfadeSeconds = clamped
         crossfadeJob?.cancel()
         crossfadeFadeInJob?.cancel()
-        if (clamped == 0) {
-            withController { it.volume = 1f }
-            return
-        }
-        crossfadeJob = scope.launch {
-            while (isActive) {
-                val controller = mediaController
-                if (controller != null && controller.isPlaying && !(_snapshot.value.currentTrack?.isLiveStream == true)) {
-                    val duration = controller.duration
-                    val position = controller.currentPosition
-                    val crossfadeMs = clamped * 1_000L
-                    if (duration > crossfadeMs * 2 && position >= 0L) {
-                        val remaining = duration - position
-                        if (remaining in 1L..crossfadeMs && controller.hasNextMediaItem()) {
-                            val fraction = (remaining.toFloat() / crossfadeMs.toFloat()).coerceIn(0.22f, 1f)
-                            controller.volume = fraction
-                        } else if (!sleepFading && crossfadeFadeInJob?.isActive != true && controller.volume < 0.99f) {
-                            controller.volume = 1f
-                        }
-                    }
-                }
-                delay(120L)
+        withController { controller ->
+            val args = android.os.Bundle().apply {
+                putInt(SonoraPlaybackService.EXTRA_CROSSFADE_SECONDS, clamped)
             }
-        }
-    }
-
-    private fun startCrossfadeFadeIn() {
-        val fadeDurationMs = (crossfadeSeconds * 500L).coerceIn(400L, 3_000L)
-        crossfadeFadeInJob?.cancel()
-        crossfadeFadeInJob = scope.launch {
-            val steps = 12
-            val stepDelay = fadeDurationMs / steps
-            for (i in 1..steps) {
-                val vol = 0.25f + (0.75f * (i.toFloat() / steps))
-                mediaController?.volume = vol.coerceIn(0.25f, 1f)
-                delay(stepDelay)
+            controller.sendCustomCommand(
+                androidx.media3.session.SessionCommand(SonoraPlaybackService.ACTION_SET_CROSSFADE, android.os.Bundle.EMPTY),
+                args,
+            )
+            if (clamped == 0) {
+                controller.volume = 1f
             }
-            mediaController?.volume = 1f
         }
     }
 

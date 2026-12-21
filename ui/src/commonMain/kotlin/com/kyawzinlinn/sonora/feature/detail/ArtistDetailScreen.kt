@@ -286,13 +286,18 @@ fun ArtistDetailScreen(
                                                 contentPadding = carouselPadding(),
                                                 horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                                             ) {
-                                                items(detail.albums, key = { it.id }) { album ->
-                                                    PlaylistCarouselCard(
-                                                        playlist = album,
-                                                        onClick = { onPlaylistClick(album.id) },
+                                                items(detail.albums.size, key = { detail.albums[it].id }) { index ->
+                                                    val album = detail.albums[index]
+                                                    SonoraAnimatedListItem(
+                                                        index = index,
                                                         modifier = Modifier.animateItem(),
-                                                        sharedKey = "pl:albums:${album.id}",
-                                                    )
+                                                    ) {
+                                                        PlaylistCarouselCard(
+                                                            playlist = album,
+                                                            onClick = { onPlaylistClick(album.id) },
+                                                            sharedKey = "pl:albums:${album.id}",
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -308,13 +313,18 @@ fun ArtistDetailScreen(
                                                 contentPadding = carouselPadding(),
                                                 horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                                             ) {
-                                                items(detail.singles, key = { it.id }) { single ->
-                                                    PlaylistCarouselCard(
-                                                        playlist = single,
-                                                        onClick = { onPlaylistClick(single.id) },
+                                                items(detail.singles.size, key = { detail.singles[it].id }) { index ->
+                                                    val single = detail.singles[index]
+                                                    SonoraAnimatedListItem(
+                                                        index = index,
                                                         modifier = Modifier.animateItem(),
-                                                        sharedKey = "pl:singles:${single.id}",
-                                                    )
+                                                    ) {
+                                                        PlaylistCarouselCard(
+                                                            playlist = single,
+                                                            onClick = { onPlaylistClick(single.id) },
+                                                            sharedKey = "pl:singles:${single.id}",
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }

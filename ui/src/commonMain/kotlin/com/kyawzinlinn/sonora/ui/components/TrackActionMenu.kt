@@ -1,7 +1,5 @@
 package com.kyawzinlinn.sonora.ui.components
 
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
 import org.jetbrains.compose.resources.stringResource
 import com.kyawzinlinn.sonora.core.designsystem.resources.Res
 import com.kyawzinlinn.sonora.feature.player.LocalPlayerPlatformActions
@@ -75,6 +73,7 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
@@ -117,8 +116,12 @@ import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraMotion
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraShapes
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
+import com.kyawzinlinn.sonora.data.importexport.NearbyHandoffTrack
+import com.kyawzinlinn.sonora.data.importexport.NearbyPlaybackOffer
+import com.kyawzinlinn.sonora.data.importexport.WifiNearbyHub
 import com.kyawzinlinn.sonora.domain.model.SongItem
 import com.kyawzinlinn.sonora.domain.repository.LibraryPlaylist
+import com.kyawzinlinn.sonora.feature.player.PlaybackHandoffSheet
 import com.kyawzinlinn.sonora.feature.player.formatDurationMs
 
 import kotlinx.coroutines.launch
@@ -192,6 +195,7 @@ private fun TrackActionsSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var page by remember { mutableStateOf(SheetPage.Actions) }
+    var showHandoffSheet by remember { mutableStateOf(false) }
 
     val isLocal = song.id.startsWith("local:")
     val canShare = !isLocal && !song.isLive
@@ -204,7 +208,7 @@ private fun TrackActionsSheet(
     val msgAddedTemplate = stringResource(Res.string.track_action_added_to_playlist)
     val msgLinkCopied = stringResource(Res.string.track_action_link_copied)
     val platform = LocalPlayerPlatformActions.current
-    val clipboard = LocalClipboardManager.current
+    val copyToClipboard = rememberCopyToClipboard()
     val onResult: (TrackActionEvent) -> Unit = { event ->
         val message = when (event) {
             TrackActionEvent.PlayingNext -> msgPlayingNext
@@ -319,6 +323,13 @@ private fun TrackActionsSheet(
                             text = stringResource(Res.string.action_song_details),
                             onClick = { page = SheetPage.Details },
                         )
+                        if (!isLocal) {
+                            SheetRow(
+                                icon = Icons.Rounded.Devices,
+                                text = "Play on another device",
+                                onClick = { showHandoffSheet = true },
+                            )
+                        }
                         if (canShare) {
                             SheetRow(
                                 icon = Icons.Rounded.Share,
@@ -331,7 +342,7 @@ private fun TrackActionsSheet(
                                 icon = Icons.Rounded.Link,
                                 text = stringResource(Res.string.action_copy_link),
                                 onClick = { closeThen {
-                                        clipboard.setText(AnnotatedString(platform.trackLink(song.id)))
+                                        copyToClipboard(platform.trackLink(song.id))
                                         toast(msgLinkCopied)
                                     } },
                             )
@@ -366,6 +377,38 @@ private fun TrackActionsSheet(
                     }
                 }
             }
+    }
+
+    if (showHandoffSheet) {
+        PlaybackHandoffSheet(
+            offerProvider = {
+                NearbyPlaybackOffer(
+                    tracks = listOf(
+                        NearbyHandoffTrack(
+                            id = song.id,
+                            title = song.title,
+                            artist = song.artist,
+                            album = song.album,
+                            artworkUrl = song.artworkUrl,
+                            durationMs = song.durationMs,
+                            isLiveStream = song.isLive,
+                            artistId = song.artistId,
+                        ),
+                    ),
+                    currentIndex = 0,
+                    positionMs = 0L,
+                    isPlaying = true,
+                    deviceName = "Sonora",
+                    senderId = WifiNearbyHub.instanceId,
+                )
+            },
+            onHandoffAccepted = {
+                showHandoffSheet = false
+                closeThen {}
+            },
+            onShowMessage = { msg -> toast(msg) },
+            onDismiss = { showHandoffSheet = false },
+        )
     }
 }
 
@@ -541,7 +584,12 @@ fun PlaylistPickerPage(
                 )
             } else {
                 LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
-                    items(playlists, key = { it.id }) { playlist ->
+                    items(playlists.size, key = { playlists[it].id }) { index ->
+                        val playlist = playlists[index]
+                        com.kyawzinlinn.sonora.core.designsystem.component.SonoraAnimatedListItem(
+                            index = index,
+                            modifier = Modifier.animateItem(),
+                        ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
@@ -578,6 +626,7 @@ fun PlaylistPickerPage(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
+                        }
                         }
                     }
                 }

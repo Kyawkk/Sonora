@@ -33,6 +33,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.luminance
+import dev.chrisbanes.haze.HazeTint
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +46,7 @@ import com.kyawzinlinn.sonora.core.designsystem.resources.nav_home
 import com.kyawzinlinn.sonora.core.designsystem.resources.nav_library
 import com.kyawzinlinn.sonora.core.designsystem.resources.nav_search
 import com.kyawzinlinn.sonora.core.designsystem.resources.nav_settings
+import com.kyawzinlinn.sonora.ui.components.SonoraGlassStyle
 import com.kyawzinlinn.sonora.ui.components.sonoraFrostedGlass
 import dev.chrisbanes.haze.HazeState
 import org.jetbrains.compose.resources.StringResource
@@ -59,12 +64,25 @@ enum class AppTab(
     Settings(Res.string.nav_settings, Icons.Rounded.Settings, Icons.Outlined.Settings),
 }
 
-/** Frosted bottom bar, identical to the Android one (60 dp, hairline divider, icon + label). */
+/** Platform-agnostic nav item rendered by [SonoraBottomBar] and [SonoraNavRail]. */
+data class SonoraNavItem(
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val selected: Boolean,
+    val onClick: () -> Unit,
+)
+
+/** Frosted bottom bar (60 dp, hairline divider, icon + label) shared across all platforms. */
 @Composable
-fun SonoraBottomBar(selected: AppTab, onSelect: (AppTab) -> Unit, hazeState: HazeState?) {
+fun SonoraBottomBar(
+    items: List<SonoraNavItem>,
+    hazeState: HazeState?,
+    modifier: Modifier = Modifier,
+) {
     Surface(
         color = Color.Transparent,
-        modifier = Modifier.fillMaxWidth().sonoraFrostedGlass(hazeState = hazeState),
+        modifier = modifier.fillMaxWidth().sonoraFrostedGlass(hazeState = hazeState),
     ) {
         Column {
             HorizontalDivider(
@@ -76,10 +94,8 @@ fun SonoraBottomBar(selected: AppTab, onSelect: (AppTab) -> Unit, hazeState: Haz
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AppTab.entries.forEach { tab ->
-                    val isSelected = tab == selected
-                    val label = stringResource(tab.label)
-                    val tint = if (isSelected) {
+                items.forEach { item ->
+                    val tint = if (item.selected) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -90,22 +106,22 @@ fun SonoraBottomBar(selected: AppTab, onSelect: (AppTab) -> Unit, hazeState: Haz
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
-                                onClick = { onSelect(tab) },
+                                onClick = item.onClick,
                             )
                             .padding(vertical = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         Icon(
-                            imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
-                            contentDescription = label,
+                            imageVector = if (item.selected) item.selectedIcon else item.unselectedIcon,
+                            contentDescription = item.label,
                             tint = tint,
                             modifier = Modifier.size(22.dp),
                         )
                         Text(
-                            text = label,
+                            text = item.label,
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                fontWeight = if (item.selected) FontWeight.SemiBold else FontWeight.Medium,
                             ),
                             color = tint,
                         )
@@ -116,32 +132,76 @@ fun SonoraBottomBar(selected: AppTab, onSelect: (AppTab) -> Unit, hazeState: Haz
     }
 }
 
-/** Frosted navigation rail for wide windows (Desktop, iPad), like Android tablets. */
 @Composable
-fun SonoraNavRail(selected: AppTab, onSelect: (AppTab) -> Unit, hazeState: HazeState?) {
+fun SonoraBottomBar(selected: AppTab, onSelect: (AppTab) -> Unit, hazeState: HazeState?) {
+    val items = AppTab.entries.map { tab ->
+        SonoraNavItem(
+            label = stringResource(tab.label),
+            selectedIcon = tab.selectedIcon,
+            unselectedIcon = tab.unselectedIcon,
+            selected = tab == selected,
+            onClick = { onSelect(tab) },
+        )
+    }
+    SonoraBottomBar(items = items, hazeState = hazeState)
+}
+
+/** Frosted navigation rail for wide windows (Android tablets, Desktop, iPad). */
+@Composable
+fun SonoraNavRail(
+    items: List<SonoraNavItem>,
+    hazeState: HazeState?,
+    modifier: Modifier = Modifier,
+) {
+    val hairline = MaterialTheme.colorScheme.outlineVariant
     NavigationRail(
         containerColor = Color.Transparent,
-        modifier = Modifier
+        modifier = modifier
             .width(80.dp)
             .fillMaxHeight()
-            .sonoraFrostedGlass(hazeState = hazeState)
+            .sonoraFrostedGlass(hazeState = hazeState, style = SonoraGlassStyle.UltraThin)
+            .drawBehind {
+                drawLine(
+                    color = hairline.copy(alpha = 0.12f),
+                    start = Offset(size.width - 0.5f, 0f),
+                    end = Offset(size.width - 0.5f, size.height),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        AppTab.entries.forEach { tab ->
-            val isSelected = tab == selected
-            val label = stringResource(tab.label)
+        items.forEach { item ->
             NavigationRailItem(
-                selected = isSelected,
-                onClick = { onSelect(tab) },
+                selected = item.selected,
+                onClick = item.onClick,
                 icon = {
                     Icon(
-                        imageVector = if (isSelected) tab.selectedIcon else tab.unselectedIcon,
-                        contentDescription = label,
+                        imageVector = if (item.selected) item.selectedIcon else item.unselectedIcon,
+                        contentDescription = item.label,
                     )
                 },
-                label = { Text(label) },
+                label = { Text(item.label) },
             )
         }
     }
+}
+
+@Composable
+fun SonoraNavRail(
+    selected: AppTab,
+    onSelect: (AppTab) -> Unit,
+    hazeState: HazeState?,
+    modifier: Modifier = Modifier,
+) {
+    val items = AppTab.entries.map { tab ->
+        SonoraNavItem(
+            label = stringResource(tab.label),
+            selectedIcon = tab.selectedIcon,
+            unselectedIcon = tab.unselectedIcon,
+            selected = tab == selected,
+            onClick = { onSelect(tab) },
+        )
+    }
+    SonoraNavRail(items = items, hazeState = hazeState, modifier = modifier)
 }

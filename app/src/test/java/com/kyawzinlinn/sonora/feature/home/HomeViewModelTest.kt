@@ -98,6 +98,7 @@ class HomeViewModelTest {
         override fun playTrack(track: PlaybackTrack) {}
         override fun playQueue(tracks: List<PlaybackTrack>, startIndex: Int) {}
         override fun restoreQueue(tracks: List<PlaybackTrack>, startIndex: Int, positionMs: Long) {}
+        override fun replaceCurrentTrackUri(mediaUri: String, positionMs: Long, autoPlay: Boolean) {}
         override fun addToQueue(track: PlaybackTrack) {}
         override fun playNext(track: PlaybackTrack) {}
         override fun removeFromQueue(index: Int) {}

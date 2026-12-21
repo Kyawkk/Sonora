@@ -6,9 +6,12 @@ import android.os.StatFs
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.kyawzinlinn.sonora.data.local.OfflineArtworkStore
 import com.kyawzinlinn.sonora.data.local.dao.LibraryDao
 import com.kyawzinlinn.sonora.data.local.entity.DownloadEntity
 import com.kyawzinlinn.sonora.data.local.entity.DownloadStatus
+import com.kyawzinlinn.sonora.data.lyrics.LyricsRepository
+import com.kyawzinlinn.sonora.data.lyrics.OfflineLyricsStore
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
 import com.kyawzinlinn.sonora.domain.model.AppResult
 import com.kyawzinlinn.sonora.domain.model.AudioQualityConfig
@@ -35,6 +38,9 @@ class DownloadTrackWorker @AssistedInject constructor(
     private val okHttpClient: OkHttpClient,
     private val preferencesRepository: UserPreferencesRepository,
     private val streamHeadersHolder: StreamHeadersHolder,
+    private val lyricsRepository: LyricsRepository,
+    private val offlineLyricsStore: OfflineLyricsStore,
+    private val offlineArtworkStore: OfflineArtworkStore,
 ) : CoroutineWorker(appContext, workerParams) {
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
@@ -101,6 +107,14 @@ class DownloadTrackWorker @AssistedInject constructor(
                         totalBytes = if (outcome.totalBytes > 0L) outcome.totalBytes else outcome.downloadedBytes,
                         localPath = targetFile.absolutePath,
                     )
+                    offlineLyricsStore.prefetchIfMissing(
+                        trackId = trackId,
+                        title = existing.title,
+                        artist = existing.artist,
+                        durationMs = existing.durationMs,
+                        lyricsRepository = lyricsRepository,
+                    )
+                    offlineArtworkStore.prefetchIfMissing(trackId, existing.artworkUrl)
                     Result.success()
                 }
             }

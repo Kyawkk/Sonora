@@ -1,7 +1,9 @@
 package com.kyawzinlinn.sonora.playback.equalizer
 
+import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
+import android.media.audiofx.Virtualizer
 import com.kyawzinlinn.sonora.playback.AudioSessionHolder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +25,12 @@ enum class EqualizerPreset(val id: String, val label: String) {
     ROCK("rock", "Rock"),
     POP("pop", "Pop"),
     ELECTRONIC("electronic", "Electronic"),
+    JAZZ("jazz", "Jazz"),
+    CLASSICAL("classical", "Classical"),
+    HIP_HOP("hipHop", "Hip-Hop"),
+    ACOUSTIC("acoustic", "Acoustic"),
+    LOUDNESS("loudness", "Loudness"),
+    NIGHT("night", "Night"),
 }
 
 data class EqualizerBandUi(
@@ -36,6 +44,13 @@ data class EqualizerState(
     val isEnabled: Boolean = false,
     val bands: List<EqualizerBandUi> = emptyList(),
     val activePreset: EqualizerPreset? = EqualizerPreset.BALANCED,
+    val minLevelDb: Float = -15f,
+    val maxLevelDb: Float = 15f,
+    val isBassBoostSupported: Boolean = false,
+    val bassBoostStrength: Float = 0f, // 0.0 .. 1.0
+    val isVirtualizerSupported: Boolean = false,
+    val virtualizerStrength: Float = 0f, // 0.0 .. 1.0
+    val loudnessGainDb: Float = 0f, // 0.0 .. 10.0 dB
 )
 
 @Singleton
@@ -44,6 +59,8 @@ class SonoraEqualizerManager @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var equalizer: Equalizer? = null
+    private var bassBoost: BassBoost? = null
+    private var virtualizer: Virtualizer? = null
     private var loudnessEnhancer: LoudnessEnhancer? = null
     private var minLevelMb: Short = -1500
     private var maxLevelMb: Short = 1500
@@ -53,6 +70,9 @@ class SonoraEqualizerManager @Inject constructor(
 
     private var desiredEnabled = false
     private var desiredBandGains = emptyList<Float>()
+    private var desiredBassBoost = 0f
+    private var desiredVirtualizer = 0f
+    private var desiredLoudnessGainDb = 0f
     private var desiredNormalizeVolume = false
 
     init {
@@ -95,30 +115,71 @@ class SonoraEqualizerManager @Inject constructor(
                     isSupported = true,
                     isEnabled = desiredEnabled,
                     bands = bands,
+                    minLevelDb = minLevelMb / 100f,
+                    maxLevelDb = maxLevelMb / 100f,
                 )
             }
         } catch (_: Throwable) {
             equalizer = null
             _state.update { it.copy(isSupported = false, isEnabled = false) }
         }
+
+        val bassOk = runCatching {
+            val bb = BassBoost(0, sessionId)
+            bb.enabled = desiredEnabled && desiredBassBoost > 0.01f
+            if (bb.strengthSupported) {
+                bb.setStrength((desiredBassBoost * 1000f).roundToInt().coerceIn(0, 1000).toShort())
+            }
+            bassBoost = bb
+            bb.strengthSupported
+        }.getOrElse {
+            bassBoost = null
+            false
+        }
+
+        val virtOk = runCatching {
+            val virt = Virtualizer(0, sessionId)
+            virt.enabled = desiredEnabled && desiredVirtualizer > 0.01f
+            if (virt.strengthSupported) {
+                virt.setStrength((desiredVirtualizer * 1000f).roundToInt().coerceIn(0, 1000).toShort())
+            }
+            virtualizer = virt
+            virt.strengthSupported
+        }.getOrElse {
+            virtualizer = null
+            false
+        }
+
         runCatching {
             val enhancer = LoudnessEnhancer(sessionId)
-            enhancer.setTargetGain(400)
-            enhancer.enabled = desiredNormalizeVolume
+            applyLoudnessToEngine(enhancer)
             loudnessEnhancer = enhancer
         }.onFailure {
             loudnessEnhancer = null
+        }
+
+        _state.update {
+            it.copy(
+                isBassBoostSupported = bassOk,
+                bassBoostStrength = desiredBassBoost,
+                isVirtualizerSupported = virtOk,
+                virtualizerStrength = desiredVirtualizer,
+                loudnessGainDb = desiredLoudnessGainDb,
+            )
         }
     }
 
     fun setNormalizeVolume(enabled: Boolean) {
         desiredNormalizeVolume = enabled
-        runCatching { loudnessEnhancer?.enabled = enabled }
+        loudnessEnhancer?.let { applyLoudnessToEngine(it) }
     }
 
     fun setEnabled(enabled: Boolean) {
         desiredEnabled = enabled
         runCatching { equalizer?.enabled = enabled }
+        runCatching { bassBoost?.enabled = enabled && desiredBassBoost > 0.01f }
+        runCatching { virtualizer?.enabled = enabled && desiredVirtualizer > 0.01f }
+        loudnessEnhancer?.let { applyLoudnessToEngine(it) }
         _state.update { it.copy(isEnabled = enabled) }
     }
 
@@ -140,6 +201,41 @@ class SonoraEqualizerManager @Inject constructor(
         }
     }
 
+    fun setBassBoostStrength(strength: Float) {
+        val clamped = strength.coerceIn(0f, 1f)
+        desiredBassBoost = clamped
+        runCatching {
+            bassBoost?.let { bb ->
+                bb.enabled = desiredEnabled && clamped > 0.01f
+                if (bb.strengthSupported) {
+                    bb.setStrength((clamped * 1000f).roundToInt().coerceIn(0, 1000).toShort())
+                }
+            }
+        }
+        _state.update { it.copy(bassBoostStrength = clamped) }
+    }
+
+    fun setVirtualizerStrength(strength: Float) {
+        val clamped = strength.coerceIn(0f, 1f)
+        desiredVirtualizer = clamped
+        runCatching {
+            virtualizer?.let { virt ->
+                virt.enabled = desiredEnabled && clamped > 0.01f
+                if (virt.strengthSupported) {
+                    virt.setStrength((clamped * 1000f).roundToInt().coerceIn(0, 1000).toShort())
+                }
+            }
+        }
+        _state.update { it.copy(virtualizerStrength = clamped) }
+    }
+
+    fun setLoudnessGainDb(gainDb: Float) {
+        val clamped = gainDb.coerceIn(0f, 10f)
+        desiredLoudnessGainDb = clamped
+        loudnessEnhancer?.let { applyLoudnessToEngine(it) }
+        _state.update { it.copy(loudnessGainDb = clamped) }
+    }
+
     fun applyPreset(preset: EqualizerPreset) {
         val bandCount = desiredBandGains.size.takeIf { it > 0 } ?: 5
         val gains = presetGains(preset, bandCount)
@@ -152,7 +248,10 @@ class SonoraEqualizerManager @Inject constructor(
                     eq.setBandLevel(idx.toShort(), normalizedToMillibels(norm))
                 }
             }
+            bassBoost?.enabled = desiredBassBoost > 0.01f
+            virtualizer?.enabled = desiredVirtualizer > 0.01f
         }
+        loudnessEnhancer?.let { applyLoudnessToEngine(it) }
         _state.update { current ->
             current.copy(
                 isEnabled = true,
@@ -164,6 +263,31 @@ class SonoraEqualizerManager @Inject constructor(
         }
     }
 
+    fun reset() {
+        desiredBassBoost = 0f
+        desiredVirtualizer = 0f
+        desiredLoudnessGainDb = 0f
+        runCatching {
+            bassBoost?.let {
+                it.setStrength(0)
+                it.enabled = false
+            }
+            virtualizer?.let {
+                it.setStrength(0)
+                it.enabled = false
+            }
+        }
+        loudnessEnhancer?.let { applyLoudnessToEngine(it) }
+        applyPreset(EqualizerPreset.BALANCED)
+        _state.update {
+            it.copy(
+                bassBoostStrength = 0f,
+                virtualizerStrength = 0f,
+                loudnessGainDb = 0f,
+            )
+        }
+    }
+
     fun release() {
         releaseEqualizer()
     }
@@ -171,8 +295,22 @@ class SonoraEqualizerManager @Inject constructor(
     private fun releaseEqualizer() {
         runCatching { equalizer?.release() }
         equalizer = null
+        runCatching { bassBoost?.release() }
+        bassBoost = null
+        runCatching { virtualizer?.release() }
+        virtualizer = null
         runCatching { loudnessEnhancer?.release() }
         loudnessEnhancer = null
+    }
+
+    private fun applyLoudnessToEngine(enhancer: LoudnessEnhancer) {
+        runCatching {
+            val eqBoostMb = if (desiredEnabled) (desiredLoudnessGainDb * 100f).roundToInt() else 0
+            val normBoostMb = if (desiredNormalizeVolume) 400 else 0
+            val totalMb = (eqBoostMb + normBoostMb).coerceIn(0, 1400)
+            enhancer.setTargetGain(totalMb)
+            enhancer.enabled = totalMb > 0
+        }
     }
 
     private fun normalizedToMillibels(norm: Float): Short {
@@ -192,6 +330,12 @@ class SonoraEqualizerManager @Inject constructor(
             EqualizerPreset.ROCK -> listOf(0.55f, 0.25f, -0.15f, 0.3f, 0.55f)
             EqualizerPreset.POP -> listOf(-0.15f, 0.25f, 0.5f, 0.25f, -0.15f)
             EqualizerPreset.ELECTRONIC -> listOf(0.65f, 0.35f, -0.1f, 0.35f, 0.6f)
+            EqualizerPreset.JAZZ -> listOf(0.35f, 0.15f, -0.2f, 0.2f, 0.4f)
+            EqualizerPreset.CLASSICAL -> listOf(0.4f, 0.2f, -0.1f, 0.25f, 0.45f)
+            EqualizerPreset.HIP_HOP -> listOf(0.7f, 0.45f, 0f, 0.15f, 0.3f)
+            EqualizerPreset.ACOUSTIC -> listOf(0.35f, 0.2f, 0.15f, 0.3f, 0.25f)
+            EqualizerPreset.LOUDNESS -> listOf(0.55f, 0.2f, -0.15f, 0.2f, 0.5f)
+            EqualizerPreset.NIGHT -> listOf(-0.35f, 0.1f, 0.35f, 0.15f, -0.3f)
         }
         return List(bandCount) { idx ->
             val mapped = (idx.toFloat() / (bandCount - 1).coerceAtLeast(1)) * (template.lastIndex)

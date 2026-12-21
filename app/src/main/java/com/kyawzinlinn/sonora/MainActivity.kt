@@ -2,9 +2,13 @@ package com.kyawzinlinn.sonora
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import com.kyawzinlinn.sonora.common.AppLocale
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -32,6 +36,10 @@ class MainActivity : ComponentActivity() {
     @Volatile
     private var firstFrameReady = false
 
+    private val localNetworkPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { _ -> }
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
     }
@@ -46,6 +54,12 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             appViewModel.handleIncomingIntent(intent)
         }
+        if (Build.VERSION.SDK_INT >= 37 &&
+            ContextCompat.checkSelfPermission(this, "android.permission.ACCESS_LOCAL_NETWORK") !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            localNetworkPermissionLauncher.launch("android.permission.ACCESS_LOCAL_NETWORK")
+        }
         setContent {
             androidx.compose.runtime.LaunchedEffect(Unit) { firstFrameReady = true }
             val prefs by appViewModel.appPreferences.collectAsStateWithLifecycle()
@@ -54,6 +68,8 @@ class MainActivity : ComponentActivity() {
             val isCurrentTrackLiked by playbackViewModel.isCurrentTrackLiked.collectAsStateWithLifecycle()
             val currentDownload by playbackViewModel.currentDownload.collectAsStateWithLifecycle()
             val upcomingSongs by playbackViewModel.upcoming.collectAsStateWithLifecycle()
+            val liveBitrateKbps by playbackViewModel.currentStreamBitrateKbps.collectAsStateWithLifecycle()
+            val availableAudioQualities by playbackViewModel.availableAudioQualities.collectAsStateWithLifecycle()
             val pendingPlaylistId by appViewModel.pendingPlaylistRoute.collectAsStateWithLifecycle()
             val pendingArtistId by appViewModel.pendingArtistRoute.collectAsStateWithLifecycle()
             val openNowPlayingRequest by appViewModel.openNowPlayingRequest.collectAsStateWithLifecycle()
@@ -146,21 +162,52 @@ class MainActivity : ComponentActivity() {
                     windowSizeClass = windowSizeClass,
                     isOfflineMode = prefs.offlineMode,
                     audioQualityLabel = if (prefs.showAudioQualityBadge) {
-                        when (prefs.audioQuality) {
-                            AudioQualityConfig.LOW -> "LOW"
-                            AudioQualityConfig.MEDIUM -> "MED"
-                            AudioQualityConfig.HIGH -> "HIGH"
+                        liveBitrateKbps?.let { "$it kbps" } ?: when (prefs.audioQuality) {
+                            AudioQualityConfig.LOW -> "48 kbps"
+                            AudioQualityConfig.MEDIUM -> "128 kbps"
+                            AudioQualityConfig.HIGH -> "256 kbps"
                         }
                     } else {
                         null
                     },
+                    audioQuality = prefs.audioQuality,
+                    liveBitrateKbps = liveBitrateKbps,
+                    availableAudioQualities = availableAudioQualities,
+                    onSetAudioQuality = playbackViewModel::setAudioQuality,
                     playbackSnapshot = playbackSnapshot,
+                    enrichedArtworkUrl = playbackViewModel.enrichedArtwork.collectAsStateWithLifecycle().value
+                        ?.takeIf { it.first == playbackSnapshot.currentTrack?.id }
+                        ?.second,
                     positionFlow = playbackViewModel.positionFlow,
                     lyricsState = lyricsState,
                     isCurrentTrackLiked = isCurrentTrackLiked,
                     currentDownload = currentDownload,
                     onDownloadCurrentTrack = playbackViewModel::downloadCurrentTrack,
+                    onBuildHandoffOffer = {
+                        val model = android.os.Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android"
+                        playbackViewModel.buildHandoffOffer(model)
+                    },
+                    onHandoffAccepted = playbackViewModel::pauseForHandoff,
                     overlay = {
+                        com.kyawzinlinn.sonora.feature.importspotify.IncomingNearbyPlaylistHandler(
+                            onShowMessage = { msg ->
+                                android.widget.Toast.makeText(this@MainActivity, msg, android.widget.Toast.LENGTH_SHORT).show()
+                            },
+                        )
+                        com.kyawzinlinn.sonora.feature.player.IncomingPlaybackHandoffHandler(
+                            onAcceptOffer = { offer ->
+                                appViewModel.requestOpenNowPlaying()
+                                playbackViewModel.acceptPlaybackHandoff(offer) { err ->
+                                    android.widget.Toast.makeText(this@MainActivity, err.userMessage, android.widget.Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                        )
+                        com.kyawzinlinn.sonora.feature.auth.IncomingAuthSyncHandler(
+                            authManager = org.koin.compose.koinInject(),
+                            onSignedIn = {
+                                android.widget.Toast.makeText(this@MainActivity, "Google account synced", android.widget.Toast.LENGTH_SHORT).show()
+                            },
+                        )
                         if (!prefs.disclaimerAccepted) {
                             com.kyawzinlinn.sonora.ui.components.DisclaimerDialog(
                                 onConfirm = appViewModel::acceptDisclaimer,

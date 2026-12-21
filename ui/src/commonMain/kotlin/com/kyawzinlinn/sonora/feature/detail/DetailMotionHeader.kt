@@ -15,17 +15,30 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import com.kyawzinlinn.sonora.core.designsystem.component.verticalFadingEdge
+import com.kyawzinlinn.sonora.ui.components.sonoraFrostedGlass
+import dev.chrisbanes.haze.HazeProgressive
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -34,7 +47,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import com.kyawzinlinn.sonora.ui.components.LocalHazeState
@@ -43,6 +61,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,11 +69,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalDensity
 import org.jetbrains.compose.resources.stringResource
@@ -98,6 +121,8 @@ import com.kyawzinlinn.sonora.ui.components.ImmersiveArtworkBackground
 import com.kyawzinlinn.sonora.ui.components.ImmersiveArtworkTheme
 import com.kyawzinlinn.sonora.ui.components.LightSystemBarIconsWhile
 
+private val LocalDetailHazeState = androidx.compose.runtime.compositionLocalOf<dev.chrisbanes.haze.HazeState?> { null }
+
 @Composable
 fun DetailAtmosphericBackdrop(
     artworkUrl: String?,
@@ -108,6 +133,7 @@ fun DetailAtmosphericBackdrop(
         imageUrl = artworkUrl,
         fallbackColor = MaterialTheme.colorScheme.primary,
     )
+    val detailHazeState = rememberHazeState()
     // Same immersive album-art look as Now Playing: always dark, tinted by the artwork, with
     // white status-bar icons while the page is showing.
     LightSystemBarIconsWhile()
@@ -119,8 +145,12 @@ fun DetailAtmosphericBackdrop(
                 artworkUrl = artworkUrl,
                 accent = accent,
                 bottomShade = 0.8f,
+                modifier = Modifier.hazeSource(state = detailHazeState),
             )
-            CompositionLocalProvider(LocalDetailAccentColor provides accent) {
+            CompositionLocalProvider(
+                LocalDetailAccentColor provides accent,
+                LocalDetailHazeState provides detailHazeState,
+            ) {
                 content()
             }
         }
@@ -205,8 +235,48 @@ private fun DetailMotionScaffoldContent(
     val density = LocalDensity.current
     val maxCollapsePx = with(density) { (expandedHeight - collapsedHeight).toPx() }.coerceAtLeast(1f)
     var collapseOffsetPx by remember { mutableFloatStateOf(0f) }
+    var scrollGestureToken by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
 
-    val nestedScrollConnection = remember(maxCollapsePx) {
+    LaunchedEffect(maxCollapsePx) {
+        collapseOffsetPx = collapseOffsetPx.coerceIn(0f, maxCollapsePx)
+    }
+
+    suspend fun snapHeader(velocityY: Float) {
+        val current = collapseOffsetPx
+        val shouldSnap = (current > 0f && current < maxCollapsePx) ||
+            (current >= maxCollapsePx && velocityY > 250f) ||
+            (current <= 0f && velocityY < -250f)
+        if (!shouldSnap) return
+        val target = when {
+            velocityY < -250f -> maxCollapsePx
+            velocityY > 250f -> 0f
+            current >= maxCollapsePx * 0.4f -> maxCollapsePx
+            else -> 0f
+        }
+        if (target != current) {
+            AnimationState(initialValue = current).animateTo(
+                targetValue = target,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            ) {
+                collapseOffsetPx = value
+            }
+        }
+    }
+
+    // Desktop mouse-wheel / trackpad scrolls don't always emit a fling event; snap once scrolling settles.
+    LaunchedEffect(scrollGestureToken) {
+        if (scrollGestureToken == 0) return@LaunchedEffect
+        delay(140L)
+        if (collapseOffsetPx > 0f && collapseOffsetPx < maxCollapsePx) {
+            snapHeader(0f)
+        }
+    }
+
+    val nestedScrollConnection = remember(maxCollapsePx, listState) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 val delta = available.y
@@ -214,6 +284,14 @@ private fun DetailMotionScaffoldContent(
                     val prev = collapseOffsetPx
                     val next = (prev - delta).coerceIn(0f, maxCollapsePx)
                     collapseOffsetPx = next
+                    scrollGestureToken++
+                    return Offset(0f, prev - next)
+                }
+                if (delta > 0f && collapseOffsetPx > 0f && !listState.canScrollBackward) {
+                    val prev = collapseOffsetPx
+                    val next = (prev - delta).coerceIn(0f, maxCollapsePx)
+                    collapseOffsetPx = next
+                    scrollGestureToken++
                     return Offset(0f, prev - next)
                 }
                 return Offset.Zero
@@ -229,40 +307,78 @@ private fun DetailMotionScaffoldContent(
                     val prev = collapseOffsetPx
                     val next = (prev - delta).coerceIn(0f, maxCollapsePx)
                     collapseOffsetPx = next
+                    scrollGestureToken++
                     return Offset(0f, prev - next)
                 }
                 return Offset.Zero
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                val current = collapseOffsetPx
-                if (current > 0f && current < maxCollapsePx) {
-                    val target = when {
-                        available.y < -400f -> maxCollapsePx
-                        available.y > 400f -> 0f
-                        current >= maxCollapsePx * 0.4f -> maxCollapsePx
-                        else -> 0f
-                    }
-                    AnimationState(initialValue = current).animateTo(
-                        targetValue = target,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = Spring.StiffnessMediumLow,
-                        ),
-                    ) {
-                        collapseOffsetPx = value
-                    }
-                }
-                return Velocity.Zero
+                val before = collapseOffsetPx
+                snapHeader(available.y)
+                return if (collapseOffsetPx != before) available else Velocity.Zero
             }
         }
     }
 
-    Column(
+    val headerDragState = rememberDraggableState { delta ->
+        collapseOffsetPx = (collapseOffsetPx - delta).coerceIn(0f, maxCollapsePx)
+        scrollGestureToken++
+    }
+
+    val wheelStepPx = with(density) { 48.dp.toPx() }
+    val headerHazeState = LocalDetailHazeState.current ?: rememberHazeState()
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .nestedScroll(nestedScrollConnection),
+            .nestedScroll(nestedScrollConnection)
+            .pointerInput(maxCollapsePx, listState, wheelStepPx) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Final)
+                        if (event.type == PointerEventType.Scroll) {
+                            val change = event.changes.firstOrNull() ?: continue
+                            if (change.isConsumed) continue
+                            val dy = change.scrollDelta.y
+                            if (dy == 0f) continue
+                            val deltaAvailableY = -dy * wheelStepPx
+                            if (deltaAvailableY < 0f && collapseOffsetPx < maxCollapsePx) {
+                                collapseOffsetPx = (collapseOffsetPx - deltaAvailableY).coerceIn(0f, maxCollapsePx)
+                                scrollGestureToken++
+                                change.consume()
+                            } else if (deltaAvailableY > 0f && collapseOffsetPx > 0f && !listState.canScrollBackward) {
+                                collapseOffsetPx = (collapseOffsetPx - deltaAvailableY).coerceIn(0f, maxCollapsePx)
+                                scrollGestureToken++
+                                change.consume()
+                            }
+                        }
+                    }
+                }
+            },
     ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationY = (maxCollapsePx - collapseOffsetPx).coerceAtLeast(0f)
+                }
+                .hazeSource(state = headerHazeState)
+                .verticalFadingEdge(
+                    listState = listState,
+                    topEdgeLength = 0.dp,
+                    bottomEdgeLength = 40.dp,
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            contentPadding = PaddingValues(
+                top = statusBarTop + collapsedHeight + 8.dp,
+                bottom = SonoraSpacing.lg + LocalMiniPlayerBottomPadding.current,
+            ),
+            content = listContent,
+        )
+
+        val progressProvider = { (collapseOffsetPx / maxCollapsePx).coerceIn(0f, 1f) }
         DetailMotionHeader(
             sharedKey = sharedKey,
             title = title,
@@ -272,19 +388,25 @@ private fun DetailMotionScaffoldContent(
             artworkSize = artworkSize,
             expandedHeight = expandedHeight,
             collapsedHeight = collapsedHeight,
-            progressProvider = { (collapseOffsetPx / maxCollapsePx).coerceIn(0f, 1f) },
+            progressProvider = progressProvider,
             onBackClick = onBackClick,
             actionsContent = actionsContent,
-        )
-
-        LazyColumn(
-            state = listState,
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            contentPadding = PaddingValues(bottom = SonoraSpacing.lg + LocalMiniPlayerBottomPadding.current),
-            content = listContent,
+                .align(Alignment.TopCenter)
+                .sonoraFrostedGlass(hazeState = headerHazeState) {
+                    val raw = progressProvider().coerceIn(0f, 1f)
+                    alpha = raw * raw * (3f - 2f * raw)
+                    progressive = HazeProgressive.verticalGradient(
+                        startIntensity = 1f,
+                        endIntensity = 0f,
+                    )
+                }
+                .padding(bottom = 12.dp)
+                .draggable(
+                    state = headerDragState,
+                    orientation = Orientation.Vertical,
+                    onDragStopped = { velocity -> scope.launch { snapHeader(velocity) } },
+                ),
         )
     }
 }
@@ -302,6 +424,7 @@ private fun DetailMotionHeader(
     progressProvider: () -> Float,
     onBackClick: () -> Unit,
     actionsContent: @Composable (progress: Float) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val progress = progressProvider()
     val isCollapsed by remember { derivedStateOf { progressProvider() > 0.65f } }
@@ -315,7 +438,7 @@ private fun DetailMotionHeader(
         progress = progress,
         hasSubtitle = hasSubtitle,
         artworkSize = artworkSize,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
             .height(headerHeight),
@@ -389,120 +512,6 @@ private fun DetailMotionHeader(
     }
 }
 
-/** Width at which detail pages switch to a pinned side panel next to the scrolling content. */
-val DetailTwoPaneMinWidth = 840.dp
-val DetailSidePaneWidth = 360.dp
-
-/**
- * Wide-screen detail page (tablets, landscape, foldables): artwork, title and actions stay pinned
- * in a side panel while the content scrolls beside it. Phones keep [DetailMotionScaffold].
- */
-@Composable
-fun DetailTwoPaneScaffold(
-    title: String,
-    artworkUrl: String?,
-    artworkShape: Shape,
-    onBackClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-    artworkSize: Dp = 220.dp,
-    sharedKey: String? = null,
-    onRefresh: (() -> Unit)? = null,
-    isRefreshing: Boolean = false,
-    listState: LazyListState = rememberLazyListState(),
-    actionsContent: @Composable () -> Unit,
-    /** Extra pinned content under the actions (for example an About text). */
-    sidePaneExtra: @Composable () -> Unit = {},
-    listContent: LazyListScope.() -> Unit,
-) {
-    val accent = LocalDetailAccentColor.current.takeOrElse { MaterialTheme.colorScheme.primary }
-    val page: @Composable () -> Unit = {
-        Row(modifier = Modifier.fillMaxSize()) {
-            // Pinned side panel. Content inside it has no centring gutter.
-            CompositionLocalProvider(LocalContentGutter provides 0.dp) {
-                Column(
-                    modifier = Modifier
-                        .width(DetailSidePaneWidth)
-                        .fillMaxSize()
-                        .statusBarsPadding()
-                        .verticalScroll(rememberScrollState())
-                        .padding(bottom = SonoraSpacing.lg + LocalMiniPlayerBottomPadding.current),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    IconButton(
-                        onClick = onBackClick,
-                        modifier = Modifier
-                            .align(Alignment.Start)
-                            .padding(start = 4.dp, top = 8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(Res.string.action_back),
-                        )
-                    }
-                    Spacer(Modifier.height(SonoraSpacing.xs))
-                    ArtworkThumbnail(
-                        imageUrl = artworkUrl,
-                        contentDescription = title,
-                        size = artworkSize,
-                        shape = artworkShape,
-                        modifier = Modifier
-                            .sharedArtwork(sharedKey, artworkShape)
-                            .shadow(
-                                elevation = 28.dp,
-                                shape = artworkShape,
-                                ambientColor = accent,
-                                spotColor = accent,
-                            ),
-                    )
-                    Spacer(Modifier.height(SonoraSpacing.md))
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.3).sp,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = SonoraSpacing.lg),
-                    )
-                    if (!subtitle.isNullOrBlank()) {
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = SonoraSpacing.lg, vertical = 4.dp),
-                        )
-                    }
-                    Spacer(Modifier.height(SonoraSpacing.sm))
-                    Box(modifier = Modifier.padding(horizontal = SonoraSpacing.sm)) { actionsContent() }
-                    Spacer(Modifier.height(SonoraSpacing.md))
-                    sidePaneExtra()
-                }
-            }
-            // Scrolling content, centred within its own width.
-            BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxSize()) {
-                CompositionLocalProvider(LocalContentGutter provides contentGutterFor(maxWidth)) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        contentPadding = PaddingValues(
-                            top = SonoraSpacing.lg,
-                            bottom = SonoraSpacing.lg + LocalMiniPlayerBottomPadding.current,
-                        ),
-                        content = listContent,
-                    )
-                }
-            }
-        }
-    }
-    if (onRefresh == null) page() else DetailPullToRefresh(isRefreshing = isRefreshing, onRefresh = onRefresh) { page() }
-}
-
 /** Artwork colour of the current detail page; tint buttons and accents with it. */
 val LocalDetailAccentColor = staticCompositionLocalOf { Color.Unspecified }
 
@@ -515,7 +524,7 @@ fun defaultExpandedHeight(artworkSize: Dp, hasSubtitle: Boolean, hasActions: Boo
 /** Pull-to-refresh for detail pages, with the spinner kept below the status bar. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DetailPullToRefresh(
+internal fun DetailPullToRefresh(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     content: @Composable () -> Unit,
@@ -608,7 +617,8 @@ private fun DetailHeaderLayout(
 
         val bigArt = artworkSize.roundToPx()
         val smallArt = 38.dp.roundToPx()
-        val art = lerpInt(bigArt, smallArt)
+        val artP = (p * 1.25f).coerceIn(0f, 1f)
+        val art = (bigArt + (smallArt - bigArt) * artP).toInt()
         val avatar = find("avatar").measure(Constraints.fixed(art, art))
         val avatarEndX = backX + back.width + 2.dp.roundToPx()
 

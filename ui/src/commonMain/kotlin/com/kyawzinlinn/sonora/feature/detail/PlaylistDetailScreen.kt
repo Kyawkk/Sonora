@@ -18,9 +18,12 @@ import com.kyawzinlinn.sonora.core.designsystem.resources.sort_default
 import com.kyawzinlinn.sonora.core.designsystem.resources.sort_duration
 import com.kyawzinlinn.sonora.core.designsystem.resources.sort_title
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,18 +35,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material3.AlertDialog
+import com.kyawzinlinn.sonora.ui.components.SonoraTextInputSheet
+import com.kyawzinlinn.sonora.ui.components.LocalMiniPlayerBottomPadding
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -52,6 +62,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -77,9 +88,11 @@ import com.kyawzinlinn.sonora.core.designsystem.component.TrackRow
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraMotion
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraShapes
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
+import com.kyawzinlinn.sonora.domain.repository.playlistSourceOf
 import com.kyawzinlinn.sonora.feature.player.formatDurationMs
 import com.kyawzinlinn.sonora.ui.components.LocalNavRailStartPadding
 import com.kyawzinlinn.sonora.ui.components.TrackOverflowMenuButton
+import com.kyawzinlinn.sonora.ui.components.playlistSourceLabel
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import com.kyawzinlinn.sonora.domain.repository.HomeShelf
@@ -116,6 +129,7 @@ fun PlaylistDetailScreen(
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     var showRenameDialog by remember { mutableStateOf(false) }
     var renameText by remember { mutableStateOf("") }
+    var showShareSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(playbackMessage) {
         val msg = playbackMessage
@@ -218,9 +232,19 @@ fun PlaylistDetailScreen(
                                 }
                             }
 
+                            val source = remember(detail.id) { playlistSourceOf(detail.id) }
+                            val detailSubtitle = remember(source, detail.subtitle) {
+                                listOfNotNull(
+                                    playlistSourceLabel(source),
+                                    detail.subtitle.takeIf { it.isNotBlank() },
+                                ).joinToString(" • ").takeIf { it.isNotBlank() }
+                            }
+                            var selectionMode by remember(detail.id) { mutableStateOf(false) }
+                            var selectedIds by remember(detail.id) { mutableStateOf(emptySet<String>()) }
+                            Box(modifier = Modifier.fillMaxSize()) {
                             DetailMotionScaffold(
                                 title = detail.title,
-                                subtitle = detail.subtitle.takeIf { it.isNotBlank() },
+                                subtitle = detailSubtitle,
                                 artworkUrl = detail.artworkUrl,
                                 artworkShape = SonoraShapes.large,
                                 artworkSize = 216.dp,
@@ -358,6 +382,14 @@ fun PlaylistDetailScreen(
                                                     )
                                                 }
                                             }
+                                            if (detail.songs.isNotEmpty()) {
+                                                IconButton(onClick = { showShareSheet = true }) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Share,
+                                                        contentDescription = "Share playlist",
+                                                    )
+                                                }
+                                            }
                                             Spacer(modifier = Modifier.weight(1f))
                                             // Primary actions: Shuffle and a big Play in the artwork colour.
                                             FilledTonalIconButton(
@@ -378,15 +410,28 @@ fun PlaylistDetailScreen(
                             ) {
                                 if (detail.songs.isNotEmpty()) {
                                     item(key = "playlist_meta") {
-                                        Text(
-                                            text = playlistMetaLine(detail.songs),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        Row(
                                             modifier = Modifier
                                                 .contentColumn()
                                                 .fillMaxWidth()
                                                 .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
-                                        )
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Text(
+                                                text = playlistMetaLine(detail.songs),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            TextButton(
+                                                onClick = {
+                                                    selectionMode = !selectionMode
+                                                    if (!selectionMode) selectedIds = emptySet()
+                                                },
+                                            ) {
+                                                Text(if (selectionMode) "Done" else "Select")
+                                            }
+                                        }
                                     }
                                 }
                                 itemsIndexed(
@@ -395,6 +440,7 @@ fun PlaylistDetailScreen(
                                     key = { index, _ -> songKeys[index] },
                                     contentType = { _, _ -> "track_row" },
                                 ) { index, song ->
+                                    val isSelected = song.id in selectedIds
                                     SonoraAnimatedListItem(
                                         index = index,
                                         modifier = Modifier.animateItem(),
@@ -405,6 +451,15 @@ fun PlaylistDetailScreen(
                                                 .fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
+                                            if (selectionMode) {
+                                                Checkbox(
+                                                    checked = isSelected,
+                                                    onCheckedChange = { checked ->
+                                                        selectedIds = if (checked) selectedIds + song.id else selectedIds - song.id
+                                                    },
+                                                    modifier = Modifier.padding(start = SonoraSpacing.xs),
+                                                )
+                                            }
                                             TrackRow(
                                                 title = song.title,
                                                 artist = song.artist,
@@ -412,20 +467,28 @@ fun PlaylistDetailScreen(
                                                 durationText = song.durationMs.takeIf { it > 0L }?.let(::formatDurationMs),
                                                 isPlaying = song.id == currentPlayingTrackId,
                                                 isDownloaded = song.id in downloadedIds,
-                                                onClick = { viewModel.playAt(index) },
+                                                onClick = {
+                                                    if (selectionMode) {
+                                                        selectedIds = if (isSelected) selectedIds - song.id else selectedIds + song.id
+                                                    } else {
+                                                        viewModel.playAt(index)
+                                                    }
+                                                },
                                                 modifier = Modifier.weight(1f),
                                                 // Albums: numbered tracks instead of the same cover on every row.
                                                 trackNumber = if (detail.isAlbum) index + 1 else null,
                                             )
-                                            TrackOverflowMenuButton(
-                                                song = song,
-                                                isLiked = song.id in likedIds,
-                                                isDownloaded = song.id in downloadedIds,
-                                                onToggleLike = { viewModel.toggleLike(song) },
-                                                onDownloadClick = { viewModel.downloadSong(song) },
-                                                onAddToQueueClick = { viewModel.addToQueue(song) },
-                                                onGoToArtist = onArtistClick,
-                                            )
+                                            if (!selectionMode) {
+                                                TrackOverflowMenuButton(
+                                                    song = song,
+                                                    isLiked = song.id in likedIds,
+                                                    isDownloaded = song.id in downloadedIds,
+                                                    onToggleLike = { viewModel.toggleLike(song) },
+                                                    onDownloadClick = { viewModel.downloadSong(song) },
+                                                    onAddToQueueClick = { viewModel.addToQueue(song) },
+                                                    onGoToArtist = onArtistClick,
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -446,37 +509,108 @@ fun PlaylistDetailScreen(
                                     )
                                 }
                             }
+
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = selectionMode && selectedIds.isNotEmpty(),
+                                enter = slideInVertically { it } + fadeIn(),
+                                exit = slideOutVertically { it } + fadeOut(),
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(
+                                        horizontal = SonoraSpacing.md,
+                                        vertical = SonoraSpacing.md + LocalMiniPlayerBottomPadding.current,
+                                    ),
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    tonalElevation = 4.dp,
+                                    shadowElevation = 8.dp,
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
+                                    ) {
+                                        Text(
+                                            text = "${selectedIds.size} selected",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            modifier = Modifier.padding(end = SonoraSpacing.xs),
+                                        )
+                                        IconButton(
+                                            onClick = {
+                                                detail.songs.filter { it.id in selectedIds }.forEach { song ->
+                                                    viewModel.addToQueue(song)
+                                                }
+                                                onShowMessage("Added ${selectedIds.size} songs to queue")
+                                                selectionMode = false
+                                                selectedIds = emptySet()
+                                            },
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                                                contentDescription = "Add to queue",
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                detail.songs.filter { it.id in selectedIds }.forEach { song ->
+                                                    viewModel.downloadSong(song)
+                                                }
+                                                onShowMessage("Downloading ${selectedIds.size} songs")
+                                                selectionMode = false
+                                                selectedIds = emptySet()
+                                            },
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Download,
+                                                contentDescription = "Download selected",
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                selectionMode = false
+                                                selectedIds = emptySet()
+                                            },
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Cancel selection",
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            }
                         }
                     }
                 }
             }
         }
+        if (showShareSheet) {
+            val contentState = uiState as? PlaylistDetailUiState.Content
+            if (contentState != null) {
+                PlaylistShareSheet(
+                    playlistTitle = contentState.detail.title,
+                    source = playlistSourceOf(contentState.detail.id),
+                    songs = contentState.detail.songs,
+                    onShowMessage = onShowMessage,
+                    onDismiss = { showShareSheet = false },
+                )
+            }
+        }
         if (showRenameDialog) {
-            AlertDialog(
-                onDismissRequest = { showRenameDialog = false },
-                title = { Text(stringResource(Res.string.playlist_rename)) },
-                text = {
-                    OutlinedTextField(
-                        value = renameText,
-                        onValueChange = { renameText = it },
-                        singleLine = true,
-                    )
+            SonoraTextInputSheet(
+                title = stringResource(Res.string.playlist_rename),
+                confirmLabel = stringResource(Res.string.action_save_playlist),
+                cancelLabel = stringResource(Res.string.action_cancel),
+                initialValue = renameText,
+                requireNonBlank = false,
+                onConfirm = { newName ->
+                    viewModel.renameCustomPlaylist(newName)
+                    showRenameDialog = false
                 },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            viewModel.renameCustomPlaylist(renameText)
-                            showRenameDialog = false
-                        },
-                    ) {
-                        Text(stringResource(Res.string.action_save_playlist))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showRenameDialog = false }) {
-                        Text(stringResource(Res.string.action_cancel))
-                    }
-                },
+                onDismiss = { showRenameDialog = false },
             )
         }
     }

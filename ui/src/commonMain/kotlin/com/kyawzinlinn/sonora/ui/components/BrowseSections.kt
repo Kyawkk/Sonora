@@ -14,7 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.kyawzinlinn.sonora.core.designsystem.component.SonoraAnimatedListItem
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -77,13 +78,17 @@ fun LazyListScope.browseSectionItems(
                     contentPadding = carouselPadding(),
                     horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                 ) {
-                    items(section.playlists, key = { "${key}_pl_${it.id}" }, contentType = { "playlist_card" }) {
-                        PlaylistCarouselCard(
-                            playlist = it,
-                            onClick = { onPlaylistClick(it.id) },
+                    itemsIndexed(section.playlists, key = { _, it -> "${key}_pl_${it.id}" }, contentType = { _, _ -> "playlist_card" }) { index, playlist ->
+                        SonoraAnimatedListItem(
+                            index = index,
                             modifier = Modifier.animateItem(),
-                            sharedKey = "pl:$key:${it.id}",
-                        )
+                        ) {
+                            PlaylistCarouselCard(
+                                playlist = playlist,
+                                onClick = { onPlaylistClick(playlist.id) },
+                                sharedKey = "pl:$key:${playlist.id}",
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(SonoraSpacing.md))
@@ -96,13 +101,17 @@ fun LazyListScope.browseSectionItems(
                     contentPadding = carouselPadding(),
                     horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
                 ) {
-                    items(section.artists, key = { "${key}_ar_${it.id}" }, contentType = { "artist_card" }) {
-                        ArtistCircleCard(
-                            artist = it,
-                            onClick = { onArtistClick(it.id) },
+                    itemsIndexed(section.artists, key = { _, it -> "${key}_ar_${it.id}" }, contentType = { _, _ -> "artist_card" }) { index, artist ->
+                        SonoraAnimatedListItem(
+                            index = index,
                             modifier = Modifier.animateItem(),
-                            sharedKey = "ar:$key:${it.id}",
-                        )
+                        ) {
+                            ArtistCircleCard(
+                                artist = artist,
+                                onClick = { onArtistClick(artist.id) },
+                                sharedKey = "ar:$key:${artist.id}",
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(SonoraSpacing.md))
@@ -115,13 +124,17 @@ fun LazyListScope.browseSectionItems(
                     contentPadding = carouselPadding(),
                     horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                 ) {
-                    items(section.songs, key = { "${key}_s_${it.id}" }, contentType = { "song_card" }) { song ->
-                        BrowseSongCard(
-                            song = song,
-                            isPlaying = song.id == currentPlayingTrackId,
-                            onClick = { onSongClick(song, section.songs) },
+                    itemsIndexed(section.songs, key = { _, it -> "${key}_s_${it.id}" }, contentType = { _, _ -> "song_card" }) { index, song ->
+                        SonoraAnimatedListItem(
+                            index = index,
                             modifier = Modifier.animateItem(),
-                        )
+                        ) {
+                            BrowseSongCard(
+                                song = song,
+                                isPlaying = song.id == currentPlayingTrackId,
+                                onClick = { onSongClick(song, section.songs) },
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(SonoraSpacing.md))

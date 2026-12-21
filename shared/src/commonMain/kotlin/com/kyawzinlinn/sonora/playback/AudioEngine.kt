@@ -31,6 +31,7 @@ interface AudioEngine {
     fun stop()
     fun seekTo(positionMs: Long)
     fun setSpeed(speed: Float)
+    fun setVolume(volume: Float) {}
 
     val positionMs: Long
     val bufferedPositionMs: Long

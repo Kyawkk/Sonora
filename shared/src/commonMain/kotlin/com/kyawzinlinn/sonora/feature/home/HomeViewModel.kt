@@ -3,9 +3,13 @@ package com.kyawzinlinn.sonora.feature.home
 import com.kyawzinlinn.sonora.common.BoundedCache
 import com.kyawzinlinn.sonora.common.SharedText
 import com.kyawzinlinn.sonora.common.SharedTexts
+import com.kyawzinlinn.sonora.data.auth.AccountLibraryRepository
+import com.kyawzinlinn.sonora.data.auth.YouTubeAuthManager
+import com.kyawzinlinn.sonora.data.auth.YouTubeAuthSession
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kyawzinlinn.sonora.domain.model.AccountLibraryData
 import com.kyawzinlinn.sonora.domain.model.AppResult
 import com.kyawzinlinn.sonora.domain.model.PlaylistSummary
 import com.kyawzinlinn.sonora.domain.model.SongItem
@@ -22,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -87,6 +92,8 @@ class HomeViewModel(
     private val radioRepository: RadioRepository? = null,
     private val homeFeedCache: HomeFeedCache? = null,
     private val preferencesRepository: UserPreferencesRepository? = null,
+    private val authManager: YouTubeAuthManager? = null,
+    private val accountLibraryRepository: AccountLibraryRepository? = null,
 ) : ViewModel() {
 
     /** Stations for the "Live radio" row (liked stations first). */
@@ -161,6 +168,14 @@ class HomeViewModel(
     /** True while a pull-to-refresh is running (the current feed stays on screen). */
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
+    val accountSession: StateFlow<YouTubeAuthSession?> =
+        (authManager?.session ?: flowOf(null))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), authManager?.session?.value)
+
+    private val _fallbackAccountLibrary = MutableStateFlow<AccountLibraryData?>(null)
+    val accountLibrary: StateFlow<AccountLibraryData?> =
+        accountLibraryRepository?.accountLibrary ?: _fallbackAccountLibrary.asStateFlow()
+
     init {
         viewModelScope.launch {
             // Saved Home first (instant start, works offline), then fresh content behind it.
@@ -174,6 +189,54 @@ class HomeViewModel(
         }
         observeListeningSeed()
         observeContentLocale()
+        observeAuthSession()
+        viewModelScope.launch {
+            accountLibrary.collectLatest { lib ->
+                if (lib != null) {
+                    val picks = (lib.historySongs + lib.likedSongs).take(2)
+                    trackPlaybackLauncher.prewarmTracks(picks, limit = 2)
+                }
+            }
+        }
+    }
+
+    /** Reload personalized Home shelves when Google sign-in state changes (AccountLibraryRepository handles account data). */
+    private fun observeAuthSession() {
+        val manager = authManager ?: return
+        var isFirstEmission = true
+        viewModelScope.launch {
+            manager.session
+                .distinctUntilChangedBy { it?.cookie }
+                .collectLatest { session ->
+                    if (accountLibraryRepository == null) {
+                        if (session != null) {
+                            if (session.accountName.isBlank()) {
+                                val profile = discoveryRepository.getAccountProfile()
+                                if (profile is AppResult.Success) {
+                                    manager.updateProfile(
+                                        accountName = profile.data.name,
+                                        accountHandle = profile.data.handle,
+                                        avatarUrl = profile.data.avatarUrl,
+                                        isPremium = profile.data.isPremium,
+                                    )
+                                }
+                            }
+                            when (val lib = discoveryRepository.getAccountLibrary()) {
+                                is AppResult.Success -> _fallbackAccountLibrary.value = lib.data
+                                is AppResult.Failure -> Unit
+                            }
+                        } else {
+                            _fallbackAccountLibrary.value = null
+                        }
+                    }
+                    if (!isFirstEmission) {
+                        moodCache.clear()
+                        _browseSections.value = emptyList()
+                        refresh()
+                    }
+                    isFirstEmission = false
+                }
+        }
     }
 
     /** A new region or language in Settings means different charts and moods: reload Home. */
@@ -256,6 +319,29 @@ class HomeViewModel(
         }
         viewModelScope.launch {
             if (!keepContent) _uiState.value = HomeUiState.Loading
+            val accountRefreshJob = if (authManager?.isSignedIn == true) {
+                launch {
+                    if (accountLibraryRepository != null) {
+                        accountLibraryRepository.refresh(refreshProfile = userInitiated)
+                    } else {
+                        val profile = discoveryRepository.getAccountProfile()
+                        if (profile is AppResult.Success) {
+                            authManager.updateProfile(
+                                accountName = profile.data.name,
+                                accountHandle = profile.data.handle,
+                                avatarUrl = profile.data.avatarUrl,
+                                isPremium = profile.data.isPremium,
+                            )
+                        }
+                        when (val lib = discoveryRepository.getAccountLibrary()) {
+                            is AppResult.Success -> _fallbackAccountLibrary.value = lib.data
+                            is AppResult.Failure -> Unit
+                        }
+                    }
+                }
+            } else {
+                null
+            }
             when (val result = discoveryRepository.getHomeFeed()) {
                 is AppResult.Success -> {
                     _uiState.value = HomeUiState.Content(result.data)
@@ -268,6 +354,7 @@ class HomeViewModel(
                     _uiState.value = HomeUiState.Error(result.error.userMessage)
                 }
             }
+            accountRefreshJob?.join()
             _isRefreshing.value = false
         }
         if (userInitiated) {

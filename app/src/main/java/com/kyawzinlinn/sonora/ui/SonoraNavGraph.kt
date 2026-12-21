@@ -189,6 +189,7 @@ internal fun NavGraphBuilder.sonoraDestinations(
                 navController.navigate(SonoraRoute.CategoryDetail(title = title))
             },
             onShowMessage = showMessage,
+            modifier = Modifier.padding(start = LocalNavRailStartPadding.current),
         )
         }
     }
@@ -209,6 +210,7 @@ internal fun NavGraphBuilder.sonoraDestinations(
                 navController.navigate(SonoraRoute.Recap)
             },
             onShowMessage = showMessage,
+            modifier = Modifier.padding(start = LocalNavRailStartPadding.current),
         )
         }
     }
@@ -229,6 +231,7 @@ internal fun NavGraphBuilder.sonoraDestinations(
                 navController.navigate(SonoraRoute.LocalSync)
             },
             onShowMessage = showMessage,
+            modifier = Modifier.padding(start = LocalNavRailStartPadding.current),
         )
         }
     }

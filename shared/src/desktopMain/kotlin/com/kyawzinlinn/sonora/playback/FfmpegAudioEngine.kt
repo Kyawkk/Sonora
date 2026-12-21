@@ -25,6 +25,7 @@ class FfmpegAudioEngine : AudioEngine {
     @Volatile private var baseFrames = 0L
     @Volatile private var length = 0L
     @Volatile private var sampleRate = 44_100
+    @Volatile private var volume = 1f
 
     override fun load(uri: String, headers: Map<String, String>, autoPlay: Boolean, startPositionMs: Long) {
         val gen = synchronized(lock) {
@@ -62,6 +63,7 @@ class FfmpegAudioEngine : AudioEngine {
             if (extra.isNotEmpty()) {
                 g.setOption("headers", extra.entries.joinToString("") { "${it.key}: ${it.value}\r\n" })
             }
+            g.setOption("icy", "0")
             g.setOption("reconnect", "1")
             g.setOption("reconnect_streamed", "1")
             g.setOption("reconnect_delay_max", "5")
@@ -109,8 +111,10 @@ class FfmpegAudioEngine : AudioEngine {
                 samples.rewind()
                 val count = samples.remaining()
                 val bytes = ByteArray(count * 2)
+                val vol = volume
                 for (i in 0 until count) {
-                    val v = samples.get().toInt()
+                    val raw = samples.get().toInt()
+                    val v = if (vol >= 0.999f) raw else (raw * vol).toInt().coerceIn(-32_768, 32_767)
                     bytes[2 * i] = v.toByte()
                     bytes[2 * i + 1] = (v shr 8).toByte()
                 }
@@ -148,6 +152,10 @@ class FfmpegAudioEngine : AudioEngine {
 
     // Speed changes need a resampler; playback stays at normal speed for now.
     override fun setSpeed(speed: Float) = Unit
+
+    override fun setVolume(volume: Float) {
+        this.volume = volume.coerceIn(0f, 1f)
+    }
 
     override val positionMs: Long
         get() {

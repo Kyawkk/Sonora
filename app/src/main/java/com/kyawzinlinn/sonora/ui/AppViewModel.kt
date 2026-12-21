@@ -3,6 +3,7 @@ package com.kyawzinlinn.sonora.ui
 import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kyawzinlinn.sonora.data.importexport.PlaylistImportManager
 import com.kyawzinlinn.sonora.data.preferences.AppPreferences
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
 import com.kyawzinlinn.sonora.data.update.ApkDownloadState
@@ -14,8 +15,11 @@ import kotlinx.coroutines.flow.flowOf
 import com.kyawzinlinn.sonora.domain.model.AppResult
 import com.kyawzinlinn.sonora.domain.playback.TrackPlaybackLauncher
 import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
+import com.kyawzinlinn.sonora.link.ExternalLink
+import com.kyawzinlinn.sonora.link.ExternalLinkParser
 import com.kyawzinlinn.sonora.navigation.DeepLinkParser
 import com.kyawzinlinn.sonora.navigation.ParsedExternalIntent
+import org.koin.mp.KoinPlatform
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -113,6 +117,25 @@ class AppViewModel @Inject constructor(
             _openNowPlayingRequest.value = true
             return
         }
+        val rawText = when (intent.action) {
+            Intent.ACTION_VIEW -> intent.dataString
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            else -> null
+        }
+        val externalLink = ExternalLinkParser.parseSharedText(rawText)
+        if (externalLink is ExternalLink.ImportPlaylistPayload) {
+            KoinPlatform.getKoin().getOrNull<PlaylistImportManager>()?.importExternalPayload(externalLink.payload) { playlistId, _ ->
+                if (playlistId != null) _pendingPlaylistRoute.value = playlistId
+            }
+            return
+        }
+        if (externalLink is ExternalLink.ImportWifiPlaylist) {
+            KoinPlatform.getKoin().getOrNull<PlaylistImportManager>()?.importExternalWifiUrl(externalLink.url) { playlistId, _ ->
+                if (playlistId != null) _pendingPlaylistRoute.value = playlistId
+            }
+            return
+        }
+
         val parsed = when (intent.action) {
             Intent.ACTION_VIEW -> DeepLinkParser.parseUri(intent.dataString)
             Intent.ACTION_SEND -> DeepLinkParser.parseSharedText(intent.getStringExtra(Intent.EXTRA_TEXT))
@@ -202,6 +225,10 @@ class AppViewModel @Inject constructor(
 
     /** Set when a shared song link starts playing, so the app opens Now Playing. */
     val openNowPlayingRequest: StateFlow<Boolean> = _openNowPlayingRequest.asStateFlow()
+
+    fun requestOpenNowPlaying() {
+        _openNowPlayingRequest.value = true
+    }
 
     fun consumeOpenNowPlayingRequest() {
         _openNowPlayingRequest.value = false

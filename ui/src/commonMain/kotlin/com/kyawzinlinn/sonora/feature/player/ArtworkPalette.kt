@@ -10,9 +10,9 @@ fun highResArtworkUrl(url: String?): String? {
     if (url.isNullOrBlank()) return url
     if (url.contains("googleusercontent.com") || url.contains("ggpht.com")) {
         return if (GOOGLE_USER_CONTENT_SIZE_REGEX.containsMatchIn(url)) {
-            url.replace(GOOGLE_USER_CONTENT_SIZE_REGEX, "=w1080-h1080-l90-rj")
+            url.replace(GOOGLE_USER_CONTENT_SIZE_REGEX, "=w1200-h1200-l95-rj")
         } else {
-            "$url=w1080-h1080-l90-rj"
+            "$url=w1200-h1200-l95-rj"
         }
     }
     if (url.contains("ytimg.com/vi")) {

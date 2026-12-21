@@ -86,8 +86,13 @@ android {
                 "/META-INF/{AL2.0,LGPL2.1}",
                 "META-INF/*.version",
                 "META-INF/*.kotlin_module",
+                "META-INF/*.properties",
+                "META-INF/DEPENDENCIES",
+                "META-INF/INDEX.LIST",
+                "META-INF/com.android.tools/**",
                 "DebugProbesKt.bin",
                 "kotlin-tooling-metadata.json",
+                "**/*.kotlin_builtins",
                 // Licence texts and build metadata the app never reads.
                 "META-INF/androidx/**",
                 "META-INF/NOTICE*",

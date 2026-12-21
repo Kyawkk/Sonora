@@ -3,6 +3,8 @@ package com.kyawzinlinn.sonora.feature.player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
+import com.kyawzinlinn.sonora.data.network.AudioQualityOption
+import com.kyawzinlinn.sonora.domain.model.AudioQualityConfig
 import com.kyawzinlinn.sonora.domain.model.SongItem
 import com.kyawzinlinn.sonora.domain.repository.DownloadItem
 
@@ -33,6 +35,11 @@ class PlaybackOptionsParams(
     val onDismiss: () -> Unit,
     val downloadItem: DownloadItem?,
     val onDownload: () -> Unit,
+    val audioQuality: AudioQualityConfig = AudioQualityConfig.HIGH,
+    val liveBitrateKbps: Int? = null,
+    val availableAudioQualities: List<AudioQualityOption> = emptyList(),
+    val onSetAudioQuality: (AudioQualityConfig) -> Unit = {},
+    val onHandoff: () -> Unit = {},
 )
 
 class ShareLyricCardParams(
@@ -63,10 +70,17 @@ val LocalPlaybackOptionsSheet = compositionLocalOf<@Composable (PlaybackOptionsP
             onDismiss = p.onDismiss,
             downloadItem = p.downloadItem,
             onDownload = p.onDownload,
+            audioQuality = p.audioQuality,
+            liveBitrateKbps = p.liveBitrateKbps,
+            availableAudioQualities = p.availableAudioQualities,
+            onSetAudioQuality = p.onSetAudioQuality,
+            onHandoff = p.onHandoff,
         )
     }
 }
-val LocalShareLyricCardSheet = compositionLocalOf<@Composable (ShareLyricCardParams) -> Unit> { {} }
+val LocalShareLyricCardSheet = compositionLocalOf<@Composable (ShareLyricCardParams) -> Unit> {
+    { params -> DefaultStoryCardSheet(params) }
+}
 
 @Composable
 fun PlaybackOptionsSheet(
@@ -84,12 +98,17 @@ fun PlaybackOptionsSheet(
     onDismiss: () -> Unit,
     downloadItem: DownloadItem? = null,
     onDownload: () -> Unit = {},
+    audioQuality: AudioQualityConfig = AudioQualityConfig.HIGH,
+    liveBitrateKbps: Int? = null,
+    availableAudioQualities: List<AudioQualityOption> = emptyList(),
+    onSetAudioQuality: (AudioQualityConfig) -> Unit = {},
+    onHandoff: () -> Unit = {},
 ) {
     LocalPlaybackOptionsSheet.current(
         PlaybackOptionsParams(
             song, playbackSpeed, sleepTimerRemainingMs, sleepTimerEndOfSong, onSetPlaybackSpeed,
             onSetSleepTimer, onSetSleepTimerEndOfSong, onCancelSleepTimer, onCast, onOpenEqualizer,
-            onGoToArtist, onDismiss, downloadItem, onDownload,
+            onGoToArtist, onDismiss, downloadItem, onDownload, audioQuality, liveBitrateKbps, availableAudioQualities, onSetAudioQuality, onHandoff,
         ),
     )
 }

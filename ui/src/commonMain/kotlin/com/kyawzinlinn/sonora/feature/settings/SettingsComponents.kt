@@ -60,7 +60,7 @@ import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.AlertDialog
+import com.kyawzinlinn.sonora.ui.components.SonoraConfirmSheet
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -92,11 +92,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -172,7 +170,7 @@ fun SettingsScrollColumn(
 @Composable
 fun SettingsSubPage(
     title: String,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     grouped: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -213,13 +211,17 @@ fun SettingsSubPage(
                 .padding(horizontal = SonoraSpacing.xs, vertical = SonoraSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(Res.string.action_back),
-                )
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(Res.string.action_back),
+                    )
+                }
+                Spacer(modifier = Modifier.width(SonoraSpacing.xs))
+            } else {
+                Spacer(modifier = Modifier.width(SonoraSpacing.md).height(48.dp))
             }
-            Spacer(modifier = Modifier.width(SonoraSpacing.xs))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
@@ -434,12 +436,13 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(text) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(confirmLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) } },
+    SonoraConfirmSheet(
+        title = title,
+        message = text,
+        confirmLabel = confirmLabel,
+        cancelLabel = stringResource(Res.string.action_cancel),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
     )
 }
 
@@ -634,13 +637,11 @@ fun DownloadRow(item: DownloadItem, onRemove: () -> Unit) {
 // ---------------------------------------------------------------------------------------------
 
 @Composable
-fun qualityLabel(quality: AudioQualityConfig): String = stringResource(
-    when (quality) {
-        AudioQualityConfig.LOW -> Res.string.settings_audio_quality_low
-        AudioQualityConfig.MEDIUM -> Res.string.settings_audio_quality_medium
-        AudioQualityConfig.HIGH -> Res.string.settings_audio_quality_high
-    },
-)
+fun qualityLabel(quality: AudioQualityConfig): String = when (quality) {
+    AudioQualityConfig.LOW -> stringResource(Res.string.settings_audio_quality_low)
+    AudioQualityConfig.MEDIUM -> stringResource(Res.string.settings_audio_quality_medium)
+    AudioQualityConfig.HIGH -> stringResource(Res.string.settings_audio_quality_high)
+}
 
 /** "Automatic (Vietnam)" or the country's name in the device language. */
 @Composable

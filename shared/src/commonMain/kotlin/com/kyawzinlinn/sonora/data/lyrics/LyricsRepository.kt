@@ -28,6 +28,14 @@ interface LyricsRepository {
         durationMs: Long = 0L,
         videoId: String? = null,
     ): AppResult<TrackLyrics?>
+
+    /** Bypasses in-memory and offline caches to fetch fresh lyrics from the network. */
+    suspend fun refreshLyrics(
+        title: String,
+        artist: String,
+        durationMs: Long = 0L,
+        videoId: String? = null,
+    ): AppResult<TrackLyrics?> = fetchLyrics(title, artist, durationMs, videoId)
 }
 
 /** Title / artist clean-up that turns YouTube names into lyrics search terms. */
@@ -70,6 +78,7 @@ class LrclibLyricsRepository(
     private val discovery: MusicDiscoveryRepository? = null,
     /** Whether the user allows the Genius fallback (a Settings switch). */
     private val geniusEnabled: suspend () -> Boolean = { true },
+    private val offlineStore: OfflineLyricsStore? = null,
 ) : LyricsRepository {
 
     private val genius = GeniusLyricsScraper(transport, json)
@@ -83,6 +92,33 @@ class LrclibLyricsRepository(
         artist: String,
         durationMs: Long,
         videoId: String?,
+    ): AppResult<TrackLyrics?> = fetchLyricsInternal(
+        title = title,
+        artist = artist,
+        durationMs = durationMs,
+        videoId = videoId,
+        forceRefresh = false,
+    )
+
+    override suspend fun refreshLyrics(
+        title: String,
+        artist: String,
+        durationMs: Long,
+        videoId: String?,
+    ): AppResult<TrackLyrics?> = fetchLyricsInternal(
+        title = title,
+        artist = artist,
+        durationMs = durationMs,
+        videoId = videoId,
+        forceRefresh = true,
+    )
+
+    private suspend fun fetchLyricsInternal(
+        title: String,
+        artist: String,
+        durationMs: Long,
+        videoId: String?,
+        forceRefresh: Boolean,
     ): AppResult<TrackLyrics?> {
         val cleanArtist = cleanArtist(artist)
         val cleanTitle = cleanTitle(title, cleanArtist)
@@ -92,9 +128,21 @@ class LrclibLyricsRepository(
 
         val ytId = videoId?.takeIf { YOUTUBE_ID.matches(it) }
         val cacheKey = "${cleanArtist.lowercase()}::${cleanTitle.lowercase()}::${durationMs / 1_000}::${ytId.orEmpty()}"
-        cache[cacheKey]?.let { return AppResult.Success(it.lyrics) }
+        val hadOffline = !videoId.isNullOrBlank() && offlineStore?.exists(videoId) == true
 
-        return withContext(Dispatchers.Default) {
+        if (!forceRefresh) {
+            cache[cacheKey]?.let { return AppResult.Success(it.lyrics) }
+
+            if (hadOffline && videoId != null) {
+                offlineStore?.load(videoId)?.let { offline ->
+                    val tagged = offline.copy(isOffline = true)
+                    cache[cacheKey] = CachedLyrics(tagged)
+                    return AppResult.Success(tagged)
+                }
+            }
+        }
+
+        val result = withContext(Dispatchers.Default) {
             try {
                 val lookup = Lookup(durationMs)
 
@@ -170,6 +218,10 @@ class LrclibLyricsRepository(
                 AppResult.Failure(AppError.NetworkFailure())
             }
         }
+        if (hadOffline && forceRefresh && videoId != null && result is AppResult.Success && result.data != null) {
+            offlineStore?.save(videoId, result.data.copy(isOffline = false))
+        }
+        return result
     }
 
     /** Collects LRCLIB candidates across lookups and picks the best one. */

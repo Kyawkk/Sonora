@@ -5,16 +5,22 @@ import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import com.kyawzinlinn.sonora.data.local.OfflineArtworkStore
 import com.kyawzinlinn.sonora.data.local.dao.LibraryDao
 import com.kyawzinlinn.sonora.data.local.entity.DownloadEntity
 import com.kyawzinlinn.sonora.data.local.entity.DownloadStatus
+import com.kyawzinlinn.sonora.data.lyrics.LyricsRepository
+import com.kyawzinlinn.sonora.data.lyrics.OfflineLyricsStore
 import com.kyawzinlinn.sonora.domain.model.SongItem
 import com.kyawzinlinn.sonora.domain.repository.DownloadItem
 import com.kyawzinlinn.sonora.domain.repository.DownloadRepository
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -26,7 +32,19 @@ import androidx.work.NetworkType
 class DownloadRepositoryImpl @Inject constructor(
     private val dao: LibraryDao,
     private val workManager: WorkManager,
+    private val offlineLyricsStore: OfflineLyricsStore,
+    private val lyricsRepository: LyricsRepository,
+    private val offlineArtworkStore: OfflineArtworkStore,
 ) : DownloadRepository {
+
+    private val syncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    init {
+        syncScope.launch {
+            offlineLyricsStore.syncMissingForDownloads(dao, lyricsRepository)
+            offlineArtworkStore.syncMissingForDownloads(dao)
+        }
+    }
 
     override fun observeDownloads(): Flow<List<DownloadItem>> =
         dao.observeDownloads().map { list -> list.map { it.toDomain() } }
@@ -41,6 +59,9 @@ class DownloadRepositoryImpl @Inject constructor(
         val file = File(path)
         if (file.exists() && file.length() > 0L) path else null
     }
+
+    override suspend fun getCompletedArtworkUri(trackId: String): String? =
+        offlineArtworkStore.localUri(trackId)
 
     override suspend fun enqueueDownload(song: SongItem) = enqueueDownload(song, unmeteredOnly = false)
 
@@ -97,6 +118,8 @@ class DownloadRepositoryImpl @Inject constructor(
         val existing = dao.getDownload(trackId)
         withContext(Dispatchers.IO) {
             existing?.localFilePath?.let { File(it).delete() }
+            offlineLyricsStore.delete(trackId)
+            offlineArtworkStore.delete(trackId)
         }
         dao.deleteDownload(trackId)
     }
@@ -128,7 +151,7 @@ class DownloadRepositoryImpl @Inject constructor(
                 album = album,
                 artistId = artistId,
                 albumId = albumId,
-                artworkUrl = artworkUrl,
+                artworkUrl = offlineArtworkStore.localUri(trackId) ?: artworkUrl,
                 durationMs = durationMs,
             ),
             status = parsedStatus,

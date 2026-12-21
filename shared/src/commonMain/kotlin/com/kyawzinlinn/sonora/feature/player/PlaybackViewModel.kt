@@ -4,16 +4,29 @@ import com.kyawzinlinn.sonora.common.localPathToFileUri
 import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kyawzinlinn.sonora.data.auth.AccountLibraryRepository
+import com.kyawzinlinn.sonora.data.auth.YouTubeAuthManager
+import com.kyawzinlinn.sonora.data.importexport.NearbyHandoffTrack
+import com.kyawzinlinn.sonora.data.importexport.NearbyPlaybackOffer
+import com.kyawzinlinn.sonora.data.importexport.RemotePlaybackCommand
+import com.kyawzinlinn.sonora.data.importexport.RemotePlaybackState
+import com.kyawzinlinn.sonora.data.importexport.WifiNearbyHub
 import com.kyawzinlinn.sonora.data.lyrics.LyricsRepository
+import com.kyawzinlinn.sonora.data.network.AudioQualityOption
+import com.kyawzinlinn.sonora.data.network.DeezerClient
+import com.kyawzinlinn.sonora.data.network.StreamQualityRegistry
 import com.kyawzinlinn.sonora.data.preferences.PlaybackStateStore
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
+import com.kyawzinlinn.sonora.domain.model.AppError
 import com.kyawzinlinn.sonora.domain.model.AppResult
+import com.kyawzinlinn.sonora.domain.model.AudioQualityConfig
 import com.kyawzinlinn.sonora.domain.model.SongItem
 import com.kyawzinlinn.sonora.data.local.entity.DownloadStatus
 import com.kyawzinlinn.sonora.domain.repository.DownloadItem
 import com.kyawzinlinn.sonora.domain.repository.DownloadRepository
 import com.kyawzinlinn.sonora.domain.playback.TrackPlaybackLauncher
 import com.kyawzinlinn.sonora.domain.repository.LibraryRepository
+import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
 import com.kyawzinlinn.sonora.playback.NowPlayingWidgetSync
 import com.kyawzinlinn.sonora.playback.PlaybackController
 import com.kyawzinlinn.sonora.playback.VolumeNormalizer
@@ -32,6 +45,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.stateIn
@@ -50,6 +64,10 @@ class PlaybackViewModel(
     private val trackPlaybackLauncher: TrackPlaybackLauncher? = null,
     private val userPreferencesRepository: UserPreferencesRepository? = null,
     private val downloadRepository: DownloadRepository? = null,
+    private val deezerClient: DeezerClient? = null,
+    private val discoveryRepository: MusicDiscoveryRepository? = null,
+    private val authManager: YouTubeAuthManager? = null,
+    private val accountLibraryRepository: AccountLibraryRepository? = null,
 ) : ViewModel() {
 
     /** Playlist songs waiting to be loaded into the player; shown after the loaded Up next songs. */
@@ -84,6 +102,29 @@ class PlaybackViewModel(
 
     val snapshot: StateFlow<PlaybackSnapshot> = playbackController.snapshot
     val positionFlow: Flow<PlaybackPosition> = playbackController.positionFlow
+
+    val audioQuality: StateFlow<AudioQualityConfig> =
+        (userPreferencesRepository?.preferences?.map { it.audioQuality } ?: flowOf(AudioQualityConfig.HIGH))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AudioQualityConfig.HIGH)
+
+    val currentStreamBitrateKbps: StateFlow<Int?> = combine(
+        snapshot,
+        StreamQualityRegistry.byUrl,
+        StreamQualityRegistry.byVideoId,
+    ) { snap, byUrl, byVideoId ->
+        val track = snap.currentTrack ?: return@combine null
+        if (track.isLocal || track.isLiveStream) return@combine null
+        byUrl[track.mediaUri] ?: byVideoId[track.id]
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val availableAudioQualities: StateFlow<List<AudioQualityOption>> = combine(
+        snapshot,
+        StreamQualityRegistry.optionsByVideoId,
+    ) { snap, optionsMap ->
+        val track = snap.currentTrack ?: return@combine emptyList()
+        if (track.isLocal || track.isLiveStream) return@combine emptyList()
+        optionsMap[track.id].orEmpty()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val isCurrentTrackLiked: StateFlow<Boolean> = combine(
         snapshot,
@@ -122,10 +163,37 @@ class PlaybackViewModel(
     private val _lyricsState = MutableStateFlow<LyricsUiState>(LyricsUiState.Empty)
     val lyricsState: StateFlow<LyricsUiState> = _lyricsState.asStateFlow()
 
+    /** Official square album cover resolved via Deezer when a track only has a 16:9 YouTube video thumbnail. */
+    private val _enrichedArtwork = MutableStateFlow<Pair<String, String>?>(null)
+    val enrichedArtwork: StateFlow<Pair<String, String>?> = _enrichedArtwork.asStateFlow()
+
     /** The lookup for the song that is playing now; a new song cancels the old lookup. */
     private var lyricsJob: Job? = null
+    private var artworkJob: Job? = null
 
-    private fun startLyricsLoad(track: PlaybackTrack?) {
+    private fun startArtworkEnrichment(track: PlaybackTrack?) {
+        artworkJob?.cancel()
+        if (track == null || track.isLiveStream) {
+            _enrichedArtwork.value = null
+            return
+        }
+        val currentUrl = track.artworkUrl
+        val needsOfficialAlbumArt = currentUrl.isNullOrBlank() || currentUrl.contains("ytimg.com")
+        if (!needsOfficialAlbumArt) {
+            _enrichedArtwork.value = null
+            return
+        }
+        _enrichedArtwork.value = null
+        val client = deezerClient ?: return
+        artworkJob = viewModelScope.launch {
+            val coverUrl = client.findAlbumArtwork(track.title, track.artist)
+            if (!coverUrl.isNullOrBlank() && snapshot.value.currentTrack?.id == track.id) {
+                _enrichedArtwork.value = track.id to coverUrl
+            }
+        }
+    }
+
+    private fun startLyricsLoad(track: PlaybackTrack?, forceRefresh: Boolean = false) {
         lyricsJob?.cancel()
         if (track == null) {
             _lyricsState.value = LyricsUiState.Empty
@@ -134,14 +202,17 @@ class PlaybackViewModel(
         // Never keep showing the previous song's lyrics while the new ones load.
         _lyricsState.value = LyricsUiState.Loading
         lyricsJob = viewModelScope.launch {
-            loadLyricsFor(track.title, track.artist, track.durationMs, track.id)
+            loadLyricsFor(track.title, track.artist, track.durationMs, track.id, forceRefresh)
         }
     }
 
     init {
         snapshot
             .distinctUntilChangedBy { it.currentTrack?.id }
-            .onEach { snap -> startLyricsLoad(snap.currentTrack) }
+            .onEach { snap ->
+                startLyricsLoad(snap.currentTrack)
+                startArtworkEnrichment(snap.currentTrack)
+            }
             .launchIn(viewModelScope)
 
         if (widgetSync != null) {
@@ -170,7 +241,20 @@ class PlaybackViewModel(
                         val tracks = saved.queue.map { it.toPlaybackTrack() }.map { track ->
                             if (track.isLiveStream || track.id.startsWith("local:")) return@map track
                             val path = runCatchingCancellable { downloadRepository?.getCompletedLocalPath(track.id) }.getOrNull()
-                            if (path.isNullOrBlank()) track else track.copy(mediaUri = localPathToFileUri(path), isLocal = true)
+                            val offlineArt = if (!path.isNullOrBlank()) {
+                                runCatchingCancellable { downloadRepository?.getCompletedArtworkUri(track.id) }.getOrNull()
+                            } else {
+                                null
+                            }
+                            if (path.isNullOrBlank()) {
+                                track
+                            } else {
+                                track.copy(
+                                    mediaUri = localPathToFileUri(path),
+                                    isLocal = true,
+                                    artworkUrl = offlineArt ?: track.artworkUrl,
+                                )
+                            }
                         }
                         playbackController.restoreQueue(
                             tracks = tracks,
@@ -206,16 +290,54 @@ class PlaybackViewModel(
                 }
                 .launchIn(viewModelScope)
         }
+
+        WifiNearbyHub.incomingRemoteCommands
+            .onEach { cmd ->
+                when (cmd.action) {
+                    "PLAY_PAUSE" -> togglePlayPause()
+                    "NEXT" -> skipToNext()
+                    "PREVIOUS" -> skipToPrevious()
+                    "SEEK" -> seekTo(cmd.positionMs.coerceAtLeast(0L))
+                }
+            }
+            .launchIn(viewModelScope)
+
+        combine(
+            snapshot,
+            positionFlow.sample(1_000L),
+        ) { snap, pos ->
+            val track = snap.currentTrack
+            RemotePlaybackState(
+                trackTitle = track?.title.orEmpty(),
+                trackArtist = track?.artist.orEmpty(),
+                artworkUrl = track?.artworkUrl,
+                isPlaying = snap.isPlaying,
+                positionMs = pos.positionMs,
+                durationMs = track?.durationMs ?: 0L,
+            )
+        }
+            .onEach { WifiNearbyHub.updateLocalPlaybackState(it) }
+            .launchIn(viewModelScope)
     }
 
     fun retryLyrics() {
-        startLyricsLoad(snapshot.value.currentTrack ?: return)
+        startLyricsLoad(snapshot.value.currentTrack ?: return, forceRefresh = true)
     }
 
-    private suspend fun loadLyricsFor(title: String, artist: String, durationMs: Long, videoId: String? = null) {
+    private suspend fun loadLyricsFor(
+        title: String,
+        artist: String,
+        durationMs: Long,
+        videoId: String? = null,
+        forceRefresh: Boolean = false,
+    ) {
         val repo = lyricsRepository ?: return
         _lyricsState.value = LyricsUiState.Loading
-        val res = repo.fetchLyrics(title, artist, durationMs, videoId)
+        val res = if (forceRefresh) {
+            repo.refreshLyrics(title, artist, durationMs, videoId)
+        } else {
+            repo.fetchLyrics(title, artist, durationMs, videoId)
+        }
         // The song may have changed while we waited: drop a stale answer.
         if (videoId != null && snapshot.value.currentTrack?.id != videoId) return
         when (res) {
@@ -235,6 +357,14 @@ class PlaybackViewModel(
 
     fun togglePlayPause() = playbackController.togglePlayPause()
     fun seekTo(positionMs: Long) = playbackController.seekTo(positionMs)
+
+    fun seekBy(deltaMs: Long) {
+        val track = snapshot.value.currentTrack ?: return
+        val maxMs = track.durationMs.takeIf { it > 0L } ?: Long.MAX_VALUE
+        val target = (lastObservedPositionMs + deltaMs).coerceIn(0L, maxMs)
+        lastObservedPositionMs = target
+        playbackController.seekTo(target)
+    }
     fun skipToNext() = playbackController.skipToNext()
     fun skipToPrevious() = playbackController.skipToPrevious()
     fun toggleShuffle() = playbackController.toggleShuffle()
@@ -250,21 +380,129 @@ class PlaybackViewModel(
     fun setNormalizeVolume(enabled: Boolean) {
         volumeNormalizer?.setNormalizeVolume(enabled)
     }
+
+    fun setAudioQuality(quality: AudioQualityConfig) {
+        viewModelScope.launch {
+            userPreferencesRepository?.setAudioQuality(quality)
+            trackPlaybackLauncher?.reloadCurrentTrackQuality(quality, lastObservedPositionMs)
+        }
+    }
+
     fun clearError() = playbackController.clearError()
+
+    fun pauseForHandoff() {
+        if (snapshot.value.isPlaying) {
+            playbackController.pause()
+        }
+    }
+
+    fun buildHandoffOffer(deviceName: String = "Sonora"): NearbyPlaybackOffer? {
+        val snap = snapshot.value
+        val current = snap.currentTrack ?: return null
+        val enrichedUrl = _enrichedArtwork.value?.takeIf { it.first == current.id }?.second
+        val loaded = snap.queue.map { track ->
+            NearbyHandoffTrack(
+                id = track.id,
+                title = track.title,
+                artist = track.artist,
+                album = track.album,
+                artworkUrl = if (track.id == current.id) (enrichedUrl ?: track.artworkUrl) else track.artworkUrl,
+                durationMs = track.durationMs,
+                mediaUri = if (track.isLiveStream) track.mediaUri else "",
+                isLiveStream = track.isLiveStream,
+                artistId = track.artistId,
+            )
+        }
+        val waiting = upcoming.value.map { song ->
+            NearbyHandoffTrack(
+                id = song.id,
+                title = song.title,
+                artist = song.artist,
+                album = song.album,
+                artworkUrl = song.artworkUrl,
+                durationMs = song.durationMs,
+                artistId = song.artistId,
+            )
+        }
+        val allTracks = if (loaded.isNotEmpty()) {
+            val loadedIds = loaded.mapTo(HashSet()) { it.id }
+            loaded + waiting.filterNot { it.id in loadedIds }
+        } else {
+            listOf(
+                NearbyHandoffTrack(
+                    id = current.id,
+                    title = current.title,
+                    artist = current.artist,
+                    album = current.album,
+                    artworkUrl = enrichedUrl ?: current.artworkUrl,
+                    durationMs = current.durationMs,
+                    mediaUri = if (current.isLiveStream) current.mediaUri else "",
+                    isLiveStream = current.isLiveStream,
+                    artistId = current.artistId,
+                ),
+            ) + waiting
+        }
+        val safeIndex = snap.currentIndex.coerceIn(0, allTracks.lastIndex)
+        return NearbyPlaybackOffer(
+            tracks = allTracks,
+            currentIndex = safeIndex,
+            positionMs = lastObservedPositionMs.coerceAtLeast(0L),
+            isPlaying = snap.isPlaying,
+            shuffleEnabled = snap.shuffleEnabled,
+            repeatMode = snap.repeatMode.name,
+            deviceName = deviceName,
+            senderId = WifiNearbyHub.instanceId,
+        )
+    }
+
+    fun acceptPlaybackHandoff(
+        offer: NearbyPlaybackOffer,
+        onError: (AppError) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            val err = trackPlaybackLauncher?.playHandoffOffer(offer)
+            if (err != null) onError(err)
+        }
+    }
+
+    fun sendRemoteCommand(
+        ip: String,
+        action: String,
+        positionMs: Long = 0L,
+    ) {
+        viewModelScope.launch {
+            WifiNearbyHub.sendRemoteCommandToDevice(
+                ip = ip,
+                command = RemotePlaybackCommand(
+                    action = action,
+                    positionMs = positionMs,
+                    senderId = WifiNearbyHub.instanceId,
+                ),
+            )
+        }
+    }
 
     fun toggleLikeCurrentTrack() {
         val track = snapshot.value.currentTrack ?: return
         viewModelScope.launch {
-            libraryRepository?.toggleLikeSong(
-                SongItem(
-                    id = track.id,
-                    title = track.title,
-                    artist = track.artist,
-                    album = track.album,
-                    artworkUrl = track.artworkUrl,
-                    durationMs = track.durationMs,
-                ),
+            val wasLiked = libraryRepository?.observeLikedSongIds()?.first()?.contains(track.id) == true
+            val song = SongItem(
+                id = track.id,
+                title = track.title,
+                artist = track.artist,
+                album = track.album,
+                artworkUrl = track.artworkUrl,
+                durationMs = track.durationMs,
             )
+            libraryRepository?.toggleLikeSong(song)
+            if (authManager?.isSignedIn == true) {
+                val nextLiked = !wasLiked
+                accountLibraryRepository?.setSongLikedOptimistic(song, nextLiked)
+                val res = discoveryRepository?.setSongLikeStatus(track.id, liked = nextLiked)
+                if (res is AppResult.Failure) {
+                    accountLibraryRepository?.setSongLikedOptimistic(song, wasLiked)
+                }
+            }
         }
     }
 }

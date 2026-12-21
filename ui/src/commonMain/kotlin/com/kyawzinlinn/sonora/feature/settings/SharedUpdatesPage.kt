@@ -20,6 +20,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,9 +44,11 @@ import com.kyawzinlinn.sonora.core.designsystem.resources.settings_updates_faile
 import com.kyawzinlinn.sonora.core.designsystem.resources.settings_updates_no_notes
 import com.kyawzinlinn.sonora.core.designsystem.resources.settings_updates_notes_title
 import com.kyawzinlinn.sonora.core.designsystem.resources.settings_updates_up_to_date
+import com.kyawzinlinn.sonora.data.update.ReleaseNotesFormatter
 import com.kyawzinlinn.sonora.data.update.ReleaseSummary
 import com.kyawzinlinn.sonora.data.update.SharedUpdateState
 import com.kyawzinlinn.sonora.data.update.SharedUpdateTracker
+import com.kyawzinlinn.sonora.ui.components.ReleaseNotesText
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -144,17 +147,22 @@ fun ColumnScope.SharedUpdatesPage(
 
 @Composable
 private fun ReleaseCard(release: ReleaseSummary) {
+    val hasNotes = remember(release.notes, release.tag) {
+        ReleaseNotesFormatter.hasRealNotes(release.notes, release.tag)
+    }
     SettingsGroupCard {
         Column(Modifier.fillMaxWidth().padding(SonoraSpacing.md)) {
             Text(release.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(SonoraSpacing.xxs))
-            Text(
-                text = release.notes.trim().ifBlank { stringResource(Res.string.settings_updates_no_notes) },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 14,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (hasNotes) {
+                ReleaseNotesText(markdown = release.notes)
+            } else {
+                Text(
+                    text = stringResource(Res.string.settings_updates_no_notes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
