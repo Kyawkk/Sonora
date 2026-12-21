@@ -4,7 +4,11 @@ A modern, offline-first music streaming application for **Android, iPhone and iP
 
 Designed around clean modular architecture, smooth motion choreography, and responsive phone, foldable, tablet and desktop layouts, Sonora pairs YouTube Music InnerTube discovery with live radio, synchronized lyrics, chunked offline downloads, and a customizable audio engine.
 
-**Website & download:** https://sonora-landing-djh5.vercel.app · [Latest release](https://github.com/Kyawkk/Sonora/releases/latest)
+**Website & download:** https://sonora-landing.vercel.app · [Latest release](https://github.com/Kyawkk/Sonora/releases/latest) · [Sponsor on Ko-fi](https://ko-fi.com/kyawzinlinn)
+
+[![Latest Release](https://img.shields.io/github/v/release/Kyawkk/Sonora?style=flat-square&label=Release)](https://github.com/Kyawkk/Sonora/releases/latest)
+[![Sponsor on Ko-fi](https://img.shields.io/badge/Ko--fi-Sponsor%20Sonora-FF5E5B?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/kyawzinlinn)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg?style=flat-square)](LICENSE)
 
 > [!WARNING]
 > **Unofficial project, for educational purposes.** Sonora is not affiliated with, endorsed by, or sponsored by YouTube or Google. It plays music from YouTube Music without an official API, so using it may go against the [YouTube Terms of Service](https://www.youtube.com/t/terms) and the rights of the artists and labels who own the music. You are responsible for how you use it. If you can, please also support the artists you love through a paid service.
@@ -31,28 +35,49 @@ One shared codebase, the same design and features on every platform. Grab the fi
 
 ## Screenshots
 
-These are from Android. The iPhone and desktop apps use the same screens.
-
 ### Phone
 
 <p align="center">
-  <img src="screenshots/home.webp" width="19%" alt="Home" />
-  <img src="screenshots/now-playing.webp" width="19%" alt="Now Playing" />
-  <img src="screenshots/lyrics.webp" width="19%" alt="Synced lyrics" />
-  <img src="screenshots/queue.webp" width="19%" alt="Queue" />
-  <img src="screenshots/radio.webp" width="19%" alt="Live radio" />
+  <img src="screenshots/phone-home.png" width="18%" alt="Phone Home & MiniPlayer" />
+  <img src="screenshots/phone-now-playing.png" width="18%" alt="Phone Now Playing" />
+  <img src="screenshots/phone-lyrics.png" width="18%" alt="Phone Synced Lyrics" />
+  <img src="screenshots/phone-queue.png" width="18%" alt="Phone Queue" />
+  <img src="screenshots/phone-search.png" width="18%" alt="Phone Search" />
 </p>
 <p align="center">
-  <img src="screenshots/library.webp" width="19%" alt="Library" />
-  <img src="screenshots/settings.webp" width="19%" alt="Settings" />
-  <img src="screenshots/floating-lyrics.webp" width="19%" alt="Floating lyrics overlay" />
+  <img src="screenshots/phone-library.png" width="18%" alt="Phone Library" />
+  <img src="screenshots/phone-settings.png" width="18%" alt="Phone Settings" />
+  <img src="screenshots/floating-lyrics.webp" width="18%" alt="Floating Lyrics Overlay" />
 </p>
 
 ### Tablet
 
 <p align="center">
-  <img src="screenshots/tablet-home.webp" width="48%" alt="Home on a tablet" />
-  <img src="screenshots/tablet-now-playing.webp" width="48%" alt="Now Playing on a tablet" />
+  <img src="screenshots/tablet-home.png" width="48%" alt="Tablet Home & Live Radio" />
+  <img src="screenshots/tablet-playing-home.png" width="48%" alt="Tablet Home with Floating MiniPlayer" />
+</p>
+<p align="center">
+  <img src="screenshots/tablet-now-playing.png" width="48%" alt="Tablet Two-Pane Now Playing" />
+  <img src="screenshots/tablet-lyrics.png" width="48%" alt="Tablet Synced Lyrics" />
+</p>
+<p align="center">
+  <img src="screenshots/tablet-library.png" width="48%" alt="Tablet Library & Smart Mixes" />
+  <img src="screenshots/tablet-settings.png" width="48%" alt="Tablet Two-Pane Settings" />
+</p>
+
+### Desktop (macOS / Windows / Linux)
+
+<p align="center">
+  <img src="screenshots/desktop/desktop-home.png" width="48%" alt="Desktop Home & Live Radio" />
+  <img src="screenshots/desktop/desktop-now-playing.png" width="48%" alt="Desktop Now Playing & Queue" />
+</p>
+<p align="center">
+  <img src="screenshots/desktop/desktop-lyrics.png" width="48%" alt="Desktop Synced Lyrics" />
+  <img src="screenshots/desktop/desktop-audio-path.png" width="48%" alt="Desktop Audio Quality, Speed & Sleep Timer" />
+</p>
+<p align="center">
+  <img src="screenshots/desktop/desktop-handoff.png" width="48%" alt="Continue on Another Device Wi-Fi Radar" />
+  <img src="screenshots/desktop/desktop-wifi-share.png" width="48%" alt="Wi-Fi Playlist Share Radar" />
 </p>
 
 ---
@@ -217,9 +242,21 @@ The tag sets `versionName` (`1.0.0`) and `versionCode` on Android and the versio
 
 ---
 
-## Support the developer
+## Sponsor & Support
 
-Sonora is free, with no ads and no paywalls, and it will stay that way. Every feature works without paying. If you'd like to support the time that goes into it, you can [buy me a coffee on Ko-fi](https://ko-fi.com/kyawzinlinn). It's not payment for the music, so please also support the artists you love.
+Sonora is free and open-source, with no ads and no paywalls, and it will stay that way. Every feature works without paying.
+
+If Sonora saves you time or brings joy to your daily listening, consider supporting ongoing development and multiplatform releases:
+
+<p>
+  <a href="https://ko-fi.com/kyawzinlinn">
+    <img src="https://img.shields.io/badge/Support%20on%20Ko--fi-Buy%20me%20a%20coffee-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Sponsor on Ko-fi" />
+  </a>
+</p>
+
+- **Sponsor:** [ko-fi.com/kyawzinlinn](https://ko-fi.com/kyawzinlinn)
+- **Contribute:** Star the repo, open issues, or submit pull requests for Android, iOS, or Desktop.
+- **Support Artists:** Sonora is not a replacement for supporting the artists you love—please support them directly when you can.
 
 ---
 
