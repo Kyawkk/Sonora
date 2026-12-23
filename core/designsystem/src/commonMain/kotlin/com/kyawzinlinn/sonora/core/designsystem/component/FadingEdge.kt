@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -143,21 +144,53 @@ fun Modifier.horizontalFadingEdge(
     listState: LazyListState,
     startEdgeLength: Dp = 24.dp,
     endEdgeLength: Dp = 24.dp,
+): Modifier = horizontalFadingEdge(
+    canScrollBackward = listState.canScrollBackward,
+    canScrollForward = listState.canScrollForward,
+    startEdgeLength = startEdgeLength,
+    endEdgeLength = endEdgeLength,
+)
+
+/**
+ * Unified horizontal edge fade for horizontal grids.
+ */
+@Composable
+fun Modifier.horizontalFadingEdge(
+    gridState: LazyGridState,
+    startEdgeLength: Dp = 24.dp,
+    endEdgeLength: Dp = 24.dp,
+): Modifier = horizontalFadingEdge(
+    canScrollBackward = gridState.canScrollBackward,
+    canScrollForward = gridState.canScrollForward,
+    startEdgeLength = startEdgeLength,
+    endEdgeLength = endEdgeLength,
+)
+
+@Composable
+private fun Modifier.horizontalFadingEdge(
+    canScrollBackward: Boolean,
+    canScrollForward: Boolean,
+    startEdgeLength: Dp,
+    endEdgeLength: Dp,
 ): Modifier {
     val startAlpha by animateFloatAsState(
-        targetValue = if (listState.canScrollBackward) 1f else 0f,
+        targetValue = if (canScrollBackward) 1f else 0f,
         animationSpec = tween(durationMillis = FADE_ANIM_MS),
         label = "horizontalStartEdgeFade",
     )
     val endAlpha by animateFloatAsState(
-        targetValue = if (listState.canScrollForward) 1f else 0f,
+        targetValue = if (canScrollForward) 1f else 0f,
         animationSpec = tween(durationMillis = FADE_ANIM_MS),
         label = "horizontalEndEdgeFade",
     )
+    val needsFade = startAlpha > 0f || endAlpha > 0f
     return this
-        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .graphicsLayer {
+            compositingStrategy = if (needsFade) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+        }
         .drawWithContent {
             drawContent()
+            if (!needsFade) return@drawWithContent
             val width = size.width
             if (width <= 0f) return@drawWithContent
             val startStop = (startEdgeLength.toPx() / width).coerceIn(0f, 0.45f)

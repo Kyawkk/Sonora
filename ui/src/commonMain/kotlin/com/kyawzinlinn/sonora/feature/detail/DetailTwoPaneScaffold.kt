@@ -6,9 +6,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,7 +31,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.text.font.FontWeight
@@ -37,13 +44,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
+import com.kyawzinlinn.sonora.core.designsystem.component.verticalFadingEdge
 import com.kyawzinlinn.sonora.core.designsystem.resources.Res
 import com.kyawzinlinn.sonora.core.designsystem.resources.action_back
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
 import com.kyawzinlinn.sonora.ui.components.LocalContentGutter
 import com.kyawzinlinn.sonora.ui.components.LocalMiniPlayerBottomPadding
+import com.kyawzinlinn.sonora.ui.components.SonoraGlassStyle
 import com.kyawzinlinn.sonora.ui.components.contentGutterFor
+import com.kyawzinlinn.sonora.ui.components.sonoraTopBarGlass
 import com.kyawzinlinn.sonora.ui.motion.sharedArtwork
+import dev.chrisbanes.haze.HazeProgressive
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import org.jetbrains.compose.resources.stringResource
 
 /** Width at which detail pages switch to a pinned side panel next to the scrolling content. */
@@ -63,6 +76,7 @@ fun DetailTwoPaneScaffold(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     artworkSize: Dp = 220.dp,
+    collageArtworkUrls: List<String> = emptyList(),
     sharedKey: String? = null,
     onRefresh: (() -> Unit)? = null,
     isRefreshing: Boolean = false,
@@ -73,8 +87,12 @@ fun DetailTwoPaneScaffold(
     listContent: LazyListScope.() -> Unit,
 ) {
     val accent = LocalDetailAccentColor.current.takeOrElse { MaterialTheme.colorScheme.primary }
+    val topBarHaze = rememberHazeState()
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val glassAfterPx = with(androidx.compose.ui.platform.LocalDensity.current) { 36.dp.toPx() }
     val page: @Composable () -> Unit = {
-        Row(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize()) {
+        Row(modifier = Modifier.fillMaxSize().hazeSource(topBarHaze)) {
             // Pinned side panel. Content inside it has no centring gutter.
             CompositionLocalProvider(LocalContentGutter provides 0.dp) {
                 Column(
@@ -86,32 +104,32 @@ fun DetailTwoPaneScaffold(
                         .padding(bottom = SonoraSpacing.lg + LocalMiniPlayerBottomPadding.current),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    IconButton(
-                        onClick = onBackClick,
-                        modifier = Modifier
-                            .align(Alignment.Start)
-                            .padding(start = 4.dp, top = 8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(Res.string.action_back),
+                    Spacer(Modifier.height(56.dp))
+                    Spacer(Modifier.height(SonoraSpacing.xs))
+                    val coverModifier = Modifier
+                        .sharedArtwork(sharedKey, artworkShape)
+                        .shadow(
+                            elevation = 28.dp,
+                            shape = artworkShape,
+                            ambientColor = accent,
+                            spotColor = accent,
+                        )
+                    if (artworkUrl.isNullOrBlank() && collageArtworkUrls.size >= 4) {
+                        SmoothMixedArtworkCollage(
+                            urls = collageArtworkUrls,
+                            size = artworkSize,
+                            shape = artworkShape,
+                            modifier = coverModifier,
+                        )
+                    } else {
+                        ArtworkThumbnail(
+                            imageUrl = artworkUrl,
+                            contentDescription = title,
+                            size = artworkSize,
+                            shape = artworkShape,
+                            modifier = coverModifier,
                         )
                     }
-                    Spacer(Modifier.height(SonoraSpacing.xs))
-                    ArtworkThumbnail(
-                        imageUrl = artworkUrl,
-                        contentDescription = title,
-                        size = artworkSize,
-                        shape = artworkShape,
-                        modifier = Modifier
-                            .sharedArtwork(sharedKey, artworkShape)
-                            .shadow(
-                                elevation = 28.dp,
-                                shape = artworkShape,
-                                ambientColor = accent,
-                                spotColor = accent,
-                            ),
-                    )
                     Spacer(Modifier.height(SonoraSpacing.md))
                     Text(
                         text = title,
@@ -140,21 +158,53 @@ fun DetailTwoPaneScaffold(
                     sidePaneExtra()
                 }
             }
-            // Scrolling content, centred within its own width.
-            BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxSize()) {
+            // Scrolling content, centred within its own width, fading smoothly under the status bar.
+            BoxWithConstraints(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxSize(),
+            ) {
                 CompositionLocalProvider(LocalContentGutter provides contentGutterFor(maxWidth)) {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         contentPadding = PaddingValues(
-                            top = SonoraSpacing.lg,
+                            top = statusBarTop + SonoraSpacing.lg,
                             bottom = SonoraSpacing.lg + LocalMiniPlayerBottomPadding.current,
                         ),
                         content = listContent,
                     )
                 }
             }
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(statusBarTop + 44.dp)
+                .sonoraTopBarGlass(
+                    hazeState = topBarHaze,
+                    scrollProgressProvider = {
+                        if (listState.firstVisibleItemIndex > 0) 1f
+                        else (listState.firstVisibleItemScrollOffset / glassAfterPx)
+                    },
+                    tintColor = Color.Transparent,
+                ),
+        )
+        IconButton(
+            onClick = onBackClick,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .statusBarsPadding()
+                .padding(start = 4.dp, top = 8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                contentDescription = stringResource(Res.string.action_back),
+            )
+        }
         }
     }
     if (onRefresh == null) page() else DetailPullToRefresh(isRefreshing = isRefreshing, onRefresh = onRefresh) { page() }

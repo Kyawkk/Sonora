@@ -14,9 +14,14 @@ import platform.AVFoundation.AVPlayerItemFailedToPlayToEndTimeNotification
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionCategoryPlayback
 import platform.AVFAudio.AVAudioSessionInterruptionNotification
+import platform.AVFAudio.AVAudioSessionInterruptionOptionKey
+import platform.AVFAudio.AVAudioSessionInterruptionOptionShouldResume
 import platform.AVFAudio.AVAudioSessionInterruptionTypeBegan
 import platform.AVFAudio.AVAudioSessionInterruptionTypeEnded
 import platform.AVFAudio.AVAudioSessionInterruptionTypeKey
+import platform.AVFAudio.AVAudioSessionRouteChangeNotification
+import platform.AVFAudio.AVAudioSessionRouteChangeReasonKey
+import platform.AVFAudio.AVAudioSessionRouteChangeReasonOldDeviceUnavailable
 import platform.AVFAudio.setActive
 import platform.AVFoundation.AVPlayer
 import platform.AVFoundation.AVPlayerItem
@@ -59,6 +64,7 @@ class AvPlayerAudioEngine : AudioEngine {
     private var observer: Any? = null
     private var failObserver: Any? = null
     private var interruptionObserver: Any? = null
+    private var routeObserver: Any? = null
     private var wantsPlaying = false
     private var interruptedWhilePlaying = false
     private var readyReported = false
@@ -93,17 +99,36 @@ class AvPlayerAudioEngine : AudioEngine {
                         wantsPlaying = false
                         pausedTicks = 0
                         player.pause()
+                        listener?.onExternalPlayStateChanged(false)
                     }
                 }
                 AVAudioSessionInterruptionTypeEnded.toLong() -> {
-                    if (interruptedWhilePlaying) {
+                    val options = (note?.userInfo?.get(AVAudioSessionInterruptionOptionKey) as? Number)?.toLong() ?: 0L
+                    val shouldResume = (options and AVAudioSessionInterruptionOptionShouldResume.toLong()) != 0L
+                    if (interruptedWhilePlaying && shouldResume) {
                         interruptedWhilePlaying = false
                         runCatching { AVAudioSession.sharedInstance().setActive(true, null) }
                         wantsPlaying = true
                         player.play()
                         player.setRate(rate)
+                        listener?.onExternalPlayStateChanged(true)
+                    } else {
+                        interruptedWhilePlaying = false
                     }
                 }
+            }
+        }
+        routeObserver = NSNotificationCenter.defaultCenter.addObserverForName(
+            name = AVAudioSessionRouteChangeNotification,
+            `object` = null,
+            queue = NSOperationQueue.mainQueue,
+        ) { note ->
+            val reason = (note?.userInfo?.get(AVAudioSessionRouteChangeReasonKey) as? Number)?.toLong()
+            if (reason == AVAudioSessionRouteChangeReasonOldDeviceUnavailable.toLong() && wantsPlaying) {
+                wantsPlaying = false
+                pausedTicks = 0
+                player.pause()
+                listener?.onExternalPlayStateChanged(false)
             }
         }
         // Readiness, failure and the end of a track are checked on a timer as well as through
@@ -309,6 +334,7 @@ class AvPlayerAudioEngine : AudioEngine {
     override fun release() {
         scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
         interruptionObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
+        routeObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
         failObserver?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
         observer?.let { NSNotificationCenter.defaultCenter.removeObserver(it) }
         player.pause()

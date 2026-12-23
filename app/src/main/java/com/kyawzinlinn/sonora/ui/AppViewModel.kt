@@ -109,6 +109,9 @@ class AppViewModel @Inject constructor(
     private val _pendingArtistRoute = MutableStateFlow<String?>(null)
     val pendingArtistRoute: StateFlow<String?> = _pendingArtistRoute.asStateFlow()
 
+    private val _pendingCategoryRoute = MutableStateFlow<String?>(null)
+    val pendingCategoryRoute: StateFlow<String?> = _pendingCategoryRoute.asStateFlow()
+
     fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
         // Tapped the media notification / lock-screen player: show Now Playing.
@@ -132,6 +135,20 @@ class AppViewModel @Inject constructor(
         if (externalLink is ExternalLink.ImportWifiPlaylist) {
             KoinPlatform.getKoin().getOrNull<PlaylistImportManager>()?.importExternalWifiUrl(externalLink.url) { playlistId, _ ->
                 if (playlistId != null) _pendingPlaylistRoute.value = playlistId
+            }
+            return
+        }
+        if (externalLink is ExternalLink.OpenArtist) {
+            _pendingArtistRoute.value = externalLink.artistId
+            return
+        }
+        if (externalLink is ExternalLink.PlayTikTok) {
+            val launcher = trackPlaybackLauncher ?: return
+            viewModelScope.launch {
+                val error = launcher.playFromTikTokUrl(externalLink.url)
+                if (error == null) {
+                    _openNowPlayingRequest.value = true
+                }
             }
             return
         }
@@ -166,8 +183,8 @@ class AppViewModel @Inject constructor(
         _sharedSong.value = SharedSongPrompt(
             song = com.kyawzinlinn.sonora.domain.model.SongItem(
                 id = videoId,
-                title = "YouTube Music",
-                artist = "",
+                title = "YouTube Video",
+                artist = "YouTube",
                 artworkUrl = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg",
             ),
         )
@@ -176,7 +193,10 @@ class AppViewModel @Inject constructor(
             val seed = radio.firstOrNull { it.id == videoId } ?: return@launch
             // Dismissed, or replaced by another shared song, while the lookup ran.
             if (_sharedSong.value?.song?.id != videoId) return@launch
-            _sharedSong.value = SharedSongPrompt(seed, radio.filterNot { it.id == videoId })
+            val sourcedSeed = seed.copy(
+                artist = if (seed.artist.isNotBlank()) "YouTube • ${seed.artist}" else "YouTube",
+            )
+            _sharedSong.value = SharedSongPrompt(sourcedSeed, radio.filterNot { it.id == videoId })
         }
     }
 
@@ -271,28 +291,45 @@ class AppViewModel @Inject constructor(
     fun openArtistByName(artistName: String, onUnavailable: () -> Unit = {}) {
         val repo = discoveryRepository ?: return onUnavailable()
         val full = artistName.trim()
-        if (full.isEmpty()) {
+            .removePrefix("TikTok • ")
+            .removePrefix("YouTube • ")
+            .trim()
+        if (full.isEmpty() || full.equals("TikTok", ignoreCase = true) || full.equals("YouTube", ignoreCase = true)) {
             onUnavailable()
             return
         }
         // "A, B & C" or "A feat. B": the first name is the main artist.
         val primary = full.split(Regex("""\s*(,|&|;|\bfeat\.?\b|\bft\.?\b|\bx\b)\s*""", RegexOption.IGNORE_CASE))
-            .firstOrNull { it.isNotBlank() }?.trim() ?: full
+            .firstOrNull { it.isNotBlank() }?.trim()?.removePrefix("@") ?: full
         viewModelScope.launch {
-            for (name in listOf(full, primary).distinct()) {
-                val artists = (repo.search(name) as? AppResult.Success)?.data?.artists.orEmpty()
+            for (name in listOf(full, primary, primary.removePrefix("@")).distinct()) {
+                val topArtists = (repo.search(name) as? AppResult.Success)?.data?.artists.orEmpty()
+                val artists = topArtists.ifEmpty {
+                    (repo.searchCategory(name, com.kyawzinlinn.sonora.domain.repository.SearchFilter.ARTISTS) as? AppResult.Success)
+                        ?.data?.results?.artists.orEmpty()
+                }
                 val match = artists.firstOrNull { it.name.equals(name, ignoreCase = true) }
+                    ?: artists.firstOrNull {
+                        it.name.contains(name, ignoreCase = true) || name.contains(it.name, ignoreCase = true)
+                    }
+                    ?: artists.firstOrNull()
                 if (match != null) {
                     _pendingArtistRoute.value = match.id
                     return@launch
                 }
             }
-            onUnavailable()
+            // No dedicated YouTube Music artist channel (e.g. TikTok creator or lyric channel):
+            // open a paginated discovery page for that creator/channel instead of failing.
+            _pendingCategoryRoute.value = primary
         }
     }
 
     fun consumePendingArtistRoute() {
         _pendingArtistRoute.value = null
+    }
+
+    fun consumePendingCategoryRoute() {
+        _pendingCategoryRoute.value = null
     }
 }
 

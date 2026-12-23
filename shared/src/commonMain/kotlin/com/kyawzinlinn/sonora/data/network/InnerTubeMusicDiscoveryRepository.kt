@@ -20,6 +20,7 @@ import com.kyawzinlinn.sonora.domain.model.SongItem
 import com.kyawzinlinn.sonora.domain.repository.BrowseCategorySection
 import com.kyawzinlinn.sonora.domain.repository.CategoryPage
 import com.kyawzinlinn.sonora.domain.repository.HomeFeed
+import com.kyawzinlinn.sonora.domain.repository.HomeShelf
 import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
 import com.kyawzinlinn.sonora.domain.repository.YouTubeLyrics
 import com.kyawzinlinn.sonora.domain.repository.PaginatedSearchResults
@@ -35,7 +36,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -128,8 +131,30 @@ class InnerTubeMusicDiscoveryRepository(
                     .distinctBy { it.id }
                     .take(40),
                 moodChips = homeFeed?.moodChips.orEmpty(),
+                continuation = homeFeed?.continuation,
             )
         }
+    }
+
+    override suspend fun getHomeFeedPage(continuation: String): AppResult<HomeFeed> = safeCall {
+        val body = buildJsonObject {
+            putJsonObject("context") {
+                putJsonObject("client") {
+                    put("clientName", "WEB_REMIX")
+                    put("clientVersion", webRemixVersion)
+                    put("hl", clientHl)
+                    put("gl", clientGl)
+                }
+            }
+            put("continuation", continuation)
+        }
+        val token = percentEncode(continuation)
+        val root = postInnerTube(
+            "browse",
+            body,
+            extraQuery = "&ctoken=$token&continuation=$token&type=next",
+        )
+        InnerTubeParser.parseHomeFeed(root)
     }
 
     override suspend fun getRadio(videoId: String): AppResult<List<SongItem>> = safeCall {
@@ -299,6 +324,60 @@ class InnerTubeMusicDiscoveryRepository(
     ): AppResult<CategoryPage> {
         return safeCall {
             when {
+                !continuation.isNullOrBlank() && continuation.startsWith(SEARCH_MULTI_CONT_PREFIX) -> {
+                    val parts = continuation.removePrefix(SEARCH_MULTI_CONT_PREFIX).split('|')
+                    val query = parts.getOrNull(0)?.let(::percentDecode)?.ifBlank { title } ?: title
+                    fun decodeCursor(raw: String?): Pair<Boolean, String?> = when (raw) {
+                        null, "" -> false to null
+                        "_" -> true to null
+                        else -> true to raw
+                    }
+                    val (fetchSongs, songsTok) = decodeCursor(parts.getOrNull(1))
+                    val (fetchPlaylists, playlistsTok) = decodeCursor(parts.getOrNull(2))
+                    val (fetchVideos, videosTok) = decodeCursor(parts.getOrNull(3))
+                    val (fetchAlbums, albumsTok) = decodeCursor(parts.getOrNull(4))
+
+                    coroutineScope {
+                        val songsDef = if (fetchSongs) async { searchCategory(query, SearchFilter.SONGS, songsTok) } else null
+                        val playlistsDef = if (fetchPlaylists) async { searchCategory(query, SearchFilter.PLAYLISTS, playlistsTok) } else null
+                        val videosDef = if (fetchVideos) async { searchCategory(query, SearchFilter.VIDEOS, videosTok) } else null
+                        val albumsDef = if (fetchAlbums) async { searchCategory(query, SearchFilter.ALBUMS, albumsTok) } else null
+
+                        val songsRes = songsDef?.await()
+                        val playlistsRes = playlistsDef?.await()
+                        val videosRes = videosDef?.await()
+                        val albumsRes = albumsDef?.await()
+
+                        val songs = (songsRes as? AppResult.Success)?.data?.results?.songs.orEmpty()
+                        val playlists = ((playlistsRes as? AppResult.Success)?.data?.results?.playlists.orEmpty() +
+                            (albumsRes as? AppResult.Success)?.data?.results?.albums.orEmpty()).distinctBy { it.id }
+                        val videos = (videosRes as? AppResult.Success)?.data?.results?.videos.orEmpty()
+
+                        fun nextCursor(res: AppResult<PaginatedSearchResults>?, prevTok: String?, attempted: Boolean): String = when (res) {
+                            is AppResult.Success -> res.data.continuation?.takeIf { it != prevTok }.orEmpty()
+                            is AppResult.Failure -> if (attempted) prevTok ?: "_" else ""
+                            null -> ""
+                        }
+                        val nextSongs = nextCursor(songsRes, songsTok, fetchSongs)
+                        val nextPlaylists = nextCursor(playlistsRes, playlistsTok, fetchPlaylists)
+                        val nextVideos = nextCursor(videosRes, videosTok, fetchVideos)
+                        val nextAlbums = nextCursor(albumsRes, albumsTok, fetchAlbums)
+                        val hasMore = nextSongs.isNotBlank() || nextPlaylists.isNotBlank() ||
+                            nextVideos.isNotBlank() || nextAlbums.isNotBlank()
+
+                        CategoryPage(
+                            title = title,
+                            songs = (songs + videos).distinctBy { it.id },
+                            playlists = playlists,
+                            continuation = if (hasMore) {
+                                "$SEARCH_MULTI_CONT_PREFIX${percentEncode(query)}|$nextSongs|$nextPlaylists|$nextVideos|$nextAlbums"
+                            } else {
+                                null
+                            },
+                            sections = buildCategoryShelves(playlists, songs, videos),
+                        )
+                    }
+                }
                 !continuation.isNullOrBlank() -> {
                     val body = buildJsonObject {
                         putJsonObject("context") {
@@ -311,7 +390,12 @@ class InnerTubeMusicDiscoveryRepository(
                         }
                         put("continuation", continuation)
                     }
-                    val root = postInnerTube("browse", body)
+                    val token = percentEncode(continuation)
+                    val root = postInnerTube(
+                        "browse",
+                        body,
+                        extraQuery = "&ctoken=$token&continuation=$token&type=next",
+                    )
                     InnerTubeParser.parseCategoryPage(root, title)
                 }
                 !browseId.isNullOrBlank() -> {
@@ -348,14 +432,10 @@ class InnerTubeMusicDiscoveryRepository(
                             if (parsed.songs.isNotEmpty() || parsed.playlists.isNotEmpty()) {
                                 parsed
                             } else {
-                                val fallback = search("$title music")
+                                val fallbackQuery = "$title music"
+                                val fallback = search(fallbackQuery)
                                 when (fallback) {
-                                    is AppResult.Success -> CategoryPage(
-                                        title = title,
-                                        songs = fallback.data.songs,
-                                        playlists = fallback.data.playlists + fallback.data.albums,
-                                        continuation = null,
-                                    )
+                                    is AppResult.Success -> searchFallbackCategoryPage(title, fallbackQuery, fallback.data)
                                     is AppResult.Failure -> parsed
                                 }
                             }
@@ -364,12 +444,7 @@ class InnerTubeMusicDiscoveryRepository(
                 }
                 else -> {
                     when (val fallback = search(title)) {
-                        is AppResult.Success -> CategoryPage(
-                            title = title,
-                            songs = fallback.data.songs,
-                            playlists = fallback.data.playlists + fallback.data.albums,
-                            continuation = null,
-                        )
+                        is AppResult.Success -> searchFallbackCategoryPage(title, title, fallback.data)
                         is AppResult.Failure -> throw NetworkIOException(fallback.error.userMessage)
                     }
                 }
@@ -470,7 +545,46 @@ class InnerTubeMusicDiscoveryRepository(
         }
         val primary = safeCall {
             val root = postInnerTube("browse", webRemixContext(browseId = browseId))
-            InnerTubeParser.parsePlaylistDetail(normalized, root)
+            val first = InnerTubeParser.parsePlaylistDetail(normalized, root)
+            var token = InnerTubeParser.extractContinuation(root)
+            if (token == null || first.songs.isEmpty()) {
+                first
+            } else {
+                val allSongs = first.songs.toMutableList()
+                val seenIds = first.songs.mapTo(HashSet()) { it.id }
+                var pages = 0
+                while (token != null && pages < 12) {
+                    pages++
+                    val contBody = buildJsonObject {
+                        putJsonObject("context") {
+                            putJsonObject("client") {
+                                put("clientName", "WEB_REMIX")
+                                put("clientVersion", webRemixVersion)
+                                put("hl", clientHl)
+                                put("gl", clientGl)
+                            }
+                        }
+                        put("continuation", token)
+                    }
+                    val encoded = percentEncode(token)
+                    val nextRoot = postInnerTube(
+                        "browse",
+                        contBody,
+                        extraQuery = "&ctoken=$encoded&continuation=$encoded&type=next",
+                    )
+                    val nextPage = InnerTubeParser.parsePlaylistDetail(normalized, nextRoot)
+                    var added = 0
+                    for (song in nextPage.songs) {
+                        if (seenIds.add(song.id)) {
+                            allSongs.add(song)
+                            added++
+                        }
+                    }
+                    val nextToken = InnerTubeParser.extractContinuation(nextRoot)
+                    token = if (added > 0 && nextToken != null && nextToken != token) nextToken else null
+                }
+                first.copy(songs = allSongs)
+            }
         }
         if ((primary as? AppResult.Success)?.data?.songs?.isNotEmpty() == true) return primary
         if (normalized.startsWith("MPREb")) return primary
@@ -508,10 +622,38 @@ class InnerTubeMusicDiscoveryRepository(
         )
     }
 
+    override fun rememberTikTokCreatorVideos(artistId: String, videos: List<SongItem>) {
+        val handle = artistId.removePrefix(TIKTOK_USER_PREFIX).removePrefix("@").trim()
+        if (handle.isEmpty() || videos.isEmpty()) return
+        videos.forEach { song ->
+            val vid = song.id.removePrefix(TIKTOK_ID_PREFIX)
+            if (vid.isNotBlank()) {
+                tiktokShareUrls[song.id] = "https://www.tiktok.com/@$handle/video/$vid"
+            }
+        }
+        val key = handle.lowercase()
+        tiktokCreatorTracks[key] = (videos + tiktokCreatorTracks[key].orEmpty())
+            .distinctBy { it.id }
+            .take(500)
+    }
+
     override suspend fun getArtistDetail(artistId: String): AppResult<ArtistDetail> {
         val normalized = artistId.trim()
         if (normalized.isEmpty()) {
             return AppResult.Failure(AppError.InvalidInput(SharedTexts.get(SharedText.ERROR_INVALID_ARTIST)))
+        }
+        if (normalized.startsWith(TIKTOK_USER_PREFIX)) {
+            return safeCall { fetchTikTokArtistDetail(normalized) }
+        }
+        if (normalized.startsWith(TIKTOK_VIDEO_PREFIX)) {
+            return safeCall {
+                val vid = normalized.removePrefix(TIKTOK_VIDEO_PREFIX)
+                val resolved = resolveTikTokViaTikWm("https://www.tiktok.com/@_/video/$vid", TIKTOK_USER_AGENT)
+                    ?: throw SourceUnavailableException()
+                val resolvedArtistId = resolved.artistId ?: throw SourceUnavailableException()
+                recordTikTokCreatorTrack(resolvedArtistId, resolved)
+                fetchTikTokArtistDetail(resolvedArtistId)
+            }
         }
         return safeCall {
             val root = postInnerTube("browse", webRemixContext(browseId = normalized))
@@ -526,6 +668,377 @@ class InnerTubeMusicDiscoveryRepository(
     private val streamCache = BoundedCache<String, CachedStream>(maxSize = 200)
     private val lastClientByVideo = BoundedCache<String, String>(maxSize = 200)
     private val failedClientsByVideo = BoundedCache<String, Set<String>>(maxSize = 200)
+    private val tiktokShareUrls = BoundedCache<String, String>(maxSize = 100)
+    private val tiktokCreatorTracks = BoundedCache<String, List<SongItem>>(maxSize = 50)
+
+    override suspend fun resolveTikTokTrack(url: String): AppResult<SongItem> = safeCall {
+        val normalizedUrl = url.trim()
+        if (normalizedUrl.isEmpty()) throw IllegalArgumentException("Empty TikTok URL")
+
+        val ua = TIKTOK_USER_AGENT
+        val html = runCatchingCancellable {
+            executeRequest(
+                HttpRequest(
+                    url = normalizedUrl,
+                    headers = mapOf(
+                        "User-Agent" to ua,
+                        "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                    ),
+                ),
+            )
+        }.getOrNull()
+
+        val fromHtml = html?.let { parseTikTokFromHtml(it) }
+        val resolved = fromHtml ?: resolveTikTokViaTikWm(normalizedUrl, ua)
+            ?: throw SourceUnavailableException()
+
+        val trackId = "$TIKTOK_ID_PREFIX${resolved.id}"
+        tiktokShareUrls[trackId] = normalizedUrl
+        val expiresAt = currentTimeMillis() + STREAM_CACHE_MS
+        AudioQualityConfig.entries.forEach { quality ->
+            streamCache["$trackId|${quality.name}"] = CachedStream(resolved.streamUrl, ua, expiresAt)
+        }
+        streamHeaders?.putHeaders(
+            resolved.streamUrl,
+            mapOf("User-Agent" to ua, "Referer" to "https://www.tiktok.com/"),
+        )
+        val songItem = SongItem(
+            id = trackId,
+            title = resolved.title,
+            artist = resolved.artist,
+            artistId = resolved.artistId,
+            artworkUrl = resolved.artworkUrl,
+            durationMs = resolved.durationMs,
+        )
+        resolved.artistId?.let { recordTikTokCreatorTrack(it, resolved, songItem) }
+        songItem
+    }
+
+    private data class ResolvedTikTok(
+        val id: String,
+        val title: String,
+        val artist: String,
+        val artistId: String?,
+        val artworkUrl: String?,
+        val durationMs: Long,
+        val streamUrl: String,
+    )
+
+    private fun parseTikTokFromHtml(html: String): ResolvedTikTok? {
+        val marker = """<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">"""
+        val start = html.indexOf(marker)
+        if (start < 0) return null
+        val jsonStart = start + marker.length
+        val jsonEnd = html.indexOf("</script>", jsonStart)
+        if (jsonEnd <= jsonStart) return null
+        val root = runCatchingCancellable {
+            json.parseToJsonElement(html.substring(jsonStart, jsonEnd)).jsonObject
+        }.getOrNull() ?: return null
+        val itemStruct = collectObjectsByKey(root, "itemStruct").firstOrNull()
+            ?: return null
+        val id = itemStruct["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+        val video = itemStruct["video"]?.jsonObject
+        val music = itemStruct["music"]?.jsonObject
+        val author = itemStruct["author"]?.jsonObject
+        val streamUrl = video?.get("playAddr")?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("http") }
+            ?: music?.get("playUrl")?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("http") }
+            ?: return null
+        val rawDesc = itemStruct["desc"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+        val musicTitle = music?.get("title")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+        val title = when {
+            rawDesc != null -> rawDesc
+            musicTitle != null -> musicTitle
+            else -> "TikTok Video"
+        }
+        val uniqueId = author?.get("uniqueId")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+        val creator = author?.get("nickname")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+            ?: uniqueId?.let { "@$it" }
+            ?: music?.get("authorName")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+        val artist = if (creator != null && !creator.equals("TikTok", ignoreCase = true)) {
+            "TikTok • $creator"
+        } else {
+            "TikTok"
+        }
+        val artwork = video?.get("cover")?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("http") }
+            ?: music?.get("coverLarge")?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("http") }
+        val durationSec = video?.get("duration")?.jsonPrimitive?.longOrNull ?: 0L
+        return ResolvedTikTok(
+            id = id,
+            title = title,
+            artist = artist,
+            artistId = uniqueId?.let { "$TIKTOK_USER_PREFIX$it" },
+            artworkUrl = artwork,
+            durationMs = durationSec * 1000L,
+            streamUrl = streamUrl,
+        )
+    }
+
+    private suspend fun resolveTikTokViaTikWm(url: String, ua: String): ResolvedTikTok? {
+        val apiBody = runCatchingCancellable {
+            executeRequest(
+                HttpRequest(
+                    url = "https://www.tikwm.com/api/?url=${percentEncode(url)}",
+                    headers = mapOf("User-Agent" to ua),
+                ),
+            )
+        }.getOrNull() ?: return null
+        val root = runCatchingCancellable { json.parseToJsonElement(apiBody).jsonObject }.getOrNull() ?: return null
+        val data = root["data"]?.jsonObject ?: return null
+        val id = data["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: url.hashCode().toString()
+        val streamUrl = data["play"]?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("http") }
+            ?: data["music"]?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("http") }
+            ?: return null
+        val title = data["title"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+            ?: data["music_info"]?.jsonObject?.get("title")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+            ?: "TikTok Video"
+        val authorObj = data["author"]?.jsonObject
+        val uniqueId = authorObj?.get("unique_id")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+        val creator = authorObj?.get("nickname")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+            ?: uniqueId?.let { "@$it" }
+            ?: data["music_info"]?.jsonObject?.get("author")?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+        val artist = if (creator != null && !creator.equals("TikTok", ignoreCase = true)) {
+            "TikTok • $creator"
+        } else {
+            "TikTok"
+        }
+        val artwork = data["cover"]?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("http") }
+        val durationSec = data["duration"]?.jsonPrimitive?.longOrNull ?: 0L
+        return ResolvedTikTok(
+            id = id,
+            title = title,
+            artist = artist,
+            artistId = uniqueId?.let { "$TIKTOK_USER_PREFIX$it" },
+            artworkUrl = artwork,
+            durationMs = durationSec * 1000L,
+            streamUrl = streamUrl,
+        )
+    }
+
+    private fun recordTikTokCreatorTrack(
+        artistId: String,
+        resolved: ResolvedTikTok,
+        existing: SongItem? = null,
+    ) {
+        val handle = artistId.removePrefix(TIKTOK_USER_PREFIX).removePrefix("@").trim().lowercase()
+        if (handle.isEmpty()) return
+        val trackId = "$TIKTOK_ID_PREFIX${resolved.id}"
+        val item = existing ?: SongItem(
+            id = trackId,
+            title = resolved.title,
+            artist = resolved.artist,
+            artistId = artistId,
+            artworkUrl = resolved.artworkUrl,
+            durationMs = resolved.durationMs,
+        )
+        val current = tiktokCreatorTracks[handle].orEmpty()
+        tiktokCreatorTracks[handle] = (listOf(item) + current).distinctBy { it.id }.take(500)
+    }
+
+    private suspend fun fetchTikTokArtistDetail(artistId: String): ArtistDetail = coroutineScope {
+        val handle = artistId.removePrefix(TIKTOK_USER_PREFIX).removePrefix("@").trim()
+        val ua = TIKTOK_USER_AGENT
+        val mobileDef = async {
+            runCatchingCancellable {
+                val html = executeRequest(
+                    HttpRequest(
+                        url = "https://www.tiktok.com/@${percentEncode(handle)}",
+                        headers = mapOf(
+                            "User-Agent" to TIKTOK_MOBILE_USER_AGENT,
+                            "Accept" to "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                        ),
+                    ),
+                )
+                parseTikTokProfileFromMobileHtml(html)
+            }.getOrNull()
+        }
+        val postsDef = async {
+            runCatchingCancellable {
+                val body = executeRequest(
+                    HttpRequest(
+                        url = "https://www.tikwm.com/api/user/posts?unique_id=${percentEncode(handle)}&count=30",
+                        headers = mapOf("User-Agent" to ua),
+                    ),
+                )
+                if (!body.trimStart().startsWith("{")) return@runCatchingCancellable null
+                json.parseToJsonElement(body).jsonObject["data"]?.jsonObject
+            }.getOrNull()
+        }
+
+        val mobileProfile = mobileDef.await()
+        val botMeta = if (mobileProfile == null) {
+            runCatchingCancellable {
+                val html = executeRequest(
+                    HttpRequest(
+                        url = "https://www.tiktok.com/@${percentEncode(handle)}",
+                        headers = mapOf("User-Agent" to "facebookexternalhit/1.1"),
+                    ),
+                )
+                parseTikTokProfileFromBotMeta(html)
+            }.getOrNull()
+        } else {
+            null
+        }
+        val oembedName = if (mobileProfile == null && botMeta?.nickname == null) {
+            runCatchingCancellable {
+                val body = executeRequest(
+                    HttpRequest(
+                        url = "https://www.tiktok.com/oembed?url=${percentEncode("https://www.tiktok.com/@$handle")}",
+                        headers = mapOf("User-Agent" to ua),
+                    ),
+                )
+                json.parseToJsonElement(body).jsonObject["author_name"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+            }.getOrNull()
+        } else {
+            null
+        }
+
+        val postsData = postsDef.await()
+        val nickname = mobileProfile?.nickname ?: botMeta?.nickname ?: oembedName ?: "@$handle"
+        val avatar = mobileProfile?.avatar ?: botMeta?.avatar
+        val signature = mobileProfile?.signature
+
+        val tikWmVideos = postsData?.get("videos")?.jsonArray.orEmpty().mapNotNull { el ->
+            val v = el as? JsonObject ?: return@mapNotNull null
+            val vid = v["video_id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val playUrl = v["play"]?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("http") }
+                ?: v["music"]?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("http") }
+            val trackId = "$TIKTOK_ID_PREFIX$vid"
+            if (playUrl != null) {
+                val expiresAt = currentTimeMillis() + STREAM_CACHE_MS
+                AudioQualityConfig.entries.forEach { quality ->
+                    streamCache["$trackId|${quality.name}"] = CachedStream(playUrl, ua, expiresAt)
+                }
+                tiktokShareUrls[trackId] = "https://www.tiktok.com/@$handle/video/$vid"
+                streamHeaders?.putHeaders(playUrl, mapOf("User-Agent" to ua, "Referer" to "https://www.tiktok.com/"))
+            }
+            SongItem(
+                id = trackId,
+                title = v["title"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() } ?: "TikTok Video",
+                artist = "TikTok • $nickname",
+                artistId = artistId,
+                artworkUrl = v["cover"]?.jsonPrimitive?.contentOrNull,
+                durationMs = (v["duration"]?.jsonPrimitive?.longOrNull ?: 0L) * 1000L,
+            )
+        }
+        val cachedVideos = tiktokCreatorTracks[handle.lowercase()].orEmpty()
+        val videos = (tikWmVideos + (mobileProfile?.videos.orEmpty()) + cachedVideos).distinctBy { it.id }
+
+        if (mobileProfile == null && botMeta == null && oembedName == null && videos.isEmpty()) {
+            throw SourceUnavailableException()
+        }
+
+        ArtistDetail(
+            id = artistId,
+            name = nickname,
+            artworkUrl = avatar ?: videos.firstOrNull()?.artworkUrl,
+            topSongs = videos,
+            sections = if (videos.isNotEmpty()) {
+                listOf(HomeShelf(id = "tiktok_videos", title = "Videos", songs = videos))
+            } else {
+                emptyList()
+            },
+            description = signature,
+            subscriberCount = mobileProfile?.followers?.let { "${formatCompactCount(it)} followers" } ?: botMeta?.followersText,
+            monthlyListeners = mobileProfile?.hearts?.let { "${formatCompactCount(it)} likes" } ?: botMeta?.likesText,
+            totalViews = mobileProfile?.videoCount?.let { "${formatCompactCount(it)} videos" },
+            channelHandle = "@$handle",
+        )
+    }
+
+    private data class TikTokProfileInfo(
+        val nickname: String?,
+        val avatar: String?,
+        val signature: String?,
+        val followers: Long? = null,
+        val hearts: Long? = null,
+        val videoCount: Long? = null,
+        val followersText: String? = null,
+        val likesText: String? = null,
+        val videos: List<SongItem> = emptyList(),
+    )
+
+    private fun parseTikTokProfileFromMobileHtml(html: String): TikTokProfileInfo? {
+        val marker = """<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">"""
+        val start = html.indexOf(marker)
+        if (start < 0) return null
+        val jsonStart = start + marker.length
+        val jsonEnd = html.indexOf("</script>", jsonStart)
+        if (jsonEnd <= jsonStart) return null
+        val root = runCatchingCancellable {
+            json.parseToJsonElement(html.substring(jsonStart, jsonEnd)).jsonObject
+        }.getOrNull() ?: return null
+        val userDetail = root["__DEFAULT_SCOPE__"]?.jsonObject?.get("webapp.user-detail")?.jsonObject ?: return null
+        val userInfo = userDetail["userInfo"]?.jsonObject ?: return null
+        val userObj = userInfo["user"]?.jsonObject ?: return null
+        val statsObj = userInfo["stats"]?.jsonObject
+        val uniqueId = userObj["uniqueId"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+        val nickname = userObj["nickname"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+        val avatar = userObj["avatarLarger"]?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("http") }
+            ?: userObj["avatarMedium"]?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("http") }
+        val signature = userObj["signature"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() }
+        val followers = statsObj?.get("followerCount")?.jsonPrimitive?.longOrNull
+        val hearts = statsObj?.get("heartCount")?.jsonPrimitive?.longOrNull
+        val videoCount = statsObj?.get("videoCount")?.jsonPrimitive?.longOrNull
+        val artistId = uniqueId?.let { "$TIKTOK_USER_PREFIX$it" }
+        val itemVideos = userInfo["itemList"]?.jsonArray.orEmpty().mapNotNull { el ->
+            val v = el as? JsonObject ?: return@mapNotNull null
+            val vid = v["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val videoObj = v["video"]?.jsonObject
+            val playAddr = videoObj?.get("playAddr")?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("http") }
+            val trackId = "$TIKTOK_ID_PREFIX$vid"
+            if (playAddr != null) {
+                val expiresAt = currentTimeMillis() + STREAM_CACHE_MS
+                AudioQualityConfig.entries.forEach { quality ->
+                    streamCache["$trackId|${quality.name}"] = CachedStream(playAddr, TIKTOK_MOBILE_USER_AGENT, expiresAt)
+                }
+                streamHeaders?.putHeaders(playAddr, mapOf("User-Agent" to TIKTOK_MOBILE_USER_AGENT, "Referer" to "https://www.tiktok.com/"))
+            }
+            SongItem(
+                id = trackId,
+                title = v["desc"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotBlank() } ?: "TikTok Video",
+                artist = if (nickname != null) "TikTok • $nickname" else "TikTok",
+                artistId = artistId,
+                artworkUrl = videoObj?.get("cover")?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("http") },
+                durationMs = (videoObj?.get("duration")?.jsonPrimitive?.longOrNull ?: 0L) * 1000L,
+            )
+        }
+        return TikTokProfileInfo(
+            nickname = nickname,
+            avatar = avatar,
+            signature = signature,
+            followers = followers,
+            hearts = hearts,
+            videoCount = videoCount,
+            videos = itemVideos,
+        )
+    }
+
+    private fun parseTikTokProfileFromBotMeta(html: String): TikTokProfileInfo? {
+        fun extractMeta(attrName: String): String? {
+            val regex = Regex("""<meta[^>]+(?:property|name)=["']${Regex.escape(attrName)}["'][^>]+content=["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+            return regex.find(html)?.groupValues?.getOrNull(1)?.replace("&amp;", "&")?.trim()?.takeIf { it.isNotBlank() }
+        }
+        val title = extractMeta("og:title")?.removeSuffix(" on TikTok")?.trim()?.takeIf { it.isNotBlank() }
+        val avatar = extractMeta("og:image")?.takeIf { it.startsWith("http") }
+        val desc = extractMeta("og:description")
+        if (title == null && avatar == null && desc == null) return null
+        val followersMatch = desc?.let { Regex("""([\d.,]+[KMBkmb]?)\s+Followers""").find(it)?.groupValues?.getOrNull(1) }
+        val likesMatch = desc?.let { Regex("""([\d.,]+[KMBkmb]?)\s+Likes""").find(it)?.groupValues?.getOrNull(1) }
+        return TikTokProfileInfo(
+            nickname = title,
+            avatar = avatar,
+            signature = null,
+            followersText = followersMatch?.let { "$it followers" },
+            likesText = likesMatch?.let { "$it likes" },
+        )
+    }
+
+    private fun formatCompactCount(count: Long): String = when {
+        count >= 1_000_000_000L -> "${(count / 100_000_000L) / 10.0}B".removeSuffix(".0")
+        count >= 1_000_000L -> "${(count / 100_000L) / 10.0}M".removeSuffix(".0")
+        count >= 1_000L -> "${(count / 100L) / 10.0}K".removeSuffix(".0")
+        else -> count.toString()
+    }
 
     override fun invalidateStream(videoId: String) {
         val normalized = videoId.trim()
@@ -555,6 +1068,20 @@ class InnerTubeMusicDiscoveryRepository(
                 return AppResult.Success(hit.url)
             }
             streamCache.remove(cacheKey)
+        }
+        if (normalized.startsWith(TIKTOK_ID_PREFIX)) {
+            val shareUrl = tiktokShareUrls[normalized]
+                ?: return AppResult.Failure(AppError.NetworkFailure("TikTok stream expired"))
+            when (val resolved = resolveTikTokTrack(shareUrl)) {
+                is AppResult.Failure -> return resolved
+                is AppResult.Success -> {
+                    streamCache[cacheKey]?.let { hit ->
+                        streamHeaders?.putHeaders(hit.url, mapOf("User-Agent" to hit.userAgent))
+                        return AppResult.Success(hit.url)
+                    }
+                    return AppResult.Failure(AppError.NetworkFailure("TikTok stream unavailable"))
+                }
+            }
         }
         return safeCall {
             var botChecked = false
@@ -1030,5 +1557,63 @@ class InnerTubeMusicDiscoveryRepository(
 
         /** A WEB_REMIX version YouTube Music is known to accept, used only if the date-based one gets a 400. */
         const val FALLBACK_CLIENT_VERSION = "1.20250310.01.00"
+        const val SEARCH_MULTI_CONT_PREFIX = "search_multi:"
+        const val TIKTOK_ID_PREFIX = "tiktok_"
+        const val TIKTOK_USER_PREFIX = "tiktok_user:"
+        const val TIKTOK_VIDEO_PREFIX = "tiktok_video:"
+        const val TIKTOK_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        const val TIKTOK_MOBILE_USER_AGENT = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
     }
+
+    private fun buildCategoryShelves(
+        playlists: List<com.kyawzinlinn.sonora.domain.model.PlaylistSummary>,
+        songs: List<SongItem>,
+        videos: List<SongItem>,
+    ): List<HomeShelf> = buildList {
+        if (playlists.isNotEmpty()) {
+            add(HomeShelf(id = "", title = "Playlists", playlists = playlists))
+        }
+        if (songs.isNotEmpty()) {
+            add(HomeShelf(id = "", title = "Songs", songs = songs))
+        }
+        if (videos.isNotEmpty()) {
+            add(HomeShelf(id = "", title = "Videos", songs = videos))
+        }
+    }
+
+    private fun searchFallbackCategoryPage(
+        title: String,
+        query: String,
+        data: SearchResults,
+    ): CategoryPage {
+        val playlists = (data.playlists + data.albums).distinctBy { it.id }
+        val songs = data.songs.distinctBy { it.id }
+        val videos = data.videos.distinctBy { it.id }
+        return CategoryPage(
+            title = title,
+            songs = (songs + videos).distinctBy { it.id },
+            playlists = playlists,
+            continuation = "$SEARCH_MULTI_CONT_PREFIX${percentEncode(query)}|_|_|_|_",
+            sections = buildCategoryShelves(playlists, songs, videos),
+        )
+    }
+
+    private fun percentDecode(value: String): String =
+        value.replace("+", " ").let { s ->
+            val out = StringBuilder(s.length)
+            var i = 0
+            while (i < s.length) {
+                if (s[i] == '%' && i + 2 < s.length) {
+                    val code = s.substring(i + 1, i + 3).toIntOrNull(16)
+                    if (code != null) {
+                        out.append(code.toChar())
+                        i += 3
+                        continue
+                    }
+                }
+                out.append(s[i])
+                i++
+            }
+            out.toString()
+        }
 }

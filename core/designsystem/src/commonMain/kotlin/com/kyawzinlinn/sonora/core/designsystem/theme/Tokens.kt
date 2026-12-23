@@ -20,6 +20,7 @@ object SonoraSpacing {
     /** Bottom clearance when the persistent mini-player is visible. */
     val miniPlayerHeight = 68.dp
     val contentMaxWidth = 840.dp
+    val wideContentMaxWidth = 1240.dp
 }
 
 object SonoraIconSize {

@@ -16,6 +16,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -36,10 +37,12 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import com.kyawzinlinn.sonora.core.designsystem.component.verticalFadingEdge
 import com.kyawzinlinn.sonora.ui.components.sonoraFrostedGlass
+import com.kyawzinlinn.sonora.ui.components.sonoraTopBarGlass
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
@@ -67,11 +70,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import com.kyawzinlinn.sonora.ui.components.BlurredArtworkBackdrop
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -121,7 +131,7 @@ import com.kyawzinlinn.sonora.ui.components.ImmersiveArtworkBackground
 import com.kyawzinlinn.sonora.ui.components.ImmersiveArtworkTheme
 import com.kyawzinlinn.sonora.ui.components.LightSystemBarIconsWhile
 
-private val LocalDetailHazeState = androidx.compose.runtime.compositionLocalOf<dev.chrisbanes.haze.HazeState?> { null }
+internal val LocalDetailHazeState = androidx.compose.runtime.compositionLocalOf<dev.chrisbanes.haze.HazeState?> { null }
 
 @Composable
 fun DetailAtmosphericBackdrop(
@@ -177,6 +187,7 @@ fun DetailMotionScaffold(
     /** Pass to enable pull-to-refresh on the page. */
     onRefresh: (() -> Unit)? = null,
     isRefreshing: Boolean = false,
+    collageArtworkUrls: List<String> = emptyList(),
     listContent: LazyListScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -205,6 +216,7 @@ fun DetailMotionScaffold(
                     collapsedHeight = collapsedHeight,
                     listState = listState,
                     actionsContent = actionsContent,
+                    collageArtworkUrls = collageArtworkUrls,
                     listContent = listContent,
                 )
             }
@@ -230,6 +242,7 @@ private fun DetailMotionScaffoldContent(
     collapsedHeight: Dp,
     listState: LazyListState,
     actionsContent: @Composable (progress: Float) -> Unit,
+    collageArtworkUrls: List<String> = emptyList(),
     listContent: LazyListScope.() -> Unit,
 ) {
     val density = LocalDensity.current
@@ -391,16 +404,13 @@ private fun DetailMotionScaffoldContent(
             progressProvider = progressProvider,
             onBackClick = onBackClick,
             actionsContent = actionsContent,
+            collageArtworkUrls = collageArtworkUrls,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .sonoraFrostedGlass(hazeState = headerHazeState) {
-                    val raw = progressProvider().coerceIn(0f, 1f)
-                    alpha = raw * raw * (3f - 2f * raw)
-                    progressive = HazeProgressive.verticalGradient(
-                        startIntensity = 1f,
-                        endIntensity = 0f,
-                    )
-                }
+                .sonoraTopBarGlass(
+                    hazeState = headerHazeState,
+                    scrollProgressProvider = progressProvider,
+                )
                 .padding(bottom = 12.dp)
                 .draggable(
                     state = headerDragState,
@@ -424,6 +434,7 @@ private fun DetailMotionHeader(
     progressProvider: () -> Float,
     onBackClick: () -> Unit,
     actionsContent: @Composable (progress: Float) -> Unit,
+    collageArtworkUrls: List<String> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     val progress = progressProvider()
@@ -453,23 +464,31 @@ private fun DetailMotionHeader(
             )
         }
 
-        ArtworkThumbnail(
-            imageUrl = artworkUrl,
-            contentDescription = title,
-            size = artworkSize,
-            shape = artworkShape,
-            modifier = Modifier
-                .layoutId("avatar")
-                // Flies in from the card that was tapped (no-op without a key).
-                .sharedArtwork(sharedKey, artworkShape)
-                // Soft glow in the artwork's own colour.
-                .shadow(
-                    elevation = lerp(28.dp, 2.dp, progress),
-                    shape = artworkShape,
-                    ambientColor = accent,
-                    spotColor = accent,
-                ),
-        )
+        val avatarModifier = Modifier
+            .layoutId("avatar")
+            .sharedArtwork(sharedKey, artworkShape)
+            .shadow(
+                elevation = lerp(28.dp, 2.dp, progress),
+                shape = artworkShape,
+                ambientColor = accent,
+                spotColor = accent,
+            )
+        if (artworkUrl.isNullOrBlank() && collageArtworkUrls.size >= 4) {
+            SmoothMixedArtworkCollage(
+                urls = collageArtworkUrls,
+                size = artworkSize,
+                shape = artworkShape,
+                modifier = avatarModifier,
+            )
+        } else {
+            ArtworkThumbnail(
+                imageUrl = artworkUrl,
+                contentDescription = title,
+                size = artworkSize,
+                shape = artworkShape,
+                modifier = avatarModifier,
+            )
+        }
 
         Text(
             text = title,
@@ -572,19 +591,60 @@ fun DetailHandoffLoading(
         sharedKey = handoff.key,
         actionsContent = {},
     ) {
-        items(count = 8, key = { "placeholder_$it" }) {
+        item(key = "handoff_shimmer_grid") {
             val progress = rememberShimmerProgress()
-            Row(
+            val columns = com.kyawzinlinn.sonora.ui.components.rememberTrackColumns()
+            val titleFractions = listOf(0.68f, 0.52f, 0.76f, 0.58f, 0.64f, 0.48f)
+            val rows = (0 until (columns * 4)).chunked(columns)
+            Column(
                 modifier = Modifier
                     .contentColumn()
-                    .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(horizontal = SonoraSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
             ) {
-                ShimmerBox(progress = progress, modifier = Modifier.size(48.dp), shape = SonoraShapes.medium)
-                Spacer(Modifier.width(SonoraSpacing.sm))
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ShimmerBox(progress = progress, modifier = Modifier.fillMaxWidth(0.6f).height(14.dp))
-                    ShimmerBox(progress = progress, modifier = Modifier.fillMaxWidth(0.35f).height(12.dp))
+                rows.forEach { rowIndices ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
+                    ) {
+                        rowIndices.forEach { idx ->
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(vertical = SonoraSpacing.xs),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ShimmerBox(
+                                    progress = progress,
+                                    modifier = Modifier.size(48.dp),
+                                    shape = SonoraShapes.medium,
+                                    translucent = true,
+                                )
+                                Spacer(Modifier.width(SonoraSpacing.sm))
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    ShimmerBox(
+                                        progress = progress,
+                                        modifier = Modifier
+                                            .fillMaxWidth(titleFractions[idx % titleFractions.size])
+                                            .height(13.dp),
+                                        shape = CircleShape,
+                                        translucent = true,
+                                    )
+                                    ShimmerBox(
+                                        progress = progress,
+                                        modifier = Modifier
+                                            .fillMaxWidth(0.38f)
+                                            .height(11.dp),
+                                        shape = CircleShape,
+                                        translucent = true,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -657,5 +717,86 @@ private fun DetailHeaderLayout(
                 lerpInt(belowTitle + 14.dp.roundToPx(), (h - actions.height) / 2),
             )
         }
+    }
+}
+
+/**
+ * Blends 4 artworks together smoothly using overlapping radial-faded quadrants over a blurred
+ * ambient artwork base, eliminating hard grid seams.
+ */
+@Composable
+fun SmoothMixedArtworkCollage(
+    urls: List<String>,
+    size: Dp,
+    shape: Shape,
+    modifier: Modifier = Modifier,
+) {
+    val tileSize = size * 0.64f
+    val alignments = remember {
+        listOf(
+            Alignment.TopStart,
+            Alignment.TopEnd,
+            Alignment.BottomStart,
+            Alignment.BottomEnd,
+        )
+    }
+    Box(
+        modifier = modifier
+            .size(size)
+            .graphicsLayer {
+                clip = true
+                this.shape = shape
+            },
+    ) {
+        // Lightweight blurred ambient base from the primary cover so edges melt without gaps.
+        ArtworkThumbnail(
+            imageUrl = urls.firstOrNull(),
+            contentDescription = null,
+            size = size,
+            shape = RectangleShape,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = 1.18f
+                    scaleY = 1.18f
+                }
+                .blur(24.dp),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.14f)),
+        )
+        urls.take(4).forEachIndexed { index, url ->
+            ArtworkThumbnail(
+                imageUrl = url,
+                contentDescription = null,
+                size = tileSize,
+                shape = RectangleShape,
+                modifier = Modifier
+                    .align(alignments[index])
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithCache {
+                        val featherBrush = Brush.radialGradient(
+                            0.0f to Color.Black,
+                            0.38f to Color.Black,
+                            0.74f to Color.Black.copy(alpha = 0.45f),
+                            1.0f to Color.Transparent,
+                            center = Offset(this.size.width / 2f, this.size.height / 2f),
+                            radius = this.size.minDimension * 0.49f,
+                        )
+                        onDrawWithContent {
+                            drawContent()
+                            drawRect(brush = featherBrush, blendMode = BlendMode.DstIn)
+                        }
+                    },
+            )
+        }
+        // Subtle specular glass rim for an Apple Music-style finish.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .border(0.5.dp, Color.White.copy(alpha = 0.18f), shape),
+        )
     }
 }

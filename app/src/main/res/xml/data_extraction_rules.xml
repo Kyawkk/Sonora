@@ -1,19 +1,16 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
--->
+<?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <!-- Exclude hardware-key-encrypted auth tokens and transient caches from cloud restore. -->
+        <exclude domain="file" path="youtube_auth.enc" />
+        <exclude domain="file" path="youtube_auth.json" />
+        <exclude domain="file" path="last_crash.txt" />
+        <exclude domain="file" path="sonora_audio_cache" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="file" path="youtube_auth.enc" />
+        <exclude domain="file" path="youtube_auth.json" />
+        <exclude domain="file" path="last_crash.txt" />
+        <exclude domain="file" path="sonora_audio_cache" />
     </device-transfer>
-    -->
 </data-extraction-rules>

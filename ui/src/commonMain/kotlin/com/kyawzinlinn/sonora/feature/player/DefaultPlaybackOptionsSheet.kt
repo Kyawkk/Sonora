@@ -71,6 +71,7 @@ import com.kyawzinlinn.sonora.ui.components.TrackActionEvent
 import com.kyawzinlinn.sonora.ui.components.TrackActionsViewModel
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
+import com.kyawzinlinn.sonora.core.designsystem.theme.sonoraClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -467,7 +468,7 @@ private fun OptionTile(icon: ImageVector, label: String, enabled: Boolean = true
             .width(80.dp)
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
             .clip(SonoraShapes.medium)
-            .clickable(enabled = enabled, onClick = onClick)
+            .sonoraClickable(enabled = enabled, pressedScale = 0.94f, onClick = onClick)
             .padding(vertical = SonoraSpacing.xs, horizontal = SonoraSpacing.xxs),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

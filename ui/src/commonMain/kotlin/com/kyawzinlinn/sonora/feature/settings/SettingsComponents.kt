@@ -17,6 +17,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import com.kyawzinlinn.sonora.core.designsystem.theme.sonoraClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -134,7 +136,7 @@ import com.kyawzinlinn.sonora.domain.repository.DownloadItem
 import com.kyawzinlinn.sonora.ui.components.LocalMiniPlayerBottomPadding
 import com.kyawzinlinn.sonora.ui.components.PlatformBackHandler
 import com.kyawzinlinn.sonora.ui.components.SonoraGlassSheet
-import com.kyawzinlinn.sonora.ui.components.sonoraFrostedGlass
+import com.kyawzinlinn.sonora.ui.components.sonoraTopBarGlass
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
@@ -189,26 +191,17 @@ fun SettingsSubPage(
         ) {
             if (grouped) SettingsGroupCard(content = content) else content()
         }
-        // Stays put; turns into frosted glass once content scrolls under it.
+        // Stays put; turns into progressive frosted blur once content scrolls under it.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .sonoraFrostedGlass(hazeState = haze) {
-                    alpha = (scroll.value / glassAfterPx).coerceIn(0f, 1f)
-                }
-                .drawBehind {
-                    val p = (scroll.value / glassAfterPx).coerceIn(0f, 1f)
-                    if (p > 0f) {
-                        drawLine(
-                            color = hairline.copy(alpha = 0.7f * p),
-                            start = Offset(0f, size.height - 0.5f),
-                            end = Offset(size.width, size.height - 0.5f),
-                            strokeWidth = 1.dp.toPx(),
-                        )
-                    }
-                }
+                .sonoraTopBarGlass(
+                    hazeState = haze,
+                    scrollProgressProvider = { scroll.value / glassAfterPx },
+                )
                 .onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
-                .padding(horizontal = SonoraSpacing.xs, vertical = SonoraSpacing.xs),
+                .statusBarsPadding()
+                .padding(start = SonoraSpacing.xs, end = SonoraSpacing.xs, top = SonoraSpacing.xs, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onBack != null) {
@@ -240,7 +233,7 @@ fun SettingsGroupCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         shape = SonoraShapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
@@ -259,7 +252,7 @@ fun SettingsGroupRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .sonoraClickable(pressedScale = 0.985f, onClick = onClick)
             .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -313,7 +306,7 @@ fun SettingsNavRow(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .clickable(onClick = onClick)
+            .sonoraClickable(pressedScale = 0.985f, onClick = onClick)
             .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {

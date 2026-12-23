@@ -15,12 +15,17 @@ import com.kyawzinlinn.sonora.domain.model.PlaylistSummary
 import com.kyawzinlinn.sonora.domain.model.SongItem
 import com.kyawzinlinn.sonora.domain.playback.TrackPlaybackLauncher
 import com.kyawzinlinn.sonora.domain.repository.BrowseCategorySection
+import com.kyawzinlinn.sonora.domain.repository.CategoryPage
 import com.kyawzinlinn.sonora.domain.repository.DownloadRepository
 import com.kyawzinlinn.sonora.domain.repository.FavoriteArtist
 import com.kyawzinlinn.sonora.domain.repository.HomeFeed
+import com.kyawzinlinn.sonora.domain.repository.HomeShelf
 import com.kyawzinlinn.sonora.domain.repository.LibraryRepository
 import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
+import com.kyawzinlinn.sonora.feature.common.CategoryPaginator
+import com.kyawzinlinn.sonora.feature.common.CategorySectionMerger
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -71,6 +76,8 @@ data class HomeMood(
 private data class MoodResult(
     val songs: List<SongItem>,
     val playlists: List<PlaylistSummary>,
+    val sections: List<HomeShelf> = emptyList(),
+    val continuation: String? = null,
 )
 
 data class BecauseYouListened(
@@ -148,10 +155,24 @@ class HomeViewModel(
     private val _moodPlaylists = MutableStateFlow<List<PlaylistSummary>>(emptyList())
     val moodPlaylists: StateFlow<List<PlaylistSummary>> = _moodPlaylists.asStateFlow()
 
+    private val _moodSections = MutableStateFlow<List<HomeShelf>>(emptyList())
+    val moodSections: StateFlow<List<HomeShelf>> = _moodSections.asStateFlow()
+
+    private val _moodContinuation = MutableStateFlow<String?>(null)
+    val moodContinuation: StateFlow<String?> = _moodContinuation.asStateFlow()
+
+    private val _isMoodLoadingMore = MutableStateFlow(false)
+    val isMoodLoadingMore: StateFlow<Boolean> = _isMoodLoadingMore.asStateFlow()
+
+    private val _isHomeLoadingMore = MutableStateFlow(false)
+    val isHomeLoadingMore: StateFlow<Boolean> = _isHomeLoadingMore.asStateFlow()
+    private val homeFeedMutex = kotlinx.coroutines.sync.Mutex()
+
     private val _isMoodLoading = MutableStateFlow(false)
     val isMoodLoading: StateFlow<Boolean> = _isMoodLoading.asStateFlow()
 
     private val moodCache = BoundedCache<String, MoodResult>(maxSize = 24)
+    private val moodPaginator = CategoryPaginator(viewModelScope)
 
     /** YouTube Music "Moods & genres" sections. Empty until loaded (or if offline). */
     private val _browseSections = MutableStateFlow<List<BrowseCategorySection>>(emptyList())
@@ -364,44 +385,143 @@ class HomeViewModel(
         }
     }
 
+    fun loadMoreHomeFeed() {
+        viewModelScope.launch {
+            val token = homeFeedMutex.withLock {
+                if (_isHomeLoadingMore.value) return@launch
+                val content = _uiState.value as? HomeUiState.Content ?: return@launch
+                val tok = content.feed.continuation ?: return@launch
+                _isHomeLoadingMore.value = true
+                tok
+            }
+            try {
+                when (val res = discoveryRepository.getHomeFeedPage(token)) {
+                    is AppResult.Success -> {
+                        val content = _uiState.value as? HomeUiState.Content ?: return@launch
+                        val existing = content.feed.shelves
+                        val seenTitles = existing.map { it.title.lowercase() }.toHashSet()
+                        val newShelves = res.data.shelves
+                            .filter { seenTitles.add(it.title.lowercase()) }
+                            .mapIndexed { idx, shelf ->
+                                shelf.copy(id = "home_more_${existing.size + idx}")
+                            }
+                        val nextToken = res.data.continuation?.takeIf { it != token }
+                        val updatedFeed = content.feed.copy(
+                            shelves = existing + newShelves,
+                            suggestedPlaylists = (content.feed.suggestedPlaylists + res.data.suggestedPlaylists).distinctBy { it.id },
+                            recommendedSongs = (content.feed.recommendedSongs + res.data.recommendedSongs).distinctBy { it.id },
+                            continuation = nextToken,
+                        )
+                        _uiState.value = HomeUiState.Content(updatedFeed)
+                    }
+                    is AppResult.Failure -> Unit
+                }
+            } finally {
+                _isHomeLoadingMore.value = false
+            }
+        }
+    }
+
     fun selectMood(mood: HomeMood?) {
+        if (mood?.key == _selectedMood.value?.key) return
+        moodPaginator.reset()
         _selectedMood.value = mood
         if (mood == null) {
             _moodSongs.value = emptyList()
             _moodPlaylists.value = emptyList()
+            _moodSections.value = emptyList()
+            _moodContinuation.value = null
+            _isMoodLoadingMore.value = false
             _isMoodLoading.value = false
             return
         }
         moodCache[mood.key]?.let { cached ->
             _moodSongs.value = cached.songs
             _moodPlaylists.value = cached.playlists
+            _moodSections.value = cached.sections
+            _moodContinuation.value = cached.continuation
+            _isMoodLoadingMore.value = false
             _isMoodLoading.value = false
             return
         }
-        _moodSongs.value = emptyList()
-        _moodPlaylists.value = emptyList()
-        _isMoodLoading.value = true
-        viewModelScope.launch {
-            val result: MoodResult? = if (mood.browseId != null) {
-                when (val res = discoveryRepository.getCategoryPage(mood.browseId, mood.params, mood.title)) {
-                    is AppResult.Success -> MoodResult(res.data.songs.take(15), res.data.playlists.take(20))
-                    is AppResult.Failure -> null
+        moodPaginator.launchLoad(
+            onStart = {
+                _moodSongs.value = emptyList()
+                _moodPlaylists.value = emptyList()
+                _moodSections.value = emptyList()
+                _moodContinuation.value = null
+                _isMoodLoadingMore.value = false
+                _isMoodLoading.value = true
+            },
+            fetch = {
+                if (mood.browseId != null) {
+                    discoveryRepository.getCategoryPage(mood.browseId, mood.params, mood.title)
+                } else {
+                    discoveryRepository.getCategoryPage(browseId = null, params = null, title = mood.searchQuery ?: mood.title)
                 }
-            } else {
-                when (val res = discoveryRepository.search(mood.searchQuery ?: mood.title)) {
-                    is AppResult.Success -> MoodResult(res.data.songs.take(15), res.data.playlists.take(20))
-                    is AppResult.Failure -> null
-                }
-            }
-            if (result != null) {
+            },
+            onSuccess = { page ->
+                if (_selectedMood.value?.key != mood.key) return@launchLoad
+                val result = MoodResult(
+                    songs = page.songs,
+                    playlists = page.playlists,
+                    sections = CategorySectionMerger.buildShelves(page, keyPrefix = "mood_${mood.key}_sec", offset = 0),
+                    continuation = page.continuation,
+                )
                 moodCache[mood.key] = result
-                if (_selectedMood.value?.key == mood.key) {
-                    _moodSongs.value = result.songs
-                    _moodPlaylists.value = result.playlists
-                }
-            }
-            if (_selectedMood.value?.key == mood.key) _isMoodLoading.value = false
-        }
+                _moodSongs.value = result.songs
+                _moodPlaylists.value = result.playlists
+                _moodSections.value = result.sections
+                _moodContinuation.value = result.continuation
+            },
+            onFinally = {
+                if (_selectedMood.value?.key == mood.key) _isMoodLoading.value = false
+            },
+        )
+    }
+
+    fun loadMoreMood() {
+        val mood = _selectedMood.value ?: return
+        moodPaginator.launchLoadMore(
+            canStart = { _selectedMood.value?.key == mood.key && _moodContinuation.value != null },
+            onStart = { _isMoodLoadingMore.value = true },
+            fetch = {
+                val token = _moodContinuation.value
+                discoveryRepository.getCategoryPage(
+                    browseId = mood.browseId,
+                    params = mood.params,
+                    title = mood.browseId?.let { mood.title } ?: (mood.searchQuery ?: mood.title),
+                    continuation = token,
+                )
+            },
+            onSuccess = { page ->
+                if (_selectedMood.value?.key != mood.key) return@launchLoadMore
+                val token = _moodContinuation.value
+                val newSections = CategorySectionMerger.buildShelves(
+                    page = page,
+                    keyPrefix = "mood_${mood.key}_sec",
+                    offset = _moodSections.value.size,
+                )
+                val mergedSections = CategorySectionMerger.mergeShelves(_moodSections.value, newSections)
+                val mergedSongs = (_moodSongs.value + page.songs).distinctBy { it.id }
+                val mergedPlaylists = (_moodPlaylists.value + page.playlists).distinctBy { it.id }
+                val nextToken = page.continuation?.takeIf { it != token }
+                val updated = MoodResult(
+                    songs = mergedSongs,
+                    playlists = mergedPlaylists,
+                    sections = mergedSections,
+                    continuation = nextToken,
+                )
+                moodCache[mood.key] = updated
+                _moodSongs.value = mergedSongs
+                _moodPlaylists.value = mergedPlaylists
+                _moodSections.value = mergedSections
+                _moodContinuation.value = nextToken
+            },
+            onFinally = {
+                if (_selectedMood.value?.key == mood.key) _isMoodLoadingMore.value = false
+            },
+        )
     }
 
     fun playRecentSong(song: SongItem) {

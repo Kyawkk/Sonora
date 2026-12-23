@@ -103,7 +103,6 @@ fun StationLogo(
     val inner = RoundedCornerShape((corner.value * 0.65f).dp)
     Box(
         modifier = modifier
-            .shadow(if (isPlaying) 14.dp else 8.dp, outer, ambientColor = accent, spotColor = accent)
             .clip(outer)
             .background(
                 Brush.linearGradient(

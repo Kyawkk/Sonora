@@ -33,6 +33,7 @@ fun desktopPlaybackModule(): Module = module {
             headers = get(),
             secondaryEngine = FfmpegAudioEngine(),
             refreshTrackUri = { track ->
+                discovery.invalidateStream(track.id)
                 val quality = runCatching { prefs.preferences.first().audioQuality }.getOrNull()
                 val res = if (quality != null) {
                     discovery.resolveStreamUrl(track.id, quality)

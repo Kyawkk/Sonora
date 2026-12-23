@@ -1,6 +1,7 @@
 package com.kyawzinlinn.sonora.feature.player
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -27,11 +28,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +44,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.kyawzinlinn.sonora.data.lyrics.LyricsRomanizer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +74,13 @@ import kotlinx.coroutines.flow.Flow
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.abs
 
+data class LyricsOffsetStore(
+    val offsetFor: (String) -> Long,
+    val saveOffset: (String, Long) -> Unit,
+)
+
+val LocalLyricsOffsetStore = androidx.compose.runtime.staticCompositionLocalOf<LyricsOffsetStore?> { null }
+
 @Composable
 fun LyricsPane(
     uiState: LyricsUiState,
@@ -71,6 +88,7 @@ fun LyricsPane(
     onSeekTo: (Long) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    trackId: String? = null,
     onShareLyric: ((List<String>, Int) -> Unit)? = null,
     /** Large, centred lyrics for the full-screen mode. */
     fullScreen: Boolean = false,
@@ -116,61 +134,145 @@ fun LyricsPane(
             onRetry = onRetry,
             modifier = Modifier.fillMaxSize(),
         )
-        is LyricsUiState.Content -> Box(modifier = Modifier.fillMaxSize()) {
+        is LyricsUiState.Content -> {
+            val canRomanize = remember(state.lyrics) {
+                if (state.lyrics.isSynced) {
+                    state.lyrics.syncedLines.any { LyricsRomanizer.hasRomanizableScript(it.text) }
+                } else {
+                    LyricsRomanizer.hasRomanizableScript(state.lyrics.plainText)
+                }
+            }
+            val offsetStore = LocalLyricsOffsetStore.current
+            val savedOffsetMs = remember(trackId, offsetStore) {
+                trackId?.let { offsetStore?.offsetFor(it) } ?: 0L
+            }
+            var showRomanized by rememberSaveable(state.lyrics) { mutableStateOf(false) }
+            var offsetMs by rememberSaveable(state.lyrics, savedOffsetMs) { mutableLongStateOf(savedOffsetMs) }
+            var showOffsetControls by rememberSaveable(state.lyrics) { mutableStateOf(false) }
+            val displayedSyncedLines = remember(state.lyrics, showRomanized) {
+                if (!showRomanized || !state.lyrics.isSynced) {
+                    state.lyrics.syncedLines
+                } else {
+                    state.lyrics.syncedLines.map { line ->
+                        line.copy(text = LyricsRomanizer.romanize(line.text))
+                    }
+                }
+            }
+            val displayedPlainText = remember(state.lyrics, showRomanized) {
+                if (!showRomanized || state.lyrics.isSynced) {
+                    state.lyrics.plainText
+                } else {
+                    state.lyrics.plainText.lines().joinToString("\n") { LyricsRomanizer.romanize(it) }
+                }
+            }
+            Box(modifier = Modifier.fillMaxSize()) {
             if (state.lyrics.isSynced) {
                 SyncedLyricsView(
-                    lines = state.lyrics.syncedLines,
+                    lines = displayedSyncedLines,
                     source = state.lyrics.source,
                     positionFlow = positionFlow,
                     onSeekTo = onSeekTo,
                     onShareLyric = onShareLyric,
                     fullScreen = fullScreen,
+                    offsetMs = offsetMs,
                     accentColor = accentColor,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
                 PlainLyricsView(
-                    text = state.lyrics.plainText,
+                    text = displayedPlainText,
                     source = state.lyrics.source,
                     onShareLyric = onShareLyric,
                     fullScreen = fullScreen,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            if (state.lyrics.isOffline) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(SonoraSpacing.sm),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable(onClick = onRetry)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(SonoraSpacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (state.lyrics.isOffline) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DownloadDone,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = "Offline",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = stringResource(Res.string.action_retry),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp),
-                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(onClick = onRetry)
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DownloadDone,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = "Offline",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = stringResource(Res.string.action_retry),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
                     }
+                }
+                if (canRomanize) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (showRomanized) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { showRomanized = !showRomanized }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Translate,
+                                contentDescription = "Romanize lyrics",
+                                tint = if (showRomanized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Text(
+                                text = "Romanize",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (showRomanized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                if (state.lyrics.isSynced) {
+                    LyricsOffsetPill(
+                        offsetMs = offsetMs,
+                        expanded = showOffsetControls,
+                        onToggleExpanded = { showOffsetControls = !showOffsetControls },
+                        onOffsetChange = { delta ->
+                            val next = (offsetMs + delta).coerceIn(-10_000L, 10_000L)
+                            offsetMs = next
+                            trackId?.let { offsetStore?.saveOffset(it, next) }
+                        },
+                        onReset = {
+                            offsetMs = 0L
+                            trackId?.let { offsetStore?.saveOffset(it, 0L) }
+                        },
+                    )
                 }
             }
             if (onExpand != null) {
@@ -190,6 +292,7 @@ fun LyricsPane(
                     )
                 }
             }
+        }
         }
     }
     }
@@ -287,6 +390,114 @@ fun PlainLyricsView(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+@Composable
+private fun LyricsOffsetPill(
+    offsetMs: Long,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onOffsetChange: (Long) -> Unit,
+    onReset: () -> Unit,
+) {
+    val active = offsetMs != 0L
+    val contentColor = if (active || expanded) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(
+        shape = CircleShape,
+        color = if (active || expanded) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.24f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+        },
+        modifier = Modifier.animateContentSize(tween(220, easing = FastOutSlowInEasing)),
+    ) {
+        if (!expanded) {
+            Row(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onToggleExpanded)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = "Adjust lyrics timing",
+                    tint = contentColor,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = if (active) formatLyricsOffset(offsetMs) else "Sync",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentColor,
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Remove,
+                    contentDescription = "Delay lyrics by 0.25s",
+                    tint = contentColor,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .clickable { onOffsetChange(-250L) }
+                        .padding(3.dp),
+                )
+                Text(
+                    text = formatLyricsOffset(offsetMs),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = contentColor,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onReset)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = "Advance lyrics by 0.25s",
+                    tint = contentColor,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .clickable { onOffsetChange(250L) }
+                        .padding(3.dp),
+                )
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = "Close lyrics timing",
+                    tint = contentColor,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onToggleExpanded)
+                        .padding(3.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun formatLyricsOffset(offsetMs: Long): String {
+    if (offsetMs == 0L) return "0.0s"
+    val sign = if (offsetMs > 0L) "+" else "-"
+    val absMs = abs(offsetMs)
+    val whole = absMs / 1000L
+    val hundredths = (absMs % 1000L) / 10L
+    val frac = when {
+        hundredths == 0L -> "0"
+        hundredths % 10L == 0L -> "${hundredths / 10L}"
+        else -> hundredths.toString().padStart(2, '0')
+    }
+    return "$sign$whole.${frac}s"
 }
 
 private fun encodeUrlComponent(text: String): String = buildString {

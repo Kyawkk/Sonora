@@ -436,4 +436,7 @@
     <string name="queue_drag_to_reorder">ドラッグして並べ替え</string>
     <string name="search_filter_free_music">無料の音楽</string>
     <string name="home_free_music">無料の音楽</string>
+    <string name="settings_developer_name">Kyaw Zin Linn</string>
+    <string name="settings_developer_subtitle">github.com/Kyawkk</string>
+    <string name="settings_github_website_subtitle">github.com/Kyawkk/sonora-landing</string>
 </resources>

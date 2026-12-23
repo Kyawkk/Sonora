@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +37,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -44,6 +47,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -61,7 +65,9 @@ import com.kyawzinlinn.sonora.core.designsystem.component.ErrorState
 import com.kyawzinlinn.sonora.core.designsystem.component.SectionHeader
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraAnimatedListItem
 import com.kyawzinlinn.sonora.core.designsystem.component.TrackRow
+import com.kyawzinlinn.sonora.core.designsystem.component.horizontalFadingEdge
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraMotion
+import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraShapes
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
 import com.kyawzinlinn.sonora.feature.home.PlaylistCarouselCard
 import com.kyawzinlinn.sonora.feature.player.formatDurationMs
@@ -187,19 +193,69 @@ fun ArtistDetailScreen(
                         is ArtistDetailUiState.Content -> {
                             val detail = state.detail
                             var showAllTopSongs by rememberSaveable(detail.id) { mutableStateOf(false) }
+                            var showTikTokBrowser by rememberSaveable(detail.id) { mutableStateOf(false) }
+                            val isTikTokCreator = detail.id.startsWith("tiktok_user:")
                             val aboutText = detail.description
-                            val stats = listOfNotNull(detail.monthlyListeners, detail.subscriberCount)
+                            val formattedSubscribers = detail.subscriberCount?.let {
+                                if (it.contains("subscriber", ignoreCase = true) ||
+                                    it.contains("follower", ignoreCase = true)
+                                ) {
+                                    it
+                                } else {
+                                    "$it subscribers"
+                                }
+                            }
+                            val releaseSummary = listOfNotNull(
+                                detail.albums.size.takeIf { it > 0 }?.let { "$it albums" },
+                                detail.singles.size.takeIf { it > 0 }?.let { "$it singles" },
+                            ).joinToString(" · ").takeIf { it.isNotEmpty() }
+                            val stats = listOfNotNull(
+                                detail.channelHandle,
+                                detail.monthlyListeners,
+                                formattedSubscribers,
+                                detail.totalViews,
+                                releaseSummary,
+                            )
+                            val headerSubtitle = listOfNotNull(
+                                detail.channelHandle,
+                                detail.monthlyListeners,
+                                formattedSubscribers,
+                                detail.totalViews,
+                            ).joinToString(" · ").takeIf { it.isNotEmpty() }
                             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                                 // Wide screens: artwork, buttons and About stay pinned in a side panel.
                                 val twoPane = maxWidth >= DetailTwoPaneMinWidth
+                                val rightPaneWidth = maxWidth - DetailSidePaneWidth
                                 val trackColumns = when {
                                     !twoPane -> rememberTrackColumns()
-                                    maxWidth - DetailSidePaneWidth >= 760.dp -> 2
+                                    rightPaneWidth >= 1000.dp -> 3
+                                    rightPaneWidth >= 640.dp -> 2
                                     else -> 1
                                 }
                                 // Even number with two columns so the grid has no gap.
                                 val topSongsPreview = if (trackColumns > 1) 6 else 5
                                 val listBody: LazyListScope.() -> Unit = {
+                                if (isTikTokCreator && supportsTikTokProfileBrowser) {
+                                    item(key = "tiktok_load_videos") {
+                                        Box(
+                                            modifier = Modifier
+                                                .contentColumn()
+                                                .padding(bottom = SonoraSpacing.md),
+                                        ) {
+                                            androidx.compose.material3.FilledTonalButton(
+                                                onClick = { showTikTokBrowser = true },
+                                            ) {
+                                                Text(
+                                                    if (detail.topSongs.isEmpty()) {
+                                                        "Load videos from TikTok"
+                                                    } else {
+                                                        "Load more from TikTok"
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                                 if (detail.topSongs.isNotEmpty()) {
                                     item(key = "top_songs_header") {
                                         val allSongsId = detail.allSongsPlaylistId
@@ -281,12 +337,16 @@ fun ArtistDetailScreen(
                                             SectionHeader(title = stringResource(Res.string.artist_albums), modifier = Modifier.contentColumn())
                                         }
                                         item(key = "albums_row") {
+                                            val rowState = rememberLazyListState()
                                             LazyRow(
-                                                modifier = Modifier.carouselColumn(),
+                                                state = rowState,
+                                                modifier = Modifier
+                                                    .carouselColumn()
+                                                    .horizontalFadingEdge(rowState),
                                                 contentPadding = carouselPadding(),
                                                 horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                                             ) {
-                                                items(detail.albums.size, key = { detail.albums[it].id }) { index ->
+                                                items(detail.albums.size, key = { detail.albums[it].id }, contentType = { "album" }) { index ->
                                                     val album = detail.albums[index]
                                                     SonoraAnimatedListItem(
                                                         index = index,
@@ -308,12 +368,16 @@ fun ArtistDetailScreen(
                                             SectionHeader(title = stringResource(Res.string.artist_singles), modifier = Modifier.contentColumn())
                                         }
                                         item(key = "singles_row") {
+                                            val rowState = rememberLazyListState()
                                             LazyRow(
-                                                modifier = Modifier.carouselColumn(),
+                                                state = rowState,
+                                                modifier = Modifier
+                                                    .carouselColumn()
+                                                    .horizontalFadingEdge(rowState),
                                                 contentPadding = carouselPadding(),
                                                 horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                                             ) {
-                                                items(detail.singles.size, key = { detail.singles[it].id }) { index ->
+                                                items(detail.singles.size, key = { detail.singles[it].id }, contentType = { "single" }) { index ->
                                                     val single = detail.singles[index]
                                                     SonoraAnimatedListItem(
                                                         index = index,
@@ -343,7 +407,7 @@ fun ArtistDetailScreen(
                                         artworkUrl = detail.artworkUrl,
                                         artworkShape = CircleShape,
                                         sharedKey = handoff?.key,
-                                        subtitle = detail.monthlyListeners ?: detail.subscriberCount,
+                                        subtitle = headerSubtitle,
                                         onBackClick = onBackClick,
                                         isRefreshing = isRefreshing,
                                         onRefresh = viewModel::refresh,
@@ -372,7 +436,7 @@ fun ArtistDetailScreen(
                                         artworkShape = CircleShape,
                                         artworkSize = 184.dp,
                                         sharedKey = handoff?.key,
-                                        subtitle = detail.monthlyListeners ?: detail.subscriberCount,
+                                        subtitle = headerSubtitle,
                                         onBackClick = onBackClick,
                                         isRefreshing = isRefreshing,
                                         onRefresh = viewModel::refresh,
@@ -390,6 +454,18 @@ fun ArtistDetailScreen(
                                     ) { listBody() }
                                 }
                             }
+                            if (showTikTokBrowser) {
+                                TikTokProfileBrowserDialog(
+                                    handle = detail.channelHandle ?: detail.id.removePrefix("tiktok_user:"),
+                                    artistName = detail.name,
+                                    artistId = detail.id,
+                                    onVideosCaptured = { videos ->
+                                        showTikTokBrowser = false
+                                        viewModel.applyTikTokVideos(videos)
+                                    },
+                                    onDismiss = { showTikTokBrowser = false },
+                                )
+                            }
                         }
                     }
                 }
@@ -398,6 +474,7 @@ fun ArtistDetailScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ArtistAboutSection(
     description: String?,
@@ -410,33 +487,56 @@ private fun ArtistAboutSection(
             .fillMaxWidth(),
     ) {
         SectionHeader(title = stringResource(Res.string.artist_about))
-        Column(
+        Surface(
+            shape = SonoraShapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.45f),
             modifier = Modifier
+                .fillMaxWidth()
                 .padding(horizontal = SonoraSpacing.md)
                 .padding(bottom = SonoraSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
         ) {
-            stats.forEach { line ->
-                Text(
-                    text = line,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            if (description != null) {
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = if (expanded) Int.MAX_VALUE else 4,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.animateContentSize(),
-                )
-                TextButton(
-                    onClick = { expanded = !expanded },
-                    contentPadding = PaddingValues(0.dp),
-                ) {
-                    Text(stringResource(if (expanded) Res.string.action_show_less else Res.string.action_show_more))
+            Column(
+                modifier = Modifier.padding(SonoraSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
+            ) {
+                if (stats.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
+                    ) {
+                        stats.forEach { stat ->
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
+                            ) {
+                                Text(
+                                    text = stat,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (description != null) {
+                    val canExpand = description.length > 140 || description.count { it == '\n' } >= 3
+                    Text(
+                        text = description,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = if (expanded || !canExpand) Int.MAX_VALUE else 4,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.animateContentSize(),
+                    )
+                    if (canExpand) {
+                        TextButton(
+                            onClick = { expanded = !expanded },
+                            contentPadding = PaddingValues(0.dp),
+                        ) {
+                            Text(stringResource(if (expanded) Res.string.action_show_less else Res.string.action_show_more))
+                        }
+                    }
                 }
             }
         }

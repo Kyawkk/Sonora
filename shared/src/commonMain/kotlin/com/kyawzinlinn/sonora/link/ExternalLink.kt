@@ -3,6 +3,7 @@ package com.kyawzinlinn.sonora.link
 /** What a link (Sonora share link, YouTube / YouTube Music link) asks the app to open. */
 sealed interface ExternalLink {
     data class PlayVideo(val videoId: String) : ExternalLink
+    data class PlayTikTok(val url: String) : ExternalLink
     data class OpenPlaylist(val playlistId: String, val startVideoId: String? = null) : ExternalLink
     data class OpenArtist(val artistId: String) : ExternalLink
     data class ImportPlaylistPayload(val payload: String) : ExternalLink
@@ -11,6 +12,7 @@ sealed interface ExternalLink {
 
 object ExternalLinkParser {
     private val YT_HOSTS = setOf("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be")
+    private val TIKTOK_HOSTS = setOf("tiktok.com", "www.tiktok.com", "m.tiktok.com", "vt.tiktok.com", "vm.tiktok.com")
     private val VIDEO_ID = Regex("""^[A-Za-z0-9_-]{6,20}$""")
     private val PLAYLIST_ID = Regex("""^[A-Za-z0-9_-]{6,64}$""")
     private val URL_IN_TEXT = Regex("""(?:https?|sonora)://[^\s]+""")
@@ -53,6 +55,13 @@ object ExternalLinkParser {
         }
         if (scheme == "http" && path.endsWith("/playlist.sonora")) {
             return ExternalLink.ImportWifiPlaylist(text)
+        }
+        if ((scheme == "https" || scheme == "http") && (host in TIKTOK_HOSTS || host.endsWith(".tiktok.com"))) {
+            val firstSeg = segments.firstOrNull()
+            if (segments.size == 1 && firstSeg != null && firstSeg.startsWith("@") && firstSeg.length > 1) {
+                return ExternalLink.OpenArtist("tiktok_user:${firstSeg.removePrefix("@")}")
+            }
+            return ExternalLink.PlayTikTok(text)
         }
         if ((scheme != "https" && scheme != "http") || host !in YT_HOSTS) return null
 

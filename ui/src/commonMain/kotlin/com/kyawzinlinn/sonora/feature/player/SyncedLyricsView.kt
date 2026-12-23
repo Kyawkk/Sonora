@@ -58,6 +58,7 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -212,6 +213,7 @@ fun SyncedLyricsView(
     modifier: Modifier = Modifier,
     onShareLyric: ((List<String>, Int) -> Unit)? = null,
     fullScreen: Boolean = false,
+    offsetMs: Long = 0L,
     @Suppress("UNUSED_PARAMETER") accentColor: Color = Color.Unspecified,
 ) {
     val clock = remember { LyricsClock() }
@@ -219,9 +221,9 @@ fun SyncedLyricsView(
 
     // Active line: woken at the exact next timestamp or immediately on any seek.
     var activeIndex by remember(lines) { mutableIntStateOf(-1) }
-    LaunchedEffect(lines) {
+    LaunchedEffect(lines, offsetMs) {
         while (isActive) {
-            val now = clock.now()
+            val now = clock.now() + offsetMs
             val index = LrcParser.activeLineIndex(lines, now + ACTIVE_LINE_LEAD_MS)
             if (index != activeIndex) activeIndex = index
             val next = lines.getOrNull(index + 1)?.timestampMs
@@ -279,6 +281,28 @@ fun SyncedLyricsView(
     ) { edgeSourceModifier ->
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val topPadding = maxHeight * anchorFraction
+        androidx.compose.animation.AnimatedVisibility(
+            visible = followPaused && activeIndex >= 0,
+            enter = androidx.compose.animation.fadeIn(tween(200)),
+            exit = androidx.compose.animation.fadeOut(tween(150)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = SonoraSpacing.sm)
+                .zIndex(1f),
+        ) {
+            androidx.compose.material3.Surface(
+                onClick = { followPaused = false },
+                shape = androidx.compose.foundation.shape.CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f),
+            ) {
+                Text(
+                    text = "Jump to current",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = accentColor.takeIf { it != Color.Unspecified } ?: MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -338,8 +362,9 @@ fun SyncedLyricsView(
                         onClick = {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             followPaused = false
-                            clock.notifySeek(line.timestampMs)
-                            onSeekTo(line.timestampMs)
+                            val targetPositionMs = (line.timestampMs - offsetMs).coerceAtLeast(0L)
+                            clock.notifySeek(targetPositionMs)
+                            onSeekTo(targetPositionMs)
                         },
                         onLongClick = onShareLyric?.let { share -> { share(allTextLines, index) } },
                         onShare = if (onShareLyric != null) {

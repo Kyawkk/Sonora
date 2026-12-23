@@ -354,6 +354,24 @@ fun PlaybackHandoffSheet(
                                 }
                             }
                         }
+
+                        val localVm = remember {
+                            runCatching {
+                                org.koin.mp.KoinPlatform.getKoin().getOrNull<PlaybackViewModel>()
+                            }.getOrNull()
+                        }
+                        val localTrack = localVm?.snapshot?.collectAsState()?.value?.currentTrack
+                        if (localVm != null && localTrack != null && !localTrack.isLocal) {
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = {
+                                    localVm.sendRemoteQueueTrack(target.ip, localTrack)
+                                    statusMessage = "Added \"${localTrack.title}\" to ${target.deviceName}'s queue"
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Add \"${localTrack.title}\" to their queue", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
                 }
             }

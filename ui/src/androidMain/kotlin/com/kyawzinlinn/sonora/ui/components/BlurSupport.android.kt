@@ -6,4 +6,4 @@ actual fun platformSupportsBlur(): Boolean = Build.VERSION.SDK_INT >= Build.VERS
 
 actual fun platformSupportsLineBlur(): Boolean = platformSupportsBlur()
 
-actual fun platformSupportsGlassBlur(): Boolean = true
+actual fun platformSupportsGlassBlur(): Boolean = platformSupportsBlur()

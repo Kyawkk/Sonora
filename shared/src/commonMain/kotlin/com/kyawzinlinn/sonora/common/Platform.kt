@@ -11,6 +11,9 @@ expect fun currentTimeMillis(): Long
 /** Writes a warning to the platform log (logcat on Android, the console elsewhere). */
 expect fun logWarn(tag: String, message: String, error: Throwable? = null)
 
+/** Most recent uncaught crash report captured on disk (Desktop/Android), or null if none. */
+expect fun readPlatformCrashReport(): String?
+
 /** A small re-entrant lock (`synchronized` is not available in common code). */
 expect class SimpleLock() {
     fun <T> withLock(block: () -> T): T

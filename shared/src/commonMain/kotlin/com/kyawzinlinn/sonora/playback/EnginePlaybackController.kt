@@ -81,6 +81,7 @@ class EnginePlaybackController(
     private var shuffleOrder: List<Int> = emptyList()
     private var sleepJob: Job? = null
     private var crossfadeSeconds: Int = 0
+    private var userVolume: Float = 1f
     private var transitionMonitorJob: Job? = null
     private var crossfadeFadeInJob: Job? = null
     private var pendingFadeInOnReady = false
@@ -241,7 +242,7 @@ class EnginePlaybackController(
     override fun play() {
         lock.withLock {
             val snap = _snapshot.value
-            if (snap.currentTrack == null) return@withLock
+            val track = snap.currentTrack ?: return@withLock
             if (pendingRefreshPositionMs >= 0L) {
                 val pos = pendingRefreshPositionMs
                 pendingRefreshPositionMs = -1L
@@ -250,6 +251,12 @@ class EnginePlaybackController(
             } else if (snap.status == PlaybackStatus.ENDED || snap.status == PlaybackStatus.ERROR) {
                 _snapshot.value = snap.copy(error = null)
                 loadCurrent(autoPlay = true, startPositionMs = 0L)
+            } else if (!track.isLocal && !track.isLiveStream &&
+                (isStreamExpired(track.mediaUri) || headers.headersFor(track.mediaUri).isEmpty())
+            ) {
+                val resumePos = activeEngine.positionMs.coerceAtLeast(0L)
+                _snapshot.value = snap.copy(error = null)
+                loadCurrent(autoPlay = true, startPositionMs = resumePos)
             } else {
                 activeEngine.play()
                 _snapshot.value = snap.copy(isPlaying = true)
@@ -328,12 +335,23 @@ class EnginePlaybackController(
         }
     }
 
+    override fun setVolume(volume: Float) {
+        lock.withLock {
+            val clamped = volume.coerceIn(0f, 1f)
+            userVolume = clamped
+            if (!crossfadeActive) {
+                activeEngine.setVolume(clamped)
+                standbyEngine?.setVolume(clamped)
+            }
+        }
+    }
+
     override fun setCrossfadeSeconds(seconds: Int) {
         val clamped = seconds.coerceIn(0, 12)
         if (crossfadeSeconds == clamped) return
         crossfadeSeconds = clamped
         pendingFadeInOnReady = false
-        if (clamped == 0) {
+        if (clamped == 0 && crossfadeActive) {
             cancelCrossfade()
         }
     }
@@ -348,9 +366,9 @@ class EnginePlaybackController(
         standbyEngine?.let {
             it.listener = null
             it.stop()
-            it.setVolume(1f)
+            it.setVolume(userVolume)
         }
-        activeEngine.setVolume(1f)
+        activeEngine.setVolume(userVolume)
     }
 
     private fun startTransitionMonitor() {
@@ -369,7 +387,7 @@ class EnginePlaybackController(
                             prefetchNextIfNeeded(snap.queue.getOrNull(nextIdx), nextIdx)
                         }
                         val crossfadeSec = crossfadeSeconds
-                        val crossfadeMs = if (crossfadeSec > 0) crossfadeSec * 1_000L else 900L
+                        val crossfadeMs = if (crossfadeSec > 0) crossfadeSec * 1_000L else 2_200L
                         val preloadWindowMs = (crossfadeMs + 10_000L).coerceAtLeast(10_000L)
                         if (remaining in 1L..preloadWindowMs && nextIdx != null && nextIdx != snap.currentIndex) {
                             val nextTrack = snap.queue.getOrNull(nextIdx)
@@ -382,7 +400,7 @@ class EnginePlaybackController(
                                 preloadedTrackKey = nextKey
                                 preloadedTrackIdx = nextIdx
                                 standby.listener = null
-                                standby.setVolume(0.02f)
+                                standby.setVolume(0f)
                                 standby.load(nextTrack.mediaUri, headers.headersFor(nextTrack.mediaUri), false, 0L)
                                 standby.setSpeed(snap.playbackSpeed)
                             }
@@ -396,7 +414,7 @@ class EnginePlaybackController(
                                 crossfadeActive = true
                                 crossfadeTargetIdx = nextIdx
                                 standby.listener = null
-                                standby.setVolume(0.02f)
+                                standby.setVolume(0f)
                                 val nextKey = "${nextIdx}:${nextTrack.id}"
                                 if (preloadedTrackKey == nextKey && preloadedTrackIdx == nextIdx) {
                                     standby.setSpeed(snap.playbackSpeed)
@@ -407,18 +425,21 @@ class EnginePlaybackController(
                                 }
                             }
                             val t = (1f - (remaining.toFloat() / crossfadeMs.toFloat())).coerceIn(0f, 1f)
-                            val angle = t * (PI / 2.0)
-                            val outVol = cos(angle).toFloat().coerceIn(0.02f, 1f)
+                            val s = t * t * (3f - 2f * t)
+                            val angle = s * (PI / 2.0)
+                            val outVol = (cos(angle).toFloat() * userVolume).coerceIn(0f, 1f)
                             activeEngine.setVolume(outVol)
                             if (crossfadeActive) {
-                                val inVol = sin(angle).toFloat().coerceIn(0.02f, 1f)
+                                val inVol = (sin(angle).toFloat() * userVolume).coerceIn(0f, 1f)
                                 standby?.setVolume(inVol)
                                 if (remaining <= 160L) {
                                     completeDeckSwap()
                                 }
                             }
-                        } else if (!crossfadeActive && crossfadeFadeInJob?.isActive != true && !pendingFadeInOnReady) {
-                            activeEngine.setVolume(1f)
+                        } else if (!crossfadeActive && crossfadeFadeInJob?.isActive != true && !pendingFadeInOnReady &&
+                            snap.sleepTimerRemainingMs == null
+                        ) {
+                            activeEngine.setVolume(userVolume)
                         }
                     }
                 }
@@ -434,11 +455,11 @@ class EnginePlaybackController(
             val oldEngine = activeEngine
             oldEngine.listener = null
             oldEngine.stop()
-            oldEngine.setVolume(1f)
+            oldEngine.setVolume(userVolume)
             activeEngine = nextEngine
             standbyEngine = oldEngine
             activeEngine.listener = this
-            activeEngine.setVolume(1f)
+            activeEngine.setVolume(userVolume)
             activeEngine.play()
             crossfadeActive = false
             crossfadeTargetIdx = -1
@@ -472,11 +493,11 @@ class EnginePlaybackController(
             val oldEngine = activeEngine
             oldEngine.listener = null
             oldEngine.stop()
-            oldEngine.setVolume(1f)
+            oldEngine.setVolume(userVolume)
             activeEngine = nextEngine
             standbyEngine = oldEngine
             activeEngine.listener = this
-            activeEngine.setVolume(1f)
+            activeEngine.setVolume(userVolume)
             crossfadeActive = false
             crossfadeTargetIdx = -1
             preloadedTrackKey = null
@@ -524,14 +545,15 @@ class EnginePlaybackController(
         val fadeDurationMs = (crossfadeSeconds * 500L).coerceIn(400L, 3_000L)
         crossfadeFadeInJob?.cancel()
         crossfadeFadeInJob = scope.launch {
-            val steps = 12
+            val steps = 16
             val stepDelay = (fadeDurationMs / steps).coerceAtLeast(16L)
             for (i in 1..steps) {
-                val vol = 0.02f + (0.98f * (i.toFloat() / steps))
-                activeEngine.setVolume(vol.coerceIn(0.02f, 1f))
+                val t = i.toFloat() / steps
+                val s = t * t * (3f - 2f * t)
+                activeEngine.setVolume((s * userVolume).coerceIn(0f, 1f))
                 delay(stepDelay)
             }
-            activeEngine.setVolume(1f)
+            activeEngine.setVolume(userVolume)
         }
     }
 
@@ -702,6 +724,7 @@ class EnginePlaybackController(
                         val snap = _snapshot.value
                         val current = snap.queue.getOrNull(snap.currentIndex)
                         if (gen == loadGeneration && current?.id == track.id) {
+                            val resumePos = activeEngine.positionMs.coerceAtLeast(0L)
                             val updatedQueue = snap.queue.toMutableList().apply {
                                 set(snap.currentIndex, current.copy(mediaUri = freshUri))
                             }
@@ -711,7 +734,7 @@ class EnginePlaybackController(
                                 status = PlaybackStatus.BUFFERING,
                                 error = null,
                             )
-                            activeEngine.load(freshUri, headers.headersFor(freshUri), true, 0L)
+                            activeEngine.load(freshUri, headers.headersFor(freshUri), true, resumePos)
                             activeEngine.setSpeed(snap.playbackSpeed)
                             loaded = true
                         }
@@ -735,6 +758,23 @@ class EnginePlaybackController(
                     isPlaying = false,
                     status = PlaybackStatus.ERROR,
                     error = PlaybackError(message),
+                )
+            }
+        }
+    }
+
+    override fun onExternalPlayStateChanged(isPlaying: Boolean) {
+        scope.launch {
+            lock.withLock {
+                val current = _snapshot.value
+                if (current.status == PlaybackStatus.ERROR ||
+                    current.queue.getOrNull(current.currentIndex) == null
+                ) {
+                    return@withLock
+                }
+                _snapshot.value = current.copy(
+                    isPlaying = isPlaying,
+                    status = if (current.status == PlaybackStatus.IDLE) PlaybackStatus.READY else current.status,
                 )
             }
         }

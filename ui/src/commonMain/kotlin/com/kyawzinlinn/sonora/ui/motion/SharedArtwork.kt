@@ -98,10 +98,33 @@ fun ProvideNavAnimatedScope(
 
 private val ArtworkBoundsTransform = BoundsTransform { _, _ ->
     spring(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMediumLow,
+        dampingRatio = 0.88f,
+        stiffness = 520f,
         visibilityThreshold = Rect.VisibilityThreshold,
     )
+}
+
+/**
+ * Returns a click handler that records an [ArtworkHandoff] note before invoking [onClick],
+ * avoiding duplicated handoff boilerplate across playlist, album, and artist cards.
+ */
+@Composable
+fun rememberSharedArtworkClick(
+    targetId: String,
+    sharedKey: String?,
+    artworkUrl: String?,
+    title: String,
+    onClick: () -> Unit,
+): () -> Unit {
+    val handoff = LocalArtworkHandoff.current
+    return remember(handoff, targetId, sharedKey, artworkUrl, title, onClick) {
+        {
+            if (sharedKey != null) {
+                handoff?.prepare(PendingArtwork(targetId, sharedKey, artworkUrl, title))
+            }
+            onClick()
+        }
+    }
 }
 
 /**
@@ -120,6 +143,7 @@ fun Modifier.sharedArtwork(key: String?, shape: Shape): Modifier {
             animatedVisibilityScope = navScope,
             boundsTransform = ArtworkBoundsTransform,
             clipInOverlayDuringTransition = OverlayClip(shape),
+            zIndexInOverlay = 1f,
         )
     }
 }

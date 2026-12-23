@@ -1,5 +1,9 @@
 package com.kyawzinlinn.sonora.feature.equalizer
 
+import android.app.Activity
+import android.content.Intent
+import android.media.audiofx.AudioEffect
+import android.provider.Settings
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -34,6 +38,7 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SurroundSound
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -42,7 +47,12 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -94,6 +104,8 @@ class EqualizerViewModel @Inject constructor(
     fun setBassBoost(strength: Float) = equalizerManager.setBassBoostStrength(strength)
     fun setVirtualizer(strength: Float) = equalizerManager.setVirtualizerStrength(strength)
     fun setLoudnessGainDb(gainDb: Float) = equalizerManager.setLoudnessGainDb(gainDb)
+    fun setSpatialModeEnabled(enabled: Boolean) = equalizerManager.setSpatialModeEnabled(enabled)
+    fun refreshSystemSpatializer() = equalizerManager.refreshSystemSpatializerState()
     fun applyPreset(preset: EqualizerPreset) = equalizerManager.applyPreset(preset)
     fun reset() = equalizerManager.reset()
 }
@@ -106,6 +118,46 @@ fun EqualizerScreen(
     viewModel: EqualizerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshSystemSpatializer()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val openSystemAudioEffects: () -> Unit = {
+        val panelIntent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+            if (state.audioSessionId > 0) {
+                putExtra(AudioEffect.EXTRA_AUDIO_SESSION, state.audioSessionId)
+            }
+            putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+            putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+        }
+        val launched = runCatching {
+            val activity = context as? Activity
+            if (activity != null) {
+                @Suppress("DEPRECATION")
+                activity.startActivityForResult(panelIntent, 0)
+            } else {
+                panelIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(panelIntent)
+            }
+            true
+        }.getOrDefault(false)
+        if (!launched) {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+        }
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         TopAppBar(
@@ -141,6 +193,8 @@ fun EqualizerScreen(
             onBassBoostChange = viewModel::setBassBoost,
             onVirtualizerChange = viewModel::setVirtualizer,
             onLoudnessChange = viewModel::setLoudnessGainDb,
+            onSpatialModeChange = viewModel::setSpatialModeEnabled,
+            onOpenSystemAudioEffects = openSystemAudioEffects,
         )
     }
 }
@@ -154,6 +208,8 @@ internal fun EqualizerContent(
     onVirtualizerChange: (Float) -> Unit,
     onLoudnessChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    onSpatialModeChange: (Boolean) -> Unit = {},
+    onOpenSystemAudioEffects: () -> Unit = {},
 ) {
     Box(
         modifier = modifier.fillMaxSize(),
@@ -177,6 +233,83 @@ internal fun EqualizerContent(
                 .navigationBarsPadding()
                 .padding(top = SonoraSpacing.xs, bottom = SonoraSpacing.lg + LocalMiniPlayerBottomPadding.current),
         ) {
+            // Spatial Surround & System Dolby Atmos card
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SonoraSpacing.md),
+                shape = SonoraShapes.large,
+                color = if (state.isSpatialModeEnabled) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                border = BorderStroke(
+                    width = if (state.isSpatialModeEnabled) 1.dp else 0.5.dp,
+                    color = if (state.isSpatialModeEnabled) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                    },
+                ),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(SonoraSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SurroundSound,
+                            contentDescription = null,
+                            tint = if (state.isSpatialModeEnabled) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Spatial Surround & Dolby Atmos",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            val subtitleText = when {
+                                state.isSystemSpatializerEnabled ->
+                                    "Device Spatializer / Dolby Atmos active • 3D Virtualizer ready"
+                                state.isSystemSpatializerAvailable ->
+                                    "Device Spatializer available • Enable in-app 3D Surround or system Dolby Atmos"
+                                else ->
+                                    "Widens soundstage with 3D Virtualizer, warm Bass & Spatial EQ"
+                            }
+                            Text(
+                                text = subtitleText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = state.isSpatialModeEnabled,
+                            onCheckedChange = onSpatialModeChange,
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = onOpenSystemAudioEffects,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Open System Dolby / Audio Effects")
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(SonoraSpacing.md))
+
             // Presets row
             LazyRow(
                 contentPadding = PaddingValues(horizontal = SonoraSpacing.md),

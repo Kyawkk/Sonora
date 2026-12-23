@@ -49,6 +49,7 @@ interface PlaybackController {
     fun cancelSleepTimer()
     fun setCrossfadeSeconds(seconds: Int)
     fun setPlaybackSpeed(speed: Float)
+    fun setVolume(volume: Float) {}
 
     fun clearError()
     fun stop()

@@ -5,7 +5,10 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "liked_songs")
+@Entity(
+    tableName = "liked_songs",
+    indices = [Index(value = ["likedAt"])],
+)
 data class LikedSongEntity(
     @PrimaryKey val id: String,
     val title: String,
@@ -18,7 +21,13 @@ data class LikedSongEntity(
     val likedAt: Long,
 )
 
-@Entity(tableName = "playlists")
+@Entity(
+    tableName = "playlists",
+    indices = [
+        Index(value = ["isPinned", "updatedAt"]),
+        Index(value = ["isLiked", "isCustom"]),
+    ],
+)
 data class PlaylistEntity(
     @PrimaryKey val id: String,
     val title: String,
@@ -58,7 +67,10 @@ data class PlaylistTrackEntity(
     val durationMs: Long,
 )
 
-@Entity(tableName = "playlist_folders")
+@Entity(
+    tableName = "playlist_folders",
+    indices = [Index(value = ["name"])],
+)
 data class PlaylistFolderEntity(
     @PrimaryKey val id: String,
     val name: String,
@@ -73,7 +85,13 @@ enum class DownloadStatus {
     CANCELLED,
 }
 
-@Entity(tableName = "downloads")
+@Entity(
+    tableName = "downloads",
+    indices = [
+        Index(value = ["updatedAt"]),
+        Index(value = ["status", "updatedAt"]),
+    ],
+)
 data class DownloadEntity(
     @PrimaryKey val trackId: String,
     val title: String,
@@ -91,7 +109,10 @@ data class DownloadEntity(
     val updatedAt: Long,
 )
 
-@Entity(tableName = "local_tracks")
+@Entity(
+    tableName = "local_tracks",
+    indices = [Index(value = ["addedAt"])],
+)
 data class LocalTrackEntity(
     @PrimaryKey val id: String,
     val title: String,
@@ -103,7 +124,13 @@ data class LocalTrackEntity(
     val addedAt: Long,
 )
 
-@Entity(tableName = "listening_history")
+@Entity(
+    tableName = "listening_history",
+    indices = [
+        Index(value = ["playedAt"]),
+        Index(value = ["playCount", "playedAt"]),
+    ],
+)
 data class ListeningHistoryEntity(
     @PrimaryKey val trackId: String,
     val title: String,
@@ -114,9 +141,13 @@ data class ListeningHistoryEntity(
     val artworkUrl: String?,
     val durationMs: Long,
     val playedAt: Long,
+    val playCount: Int = 1,
 )
 
-@Entity(tableName = "favorite_artists")
+@Entity(
+    tableName = "favorite_artists",
+    indices = [Index(value = ["addedAt"])],
+)
 data class FavoriteArtistEntity(
     @PrimaryKey val id: String,
     val name: String,

@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GraphicEq
+import com.kyawzinlinn.sonora.core.designsystem.icon.SonoraIcons
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material3.HorizontalDivider
@@ -83,6 +86,8 @@ fun DesktopSidebar(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
                     .padding(horizontal = SonoraSpacing.sm, vertical = SonoraSpacing.md),
             ) {
                 Row(
@@ -131,7 +136,7 @@ fun DesktopSidebar(
                 }
 
                 DesktopSidebarNavItem(
-                    icon = Icons.Rounded.Radio,
+                    icon = SonoraIcons.Radio,
                     label = "Live Radio",
                     selected = isRadioActive,
                     onClick = onOpenRadio,
@@ -159,7 +164,7 @@ fun DesktopSidebar(
                 ) {
                     item(key = "smart_most_played") {
                         DesktopSidebarNavItem(
-                            icon = Icons.AutoMirrored.Rounded.TrendingUp,
+                            icon = SonoraIcons.TrendingUp,
                             label = "Most Played",
                             selected = activePlaylistId == "smart_most_played",
                             onClick = { onOpenPlaylist("smart_most_played") },
@@ -167,7 +172,7 @@ fun DesktopSidebar(
                     }
                     item(key = "smart_recently_added") {
                         DesktopSidebarNavItem(
-                            icon = Icons.Rounded.Favorite,
+                            icon = SonoraIcons.HeartOutlined,
                             label = "Recently Added",
                             selected = activePlaylistId == "smart_recently_added",
                             onClick = { onOpenPlaylist("smart_recently_added") },
@@ -175,7 +180,7 @@ fun DesktopSidebar(
                     }
                     item(key = "smart_offline_ready") {
                         DesktopSidebarNavItem(
-                            icon = Icons.Rounded.OfflinePin,
+                            icon = SonoraIcons.OfflineReady,
                             label = "Offline Ready",
                             selected = activePlaylistId == "smart_offline_ready",
                             onClick = { onOpenPlaylist("smart_offline_ready") },

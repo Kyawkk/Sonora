@@ -445,4 +445,8 @@
     <string name="home_free_music">Free music</string>
     <string name="settings_free_music_credits">Free music credits</string>
     <string name="settings_free_music_credits_desc">Internet Archive · Creative Commons</string>
+    <string name="settings_animated_album_art">Animated album art</string>
+    <string name="settings_animated_album_art_desc">Fluid motion on the Now Playing blurred background while playing</string>
+    <string name="settings_sponsor">Sponsor Sonora</string>
+    <string name="settings_sponsor_desc">Support development on Ko-fi · ko-fi.com/kyawzinlinn</string>
 </resources>

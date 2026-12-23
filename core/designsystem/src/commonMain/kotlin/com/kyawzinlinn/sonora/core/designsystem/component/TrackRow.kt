@@ -5,8 +5,13 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.remember
+import com.kyawzinlinn.sonora.core.designsystem.theme.sonoraPressScale
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +36,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,11 +68,17 @@ fun TrackRow(
     /** When set, shows this number instead of the artwork (album track lists). */
     trackNumber: Int? = null,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 64.dp)
-            .clickable(onClick = onClick)
+            .sonoraPressScale(interactionSource, pressedScale = 0.985f)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick,
+            )
             .semantics(mergeDescendants = true) {}
             .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -170,36 +184,37 @@ fun PlayingEqualizerBars(
     color: Color = MaterialTheme.colorScheme.secondary,
 ) {
     val transition = rememberInfiniteTransition(label = "playingEqBars")
-    val bar1 by transition.animateFloat(
+    val bar1 = transition.animateFloat(
         initialValue = 0.3f,
         targetValue = 1.0f,
         animationSpec = infiniteRepeatable(tween(420), RepeatMode.Reverse),
         label = "eqBar1",
     )
-    val bar2 by transition.animateFloat(
+    val bar2 = transition.animateFloat(
         initialValue = 0.85f,
         targetValue = 0.25f,
         animationSpec = infiniteRepeatable(tween(340), RepeatMode.Reverse),
         label = "eqBar2",
     )
-    val bar3 by transition.animateFloat(
+    val bar3 = transition.animateFloat(
         initialValue = 0.45f,
         targetValue = 0.95f,
         animationSpec = infiniteRepeatable(tween(490), RepeatMode.Reverse),
         label = "eqBar3",
     )
-    Row(
-        modifier = modifier.height(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        listOf(bar1, bar2, bar3).forEach { fraction ->
-            Box(
-                modifier = Modifier
-                    .width(2.5.dp)
-                    .height(14.dp * fraction)
-                    .clip(RoundedCornerShape(1.5.dp))
-                    .background(color),
+    // Drawn directly in Canvas so animated bar heights never trigger relayout or recomposition.
+    Canvas(modifier = modifier.size(width = 11.5.dp, height = 14.dp)) {
+        val barWidth = 2.5.dp.toPx()
+        val gap = 2.dp.toPx()
+        val radius = CornerRadius(1.5.dp.toPx())
+        val fractions = floatArrayOf(bar1.value, bar2.value, bar3.value)
+        for (i in 0..2) {
+            val h = size.height * fractions[i]
+            drawRoundRect(
+                color = color,
+                topLeft = Offset(i * (barWidth + gap), size.height - h),
+                size = Size(barWidth, h),
+                cornerRadius = radius,
             )
         }
     }

@@ -452,9 +452,6 @@ class Media3PlaybackController @Inject constructor(
                 androidx.media3.session.SessionCommand(SonoraPlaybackService.ACTION_SET_CROSSFADE, android.os.Bundle.EMPTY),
                 args,
             )
-            if (clamped == 0) {
-                controller.volume = 1f
-            }
         }
     }
 
@@ -465,6 +462,20 @@ class Media3PlaybackController @Inject constructor(
             controller.setPlaybackSpeed(clamped)
         }
         _snapshot.update { it.copy(playbackSpeed = clamped) }
+    }
+
+    override fun setVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        withController { controller ->
+            controller.volume = clamped
+            val args = android.os.Bundle().apply {
+                putFloat(SonoraPlaybackService.EXTRA_USER_VOLUME, clamped)
+            }
+            controller.sendCustomCommand(
+                androidx.media3.session.SessionCommand(SonoraPlaybackService.ACTION_SET_VOLUME, android.os.Bundle.EMPTY),
+                args,
+            )
+        }
     }
 
     override fun clearError() {

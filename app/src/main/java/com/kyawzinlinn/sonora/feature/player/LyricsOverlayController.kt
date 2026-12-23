@@ -163,8 +163,18 @@ class LyricsOverlayController @Inject constructor(
         val metrics = context.resources.displayMetrics
         val statusBar = context.resources.getIdentifier("status_bar_height", "dimen", "android")
             .takeIf { it > 0 }?.let { context.resources.getDimensionPixelSize(it) } ?: dp(24f)
-        val bold = ResourcesCompat.getFont(context, com.kyawzinlinn.sonora.core.designsystem.R.font.plus_jakarta_sans_bold)
-        val medium = ResourcesCompat.getFont(context, com.kyawzinlinn.sonora.core.designsystem.R.font.plus_jakarta_sans_medium)
+        val bold = runCatching {
+            android.graphics.Typeface.createFromAsset(
+                context.assets,
+                "composeResources/com.kyawzinlinn.sonora.core.designsystem.resources/font/plus_jakarta_sans_bold.ttf",
+            )
+        }.getOrNull() ?: android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+        val medium = runCatching {
+            android.graphics.Typeface.createFromAsset(
+                context.assets,
+                "composeResources/com.kyawzinlinn.sonora.core.designsystem.resources/font/plus_jakarta_sans_medium.ttf",
+            )
+        }.getOrNull() ?: android.graphics.Typeface.DEFAULT
 
         val art = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -217,10 +227,16 @@ class LyricsOverlayController @Inject constructor(
             )
             elevation = dp(8f).toFloat()
         }
+        val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
         val layoutParams = WindowManager.LayoutParams(
             min((metrics.widthPixels * 0.92f).roundToInt(), dp(620f)),
             WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -401,7 +417,8 @@ class LyricsOverlayController @Inject constructor(
                     val dy = event.rawY - downRawY
                     if (abs(dy) > dp(6f)) moved = true
                     if (moved) {
-                        lp.y = max(0, startY + dy.roundToInt())
+                        val maxY = (context.resources.displayMetrics.heightPixels - v.height).coerceAtLeast(0)
+                        lp.y = (startY + dy.roundToInt()).coerceIn(0, maxY)
                         savedY = lp.y
                         try { windowManager.updateViewLayout(v, lp) } catch (_: Throwable) {}
                     }

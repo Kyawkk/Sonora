@@ -128,6 +128,7 @@ fun DesktopSidePanelView(
                             positionFlow = positionFlow,
                             onSeekTo = onSeekTo,
                             onRetry = onRetryLyrics,
+                            trackId = snapshot.currentTrack?.id,
                             searchQuery = snapshot.currentTrack?.let { "${it.title} ${it.artist}".trim() },
                             modifier = Modifier.fillMaxSize(),
                         )

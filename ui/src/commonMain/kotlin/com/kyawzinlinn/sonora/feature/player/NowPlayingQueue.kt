@@ -366,6 +366,9 @@ fun QueuePane(
                     modifier = Modifier.animateItem(),
                 )
             }
+            item(key = "hdr_mood_filter", contentType = "queue_mood_filter") {
+                QueueMoodFilterRow(modifier = Modifier.animateItem())
+            }
         }
     }
 
@@ -619,5 +622,46 @@ fun QueueSwipeToRemove(
         },
     ) {
         content()
+    }
+}
+
+@Composable
+private fun QueueMoodFilterRow(modifier: Modifier = Modifier) {
+    val viewModel = remember {
+        runCatching {
+            org.koin.mp.KoinPlatform.getKoin().getOrNull<com.kyawzinlinn.sonora.feature.player.PlaybackViewModel>()
+        }.getOrNull()
+    } ?: return
+    var selectedMood by remember { mutableStateOf<com.kyawzinlinn.sonora.domain.playback.QueueMood?>(null) }
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
+    ) {
+        com.kyawzinlinn.sonora.domain.playback.QueueMood.entries.forEach { mood ->
+            val selected = selectedMood == mood
+            Surface(
+                shape = CircleShape,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f)
+                },
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable {
+                        selectedMood = mood
+                        viewModel.steerQueueMood(mood)
+                    },
+            ) {
+                Text(
+                    text = mood.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
     }
 }

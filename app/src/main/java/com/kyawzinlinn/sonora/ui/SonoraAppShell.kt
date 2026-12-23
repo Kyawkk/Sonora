@@ -149,6 +149,8 @@ fun SonoraAppShell(
     pendingPlaylistId: String? = null,
     onPendingPlaylistConsumed: () -> Unit = {},
     pendingArtistId: String? = null,
+    pendingCategoryTitle: String? = null,
+    onPendingCategoryConsumed: () -> Unit = {},
     /** True when a shared song link started playing: open Now Playing. */
     openNowPlayingRequest: Boolean = false,
     onOpenNowPlayingConsumed: () -> Unit = {},
@@ -233,6 +235,15 @@ fun SonoraAppShell(
         }
     }
 
+    LaunchedEffect(pendingCategoryTitle) {
+        val targetTitle = pendingCategoryTitle
+        if (!targetTitle.isNullOrBlank()) {
+            isNowPlayingOpen = false
+            navController.navigate(SonoraRoute.CategoryDetail(title = targetTitle))
+            onPendingCategoryConsumed()
+        }
+    }
+
     // Predictive back for Now Playing: follows the gesture, closes on release, springs back on cancel.
     val nowPlayingBackProgress = remember { Animatable(0f) }
     LaunchedEffect(isNowPlayingOpen) {
@@ -265,7 +276,6 @@ fun SonoraAppShell(
             Scaffold(
             modifier = Modifier.fillMaxSize(),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         ) { innerPadding ->
             val isTopLevelDestination = currentDestination == null || destinations.any { destination ->
                 currentDestination.hierarchy.any { it.hasRoute(destination.route::class) }
@@ -559,6 +569,12 @@ fun SonoraAppShell(
                 animatedVisibilityScope = this@AnimatedVisibility,
             )
             }
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding(),
+            )
         }
         }
     }

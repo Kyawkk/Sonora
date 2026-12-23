@@ -72,6 +72,7 @@ class MainActivity : ComponentActivity() {
             val availableAudioQualities by playbackViewModel.availableAudioQualities.collectAsStateWithLifecycle()
             val pendingPlaylistId by appViewModel.pendingPlaylistRoute.collectAsStateWithLifecycle()
             val pendingArtistId by appViewModel.pendingArtistRoute.collectAsStateWithLifecycle()
+            val pendingCategoryTitle by appViewModel.pendingCategoryRoute.collectAsStateWithLifecycle()
             val openNowPlayingRequest by appViewModel.openNowPlayingRequest.collectAsStateWithLifecycle()
             val updatePrompt by appViewModel.updatePrompt.collectAsStateWithLifecycle()
             val sharedSong by appViewModel.sharedSong.collectAsStateWithLifecycle()
@@ -154,6 +155,14 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                     com.kyawzinlinn.sonora.feature.player.LocalShareLyricCardSheet provides com.kyawzinlinn.sonora.feature.player.AndroidShareLyricCardSheetSlot,
+                    com.kyawzinlinn.sonora.feature.player.LocalLyricsOffsetStore provides com.kyawzinlinn.sonora.feature.player.LyricsOffsetStore(
+                        offsetFor = { id -> prefs.lyricsOffsets[id] ?: 0L },
+                        saveOffset = playbackViewModel::setLyricsOffset,
+                    ),
+                    com.kyawzinlinn.sonora.feature.player.LocalVolumeController provides com.kyawzinlinn.sonora.feature.player.VolumeController(
+                        volume = playbackViewModel.volume,
+                        setVolume = playbackViewModel::setVolume,
+                    ),
                 ) {
                 androidx.compose.foundation.layout.Box(
                     modifier = androidx.compose.ui.Modifier.graphicsLayer { alpha = languageFade.value },
@@ -240,6 +249,8 @@ class MainActivity : ComponentActivity() {
                     onPendingPlaylistConsumed = appViewModel::consumePendingPlaylistRoute,
                     pendingArtistId = pendingArtistId,
                     onPendingArtistConsumed = appViewModel::consumePendingArtistRoute,
+                    pendingCategoryTitle = pendingCategoryTitle,
+                    onPendingCategoryConsumed = appViewModel::consumePendingCategoryRoute,
                     openNowPlayingRequest = openNowPlayingRequest,
                     onOpenNowPlayingConsumed = appViewModel::consumeOpenNowPlayingRequest,
                     onOpenArtistForTrack = appViewModel::openArtistForTrack,

@@ -241,11 +241,28 @@ class LibraryRepositoryImpl(
             }
         }
 
+    override fun observeMostPlayed(limit: Int): Flow<List<SongItem>> =
+        dao.observeMostPlayed(limit).map { list ->
+            list.map {
+                SongItem(
+                    id = it.trackId,
+                    title = it.title,
+                    artist = it.artist,
+                    album = it.album,
+                    artistId = it.artistId,
+                    albumId = it.albumId,
+                    artworkUrl = it.artworkUrl,
+                    durationMs = it.durationMs,
+                )
+            }
+        }
+
     override suspend fun clearListeningHistory() {
         dao.clearListeningHistory()
     }
 
     override suspend fun recordPlay(song: SongItem) {
+        val nextCount = (dao.getPlayCount(song.id) ?: 0) + 1
         dao.upsertListeningHistory(
             ListeningHistoryEntity(
                 trackId = song.id,
@@ -257,6 +274,7 @@ class LibraryRepositoryImpl(
                 artworkUrl = song.artworkUrl,
                 durationMs = song.durationMs,
                 playedAt = currentTimeMillis(),
+                playCount = nextCount,
             ),
         )
     }

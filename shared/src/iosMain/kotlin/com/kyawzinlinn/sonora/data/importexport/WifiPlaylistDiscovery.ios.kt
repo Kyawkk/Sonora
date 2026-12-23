@@ -218,4 +218,18 @@ actual class WifiPlaylistDiscovery actual constructor() {
     }
 }
 
-actual suspend fun fetchLanHttpText(url: String): String? = null
+actual suspend fun fetchLanHttpText(url: String): String? =
+    runCatching {
+        val client = HttpClient()
+        try {
+            val resp = client.get(url) {
+                timeout {
+                    connectTimeoutMillis = 1_500
+                    requestTimeoutMillis = 3_000
+                }
+            }
+            if (resp.status.value in 200..299) resp.bodyAsText() else null
+        } finally {
+            client.close()
+        }
+    }.getOrNull()

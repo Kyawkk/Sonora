@@ -101,7 +101,10 @@ import com.kyawzinlinn.sonora.ui.components.LocalNavRailStartPadding
 import com.kyawzinlinn.sonora.domain.repository.HomeShelf
 import com.kyawzinlinn.sonora.feature.player.formatDurationMs
 import com.kyawzinlinn.sonora.ui.components.TrackOverflowMenuButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.kyawzinlinn.sonora.domain.model.RadioStation
 import com.kyawzinlinn.sonora.feature.radio.RadioStationTile
@@ -133,9 +136,13 @@ import androidx.compose.runtime.snapshotFlow
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import com.kyawzinlinn.sonora.ui.components.LazyListPaginationEffect
+import com.kyawzinlinn.sonora.ui.components.paginatedFooter
 import com.kyawzinlinn.sonora.ui.components.sonoraFrostedGlass
+import com.kyawzinlinn.sonora.ui.components.sonoraTopBarGlass
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 
@@ -160,6 +167,10 @@ fun HomeScreen(
     val selectedMood by viewModel.selectedMood.collectAsStateWithLifecycle()
     val moodSongs by viewModel.moodSongs.collectAsStateWithLifecycle()
     val moodPlaylists by viewModel.moodPlaylists.collectAsStateWithLifecycle()
+    val moodSections by viewModel.moodSections.collectAsStateWithLifecycle()
+    val moodContinuation by viewModel.moodContinuation.collectAsStateWithLifecycle()
+    val isMoodLoadingMore by viewModel.isMoodLoadingMore.collectAsStateWithLifecycle()
+    val isHomeLoadingMore by viewModel.isHomeLoadingMore.collectAsStateWithLifecycle()
     val moodChips by viewModel.moodChips.collectAsStateWithLifecycle()
     val browseSections by viewModel.browseSections.collectAsStateWithLifecycle()
     val isMoodLoading by viewModel.isMoodLoading.collectAsStateWithLifecycle()
@@ -234,7 +245,14 @@ fun HomeScreen(
                             moodChips = moodChips,
                             moodSongs = moodSongs,
                             moodPlaylists = moodPlaylists,
+                            moodSections = moodSections,
+                            moodContinuation = moodContinuation,
+                            isMoodLoadingMore = isMoodLoadingMore,
                             isMoodLoading = isMoodLoading,
+                            onLoadMoreMood = viewModel::loadMoreMood,
+                            homeContinuation = feed.continuation,
+                            isHomeLoadingMore = isHomeLoadingMore,
+                            onLoadMoreHome = viewModel::loadMoreHomeFeed,
                             browseSections = browseSections,
                             radioStations = radioStations,
                             onStationClick = viewModel::playStation,
@@ -277,7 +295,14 @@ fun HomeContent(
     moodChips: List<HomeMood>,
     moodSongs: List<SongItem>,
     moodPlaylists: List<PlaylistSummary>,
+    moodSections: List<HomeShelf> = emptyList(),
+    moodContinuation: String? = null,
+    isMoodLoadingMore: Boolean = false,
     isMoodLoading: Boolean,
+    onLoadMoreMood: () -> Unit = {},
+    homeContinuation: String? = null,
+    isHomeLoadingMore: Boolean = false,
+    onLoadMoreHome: () -> Unit = {},
     browseSections: List<BrowseCategorySection>,
     radioStations: List<RadioStation>? = emptyList(),
     onStationClick: (RadioStation) -> Unit = {},
@@ -318,7 +343,7 @@ fun HomeContent(
     // deltas instead of read from the first list item: that item can be empty (no mood chosen),
     // so its scroll offset stays 0 and the first-visible index flips straight to 1, which made
     // the header jump to "collapsed" instead of morphing with the finger.
-    var scrolledPx by remember { mutableFloatStateOf(0f) }
+    var scrolledPx by rememberSaveable { mutableFloatStateOf(0f) }
     val scrollTracker = remember(listState) {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
@@ -361,10 +386,21 @@ fun HomeContent(
             listState.animateScrollToItem(0)
         }
     }
-    // A new mood replaces the content below; start it from the top.
+    // A new mood replaces the content below; start it from the top (but don't reset on back navigation).
+    var lastMoodKey by rememberSaveable { mutableStateOf(selectedMood?.key) }
     LaunchedEffect(selectedMood?.key) {
-        if (listState.firstVisibleItemIndex > 0) listState.animateScrollToItem(0)
+        if (lastMoodKey != selectedMood?.key) {
+            lastMoodKey = selectedMood?.key
+            if (listState.firstVisibleItemIndex > 0) listState.animateScrollToItem(0)
+        }
     }
+    LazyListPaginationEffect(
+        listState = listState,
+        hasMore = if (selectedMood != null) moodContinuation != null else homeContinuation != null,
+        isLoadingMore = if (selectedMood != null) isMoodLoadingMore else isHomeLoadingMore,
+        key = selectedMood?.key,
+        onLoadMore = if (selectedMood != null) onLoadMoreMood else onLoadMoreHome,
+    )
     var showAccountSheet by remember { mutableStateOf(false) }
 
     // Local blur source: the feed. The header blurs whatever scrolls under it.
@@ -439,7 +475,27 @@ fun HomeContent(
             bottom = SonoraSpacing.md + LocalMiniPlayerBottomPadding.current,
         ),
     ) {
-        homeMoodSection(selectedMood, isMoodLoading, moodSongs, moodPlaylists, tracks, onSeeAllClick)
+        item(key = "home_top_anchor", contentType = "anchor") {
+            Spacer(Modifier.height(0.dp))
+        }
+        homeMoodSection(
+            selectedMood = selectedMood,
+            isMoodLoading = isMoodLoading,
+            moodSongs = moodSongs,
+            moodPlaylists = moodPlaylists,
+            tracks = tracks,
+            onSeeAllClick = onSeeAllClick,
+            hasSections = moodSections.isNotEmpty(),
+        )
+        if (selectedMood != null && moodSections.isNotEmpty()) {
+            homeShelvesSection(moodSections, tracks, onSeeAllClick)
+            paginatedFooter(
+                key = "mood_load_more",
+                isLoadingMore = isMoodLoadingMore,
+                hasMore = moodContinuation != null,
+                onLoadMore = onLoadMoreMood,
+            )
+        }
         if (selectedMood == null && accountSession != null) {
             val accountHistory = accountLibrary?.historySongs.orEmpty()
             val accountLiked = accountLibrary?.likedSongs.orEmpty()
@@ -511,9 +567,10 @@ fun HomeContent(
                 )
             }
         }
-        homeRadioSection(radioStations, currentPlayingTrackId, onRadioClick, onStationClick)
-        if (selectedMood == null) homeBrowseSection(categoryRows, onGenreClick)
-        if (favoriteArtists.isNotEmpty()) homeFavoriteArtistsSection(favoriteArtists, onArtistClick)
+        if (selectedMood == null) {
+            homeRadioSection(radioStations, currentPlayingTrackId, onRadioClick, onStationClick)
+            if (favoriteArtists.isNotEmpty()) homeFavoriteArtistsSection(favoriteArtists, onArtistClick)
+        }
         if (recentSongs.isNotEmpty() && selectedMood == null) {
             homeSongCarouselSection(
                 headerKey = "recent_songs_hdr",
@@ -536,10 +593,19 @@ fun HomeContent(
                 onSongClick = onBecauseSongClick,
             )
         }
-        if (shelves.isNotEmpty()) {
-            homeShelvesSection(shelves, tracks, onSeeAllClick)
-        } else {
-            homeFallbackSection(suggestedPlaylists, recommendedSongs, tracks)
+        if (selectedMood == null) {
+            if (shelves.isNotEmpty()) {
+                homeShelvesSection(shelves, tracks, onSeeAllClick)
+            } else {
+                homeFallbackSection(suggestedPlaylists, recommendedSongs, tracks)
+            }
+            homeBrowseSection(categoryRows, onGenreClick)
+            paginatedFooter(
+                key = "home_load_more",
+                isLoadingMore = isHomeLoadingMore,
+                hasMore = homeContinuation != null,
+                onLoadMore = onLoadMoreHome,
+            )
         }
     }
 
@@ -608,8 +674,15 @@ fun buildCategoryRows(
             ),
         )
     }
+    // Top mood chips already cover "Moods & moments" and "For you", so keep only genre rows on Home.
+    val genreSections = sections.filterNot { section ->
+        val t = section.title.trim().lowercase()
+        t == "for you" || t.contains("mood")
+    }.ifEmpty {
+        sections.filter { it.title.contains("genre", ignoreCase = true) }
+    }
     var paletteIndex = 0
-    return sections.map { section ->
+    return genreSections.map { section ->
         HomeCategoryRow(
             title = section.title.ifBlank { fallbackTitle },
             cards = section.categories.map { category ->
@@ -720,14 +793,10 @@ fun HomeMotionHeader(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .sonoraFrostedGlass(hazeState = hazeState) {
-                val raw = progressProvider().coerceIn(0f, 1f)
-                alpha = raw * raw * (3f - 2f * raw)
-                progressive = dev.chrisbanes.haze.HazeProgressive.verticalGradient(
-                    startIntensity = 1f,
-                    endIntensity = 0f,
-                )
-            }
+            .sonoraTopBarGlass(
+                hazeState = hazeState,
+                scrollProgressProvider = progressProvider,
+            )
             .padding(bottom = 12.dp),
     ) {
         Spacer(

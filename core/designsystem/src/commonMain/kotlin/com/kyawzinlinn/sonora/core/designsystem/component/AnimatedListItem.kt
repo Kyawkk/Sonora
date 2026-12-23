@@ -33,17 +33,21 @@ fun SonoraAnimatedListItem(
     slideOffset: Dp = 14.dp,
     content: @Composable () -> Unit,
 ) {
-    // Lazy lists keep rememberSaveable state for rows that scroll off-screen, so each row plays
-    // its entrance once and is not re-animated when the user scrolls back over it.
+    // Only stagger-animate the initial visible batch (0..maxStaggerIndex) once; items scrolled into
+    // view during fast flings render immediately with zero animation/layer overhead.
+    if (index !in 0..maxStaggerIndex) {
+        Box(modifier = modifier) { content() }
+        return
+    }
+
     var played by rememberSaveable { mutableStateOf(false) }
     val alreadyPlayed = played
     val progress = remember { Animatable(if (alreadyPlayed) 1f else 0f) }
     val offsetPx = with(LocalDensity.current) { slideOffset.toPx() }
 
     LaunchedEffect(Unit) {
-        played = true
         if (alreadyPlayed) return@LaunchedEffect
-        // Sub-linear ease-out stagger for the initial visible batch; scrolled-in items animate immediately.
+        played = true
         val staggerMs = if (index in 1..maxStaggerIndex) {
             val t = index.toFloat() / maxStaggerIndex.toFloat()
             val easedT = 1f - (1f - t) * (1f - t)
@@ -55,7 +59,7 @@ fun SonoraAnimatedListItem(
         progress.animateTo(
             targetValue = 1f,
             animationSpec = tween(
-                durationMillis = 360,
+                durationMillis = 300,
                 easing = SonoraMotion.EmphasizedDecelerateEasing,
             ),
         )

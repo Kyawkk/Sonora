@@ -443,4 +443,11 @@
     <string name="home_free_music">免费音乐</string>
     <string name="settings_free_music_credits">免费音乐署名</string>
     <string name="settings_free_music_credits_desc">Internet Archive · Creative Commons</string>
+    <string name="settings_developer_name">Kyaw Zin Linn</string>
+    <string name="settings_developer_subtitle">github.com/Kyawkk</string>
+    <string name="settings_github_website_subtitle">github.com/Kyawkk/sonora-landing</string>
+    <string name="settings_animated_album_art">动态专辑封面</string>
+    <string name="settings_animated_album_art_desc">播放时让正在播放页面的模糊背景柔和流动</string>
+    <string name="settings_sponsor">赞助 Sonora</string>
+    <string name="settings_sponsor_desc">在 Ko-fi 上支持开发 · ko-fi.com/kyawzinlinn</string>
 </resources>

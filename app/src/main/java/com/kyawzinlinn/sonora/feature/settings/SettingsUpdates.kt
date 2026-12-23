@@ -352,7 +352,7 @@ internal fun ReleaseNotesCard(
     Surface(
         shape = SonoraShapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),

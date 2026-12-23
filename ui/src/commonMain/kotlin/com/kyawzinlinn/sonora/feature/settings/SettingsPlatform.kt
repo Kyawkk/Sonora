@@ -14,6 +14,7 @@ import kotlin.math.roundToInt
 class SettingsPlatform(
     val dynamicColorSupported: Boolean = false,
     val equalizerSupported: Boolean = false,
+    val desktopEqSupported: Boolean = false,
     val backupSupported: Boolean = false,
     val localSyncSupported: Boolean = false,
     /** Whether this app keeps a stream cache that "Clear cache" can empty. */

@@ -96,7 +96,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.gestures.scrollBy
 import kotlinx.coroutines.isActive
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -140,6 +142,7 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -216,6 +219,11 @@ fun NowPlayingScreen(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val track = snapshot.currentTrack ?: return
+    val prefsRepo = remember {
+        runCatching { org.koin.mp.KoinPlatform.getKoin().getOrNull<com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository>() }.getOrNull()
+    }
+    val prefsState = prefsRepo?.preferences?.collectAsState(initial = com.kyawzinlinn.sonora.data.preferences.AppPreferences())
+    val animatedAlbumArt = prefsState?.value?.animatedAlbumArt ?: true
     val platformActions = LocalPlayerPlatformActions.current
     var compactPane by rememberSaveable { mutableStateOf(NowPlayingCompactPane.PLAYER) }
     var sidePane by rememberSaveable { mutableStateOf(NowPlayingSidePane.QUEUE) }
@@ -293,7 +301,11 @@ fun NowPlayingScreen(
                 Box(modifier = Modifier.fillMaxSize().hazeSource(state = nowPlayingHazeState)) {
                 // Immersive album-art background:
                 // 1) the cover, heavily blurred and nearly opaque (cheap: tiny image scaled up)
-                BlurredArtworkBackdrop(imageUrl = track.artworkUrl ?: highResArt, alpha = 0.9f)
+                BlurredArtworkBackdrop(
+                    imageUrl = track.artworkUrl ?: highResArt,
+                    alpha = 0.9f,
+                    animated = animatedAlbumArt && snapshot.isPlaying,
+                )
                 // 2) a soft glow in the artwork colour (also the look on Android 11 and older)
                 Box(
                     modifier = Modifier
@@ -439,6 +451,7 @@ fun NowPlayingScreen(
                             onRepeatClick = onRepeatClick,
                             onOpenPlaybackOptions = { showPlaybackOptions = true },
                             isFullScreenExpanded = !isSidePaneVisible,
+                            animatedAlbumArt = animatedAlbumArt,
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = animatedVisibilityScope,
                             modifier = Modifier
@@ -493,6 +506,7 @@ fun NowPlayingScreen(
                                         positionFlow = positionFlow,
                                         onSeekTo = onSeekTo,
                                         onRetry = onRetryLyrics,
+                        trackId = snapshot.currentTrack?.id,
                                 searchQuery = snapshot.currentTrack?.takeIf { !it.isLiveStream }?.let { "${it.title} ${it.artist} lyrics" },
                                         onShareLyric = { lines, index ->
                                             shareLyricRequest = lines to index
@@ -551,12 +565,14 @@ fun NowPlayingScreen(
                                 onRepeatClick = onRepeatClick,
                                 onOpenPlaybackOptions = { showPlaybackOptions = true },
                                 showLyrics = compactPane == NowPlayingCompactPane.LYRICS,
+                                animatedAlbumArt = animatedAlbumArt,
                                 lyricsContent = { lyricsMod ->
                                     LyricsPane(
                                         uiState = lyricsState,
                                         positionFlow = positionFlow,
                                         onSeekTo = onSeekTo,
                                         onRetry = onRetryLyrics,
+                                        trackId = snapshot.currentTrack?.id,
                                         searchQuery = snapshot.currentTrack?.takeIf { !it.isLiveStream }?.let { "${it.title} ${it.artist} lyrics" },
                                         onShareLyric = { lines, index ->
                                             shareLyricRequest = lines to index
@@ -592,6 +608,7 @@ fun NowPlayingScreen(
                     artworkUrl = track.artworkUrl ?: highResArt,
                     accent = accentColor,
                     bottomShade = 0.5f,
+                    animated = animatedAlbumArt && snapshot.isPlaying,
                 )
                 Column(
                     modifier = Modifier
@@ -647,6 +664,7 @@ fun NowPlayingScreen(
                         positionFlow = positionFlow,
                         onSeekTo = onSeekTo,
                         onRetry = onRetryLyrics,
+                        trackId = snapshot.currentTrack?.id,
                                 searchQuery = snapshot.currentTrack?.takeIf { !it.isLiveStream }?.let { "${it.title} ${it.artist} lyrics" },
                         onShareLyric = { lines, index -> shareLyricRequest = lines to index },
                         fullScreen = true,
@@ -673,7 +691,10 @@ fun NowPlayingScreen(
         }
 
         if (showPlaybackOptions) {
-            val canOpenArtist = !track.isLocal && !track.isLiveStream && track.artist.isNotBlank()
+            val canOpenArtist = !track.isLocal && !track.isLiveStream &&
+                track.artist.isNotBlank() &&
+                !track.artist.equals("TikTok", ignoreCase = true) &&
+                !track.artist.equals("YouTube", ignoreCase = true)
             PlaybackOptionsSheet(
                 song = remember(track) {
                     SongItem(

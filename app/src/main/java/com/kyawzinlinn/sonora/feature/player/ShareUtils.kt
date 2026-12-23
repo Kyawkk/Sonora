@@ -128,10 +128,18 @@ object ShareUtils {
         val width = DESIGN_W.toInt()
         val height = DESIGN_H.toInt()
 
-        val boldFace = ResourcesCompat.getFont(context, com.kyawzinlinn.sonora.core.designsystem.R.font.plus_jakarta_sans_bold)
-            ?: Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        val mediumFace = ResourcesCompat.getFont(context, com.kyawzinlinn.sonora.core.designsystem.R.font.plus_jakarta_sans_medium)
-            ?: Typeface.DEFAULT
+        val boldFace = runCatching {
+            Typeface.createFromAsset(
+                context.assets,
+                "composeResources/com.kyawzinlinn.sonora.core.designsystem.resources/font/plus_jakarta_sans_bold.ttf",
+            )
+        }.getOrNull() ?: Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        val mediumFace = runCatching {
+            Typeface.createFromAsset(
+                context.assets,
+                "composeResources/com.kyawzinlinn.sonora.core.designsystem.resources/font/plus_jakarta_sans_medium.ttf",
+            )
+        }.getOrNull() ?: Typeface.DEFAULT
 
         val dark = theme != LyricCardTheme.LIGHT
         val primary = if (dark) Color.WHITE else 0xFF101118.toInt()

@@ -124,6 +124,12 @@ interface LibraryDao {
     @Query("SELECT * FROM listening_history ORDER BY playedAt DESC LIMIT :limit")
     fun observeListeningHistory(limit: Int = 50): Flow<List<ListeningHistoryEntity>>
 
+    @Query("SELECT * FROM listening_history ORDER BY playCount DESC, playedAt DESC LIMIT :limit")
+    fun observeMostPlayed(limit: Int = 25): Flow<List<ListeningHistoryEntity>>
+
+    @Query("SELECT playCount FROM listening_history WHERE trackId = :trackId")
+    suspend fun getPlayCount(trackId: String): Int?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertListeningHistory(entry: ListeningHistoryEntity)
 

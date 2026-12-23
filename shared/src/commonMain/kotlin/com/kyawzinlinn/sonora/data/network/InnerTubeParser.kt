@@ -102,6 +102,7 @@ object InnerTubeParser {
             suggestedPlaylists = allPlaylists.take(20),
             recommendedSongs = allSongs.take(25),
             moodChips = parseHomeChips(root),
+            continuation = extractContinuation(root),
         )
     }
 
@@ -369,7 +370,7 @@ object InnerTubeParser {
         )
     }
 
-    private fun extractContinuation(root: JsonObject): String? =
+    fun extractContinuation(root: JsonObject): String? =
         collectObjectsByKey(root, "nextContinuationData")
             .firstNotNullOfOrNull { it["continuation"]?.asStringOrNull() }
             ?: collectObjectsByKey(root, "continuationCommand")
@@ -584,15 +585,21 @@ object InnerTubeParser {
             ?: header?.get("straplineTextOne")?.extractRunsText().orEmpty()
         val artwork = header?.let(::extractThumbnailUrl)
 
-        val songs = collectObjectsByKey(root, "musicResponsiveListItemRenderer")
+        val rawSongs = collectObjectsByKey(root, "musicResponsiveListItemRenderer")
             .mapNotNull(::parseResponsiveSong)
             .distinctBy { it.id }
+        val resolvedArtwork = artwork ?: rawSongs.firstOrNull()?.artworkUrl
+        val songs = if (!resolvedArtwork.isNullOrBlank()) {
+            rawSongs.map { if (it.artworkUrl.isNullOrBlank()) it.copy(artworkUrl = resolvedArtwork) else it }
+        } else {
+            rawSongs
+        }
 
         return PlaylistDetail(
             id = playlistId,
             title = title,
             subtitle = subtitle,
-            artworkUrl = artwork ?: songs.firstOrNull()?.artworkUrl,
+            artworkUrl = resolvedArtwork,
             isAlbum = playlistId.startsWith("MPREb") || playlistId.startsWith("OLAK"),
             songs = songs,
             // Carousels only: the track list itself is a list shelf.
@@ -609,7 +616,6 @@ object InnerTubeParser {
         val topSongs = collectObjectsByKey(root, "musicResponsiveListItemRenderer")
             .mapNotNull(::parseResponsiveSong)
             .distinctBy { it.id }
-            .take(10)
 
         val releases = collectObjectsByKey(root, "musicTwoRowItemRenderer")
             .mapNotNull(::parseTwoRowPlaylistOrAlbum)
@@ -632,13 +638,20 @@ object InnerTubeParser {
             ?.get("browseEndpoint")?.asObjectOrNull()
             ?.get("browseId")?.asStringOrNull()
 
+        val descShelf = collectObjectsByKey(root, "musicDescriptionShelfRenderer").firstOrNull()
         val description = header?.get("description")?.extractRunsText()
-            ?: collectObjectsByKey(root, "musicDescriptionShelfRenderer")
-                .firstNotNullOfOrNull { it["description"]?.extractRunsText() }
-        val subscribers = header?.get("subscriptionButton")?.asObjectOrNull()
+            ?: descShelf?.get("description")?.extractRunsText()
+        val subButton = header?.get("subscriptionButton")?.asObjectOrNull()
             ?.get("subscribeButtonRenderer")?.asObjectOrNull()
-            ?.get("subscriberCountText")?.extractRunsText()
+        val subscribers = subButton?.get("longSubscriberCountText")?.extractRunsText()
+            ?: subButton?.get("subscriberCountText")?.extractRunsText()
+            ?: header?.get("subtitle")?.extractRunsText()
+                ?.takeIf { it.contains("subscriber", ignoreCase = true) }
         val monthlyListeners = header?.get("monthlyListenerCount")?.extractRunsText()
+        val totalViews = descShelf?.get("subheader")?.extractRunsText()
+            ?.trim()?.takeIf { it.isNotEmpty() }
+        val channelHandle = header?.get("subtitle")?.extractRunsText()
+            ?.trim()?.takeIf { it.startsWith("@") }
 
         return ArtistDetail(
             id = artistId,
@@ -651,6 +664,8 @@ object InnerTubeParser {
             description = description?.trim()?.takeIf { it.isNotEmpty() },
             subscriberCount = subscribers?.trim()?.takeIf { it.isNotEmpty() },
             monthlyListeners = monthlyListeners?.trim()?.takeIf { it.isNotEmpty() },
+            totalViews = totalViews,
+            channelHandle = channelHandle,
             allSongsPlaylistId = allSongsPlaylistId,
         )
     }

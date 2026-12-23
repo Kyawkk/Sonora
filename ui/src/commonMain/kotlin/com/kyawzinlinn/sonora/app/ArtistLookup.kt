@@ -17,6 +17,9 @@ suspend fun resolveArtistId(
     artistId: String?,
 ): String? {
     artistId?.takeIf { it.isNotBlank() }?.let { return it }
+    if (trackId.startsWith("tiktok_") && !trackId.startsWith("tiktok_user:")) {
+        return "tiktok_video:${trackId.removePrefix("tiktok_")}"
+    }
     if (VIDEO_ID.matches(trackId)) {
         val fromSong = (repo.getRadio(trackId) as? AppResult.Success)?.data
             ?.firstOrNull { it.id == trackId }?.artistId

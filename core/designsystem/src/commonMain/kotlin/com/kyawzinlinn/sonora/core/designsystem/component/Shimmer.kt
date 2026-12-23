@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraIconSize
@@ -54,9 +55,18 @@ fun ShimmerBox(
     progress: () -> Float,
     modifier: Modifier = Modifier,
     shape: Shape = SonoraShapes.small,
+    translucent: Boolean = false,
 ) {
-    val baseColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    val highlightColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val baseColor = if (translucent) {
+        Color.White.copy(alpha = 0.10f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val highlightColor = if (translucent) {
+        Color.White.copy(alpha = 0.24f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHighest
+    }
 
     Box(
         modifier = modifier
@@ -224,9 +234,12 @@ fun TrackListLoadingSkeleton(
 }
 
 @Composable
-private fun SkeletonTrackRow(progress: () -> Float) {
+fun SkeletonTrackRow(
+    progress: () -> Float,
+    modifier: Modifier = Modifier,
+) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,

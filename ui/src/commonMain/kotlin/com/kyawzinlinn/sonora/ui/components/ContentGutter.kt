@@ -11,14 +11,14 @@ import androidx.compose.ui.unit.dp
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
 
 /**
- * Extra side space that centres page content in a [SonoraSpacing.contentMaxWidth]-wide column on
- * wide screens (tablets, landscape, foldables). Always 0 on phones in portrait.
+ * Extra side space that centres page content in a [SonoraSpacing.wideContentMaxWidth]-wide column
+ * on ultra-wide screens (large tablets, desktop). Always 0 on phones and standard tablets.
  */
 val LocalContentGutter = compositionLocalOf { 0.dp }
 
 /** The gutter for a container of [availableWidth]. */
 fun contentGutterFor(availableWidth: Dp): Dp =
-    ((availableWidth - SonoraSpacing.contentMaxWidth) / 2).coerceAtLeast(0.dp)
+    ((availableWidth - SonoraSpacing.wideContentMaxWidth) / 2).coerceAtLeast(0.dp)
 
 /**
  * Full width, inset by the gutter so it lines up with the centred content column. Use on every

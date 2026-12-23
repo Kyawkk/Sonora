@@ -1,8 +1,15 @@
 package com.kyawzinlinn.sonora.app
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -13,21 +20,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Surface
+import com.kyawzinlinn.sonora.core.designsystem.icon.SonoraIcons
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -38,6 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.luminance
 import dev.chrisbanes.haze.HazeTint
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,10 +60,10 @@ enum class AppTab(
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
 ) {
-    Home(Res.string.nav_home, Icons.Rounded.Home, Icons.Outlined.Home),
-    Search(Res.string.nav_search, Icons.Rounded.Search, Icons.Outlined.Search),
-    Library(Res.string.nav_library, Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic),
-    Settings(Res.string.nav_settings, Icons.Rounded.Settings, Icons.Outlined.Settings),
+    Home(Res.string.nav_home, SonoraIcons.HomeFilled, SonoraIcons.HomeOutlined),
+    Search(Res.string.nav_search, SonoraIcons.SearchBold, SonoraIcons.SearchOutlined),
+    Library(Res.string.nav_library, SonoraIcons.LibraryFilled, SonoraIcons.LibraryOutlined),
+    Settings(Res.string.nav_settings, SonoraIcons.SettingsFilled, SonoraIcons.SettingsOutlined),
 }
 
 /** Platform-agnostic nav item rendered by [SonoraBottomBar] and [SonoraNavRail]. */
@@ -72,6 +74,55 @@ data class SonoraNavItem(
     val selected: Boolean,
     val onClick: () -> Unit,
 )
+
+/** Settings-style circular/pill icon badge shared by [SonoraBottomBar] and [SonoraNavRail]. */
+@Composable
+private fun SonoraNavIconBadge(
+    item: SonoraNavItem,
+    badgeWidth: androidx.compose.ui.unit.Dp,
+    badgeHeight: androidx.compose.ui.unit.Dp,
+    iconSize: androidx.compose.ui.unit.Dp,
+) {
+    val iconScale by animateFloatAsState(
+        targetValue = if (item.selected) 1.08f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
+        label = "navIconScale",
+    )
+    val badgeBg by animateColorAsState(
+        targetValue = if (item.selected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        } else {
+            Color.Transparent
+        },
+        label = "navBadgeBg",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (item.selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        label = "navIconTint",
+    )
+    Box(
+        modifier = Modifier
+            .size(width = badgeWidth, height = badgeHeight)
+            .background(badgeBg, RoundedCornerShape(14.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = if (item.selected) item.selectedIcon else item.unselectedIcon,
+            contentDescription = item.label,
+            tint = iconTint,
+            modifier = Modifier
+                .size(iconSize)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                },
+        )
+    }
+}
 
 /** Frosted bottom bar (60 dp, hairline divider, icon + label) shared across all platforms. */
 @Composable
@@ -90,12 +141,12 @@ fun SonoraBottomBar(
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
             )
             Row(
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding().height(60.dp),
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 items.forEach { item ->
-                    val tint = if (item.selected) {
+                    val labelColor = if (item.selected) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -108,22 +159,22 @@ fun SonoraBottomBar(
                                 indication = null,
                                 onClick = item.onClick,
                             )
-                            .padding(vertical = 6.dp),
+                            .padding(vertical = 5.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
-                        Icon(
-                            imageVector = if (item.selected) item.selectedIcon else item.unselectedIcon,
-                            contentDescription = item.label,
-                            tint = tint,
-                            modifier = Modifier.size(22.dp),
+                        SonoraNavIconBadge(
+                            item = item,
+                            badgeWidth = 48.dp,
+                            badgeHeight = 32.dp,
+                            iconSize = 21.dp,
                         )
                         Text(
                             text = item.label,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = if (item.selected) FontWeight.SemiBold else FontWeight.Medium,
                             ),
-                            color = tint,
+                            color = labelColor,
                         )
                     }
                 }
@@ -175,13 +226,27 @@ fun SonoraNavRail(
             NavigationRailItem(
                 selected = item.selected,
                 onClick = item.onClick,
+                colors = NavigationRailItemDefaults.colors(
+                    indicatorColor = Color.Transparent,
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
                 icon = {
-                    Icon(
-                        imageVector = if (item.selected) item.selectedIcon else item.unselectedIcon,
-                        contentDescription = item.label,
+                    SonoraNavIconBadge(
+                        item = item,
+                        badgeWidth = 44.dp,
+                        badgeHeight = 36.dp,
+                        iconSize = 21.dp,
                     )
                 },
-                label = { Text(item.label) },
+                label = {
+                    Text(
+                        text = item.label,
+                        fontWeight = if (item.selected) FontWeight.SemiBold else FontWeight.Medium,
+                    )
+                },
             )
         }
     }
@@ -193,15 +258,32 @@ fun SonoraNavRail(
     onSelect: (AppTab) -> Unit,
     hazeState: HazeState?,
     modifier: Modifier = Modifier,
+    isRadioSelected: Boolean = false,
+    onOpenRadio: (() -> Unit)? = null,
 ) {
-    val items = AppTab.entries.map { tab ->
-        SonoraNavItem(
-            label = stringResource(tab.label),
-            selectedIcon = tab.selectedIcon,
-            unselectedIcon = tab.unselectedIcon,
-            selected = tab == selected,
-            onClick = { onSelect(tab) },
-        )
+    val items = buildList {
+        AppTab.entries.forEach { tab ->
+            add(
+                SonoraNavItem(
+                    label = stringResource(tab.label),
+                    selectedIcon = tab.selectedIcon,
+                    unselectedIcon = tab.unselectedIcon,
+                    selected = !isRadioSelected && tab == selected,
+                    onClick = { onSelect(tab) },
+                ),
+            )
+            if (tab == AppTab.Search && onOpenRadio != null) {
+                add(
+                    SonoraNavItem(
+                        label = "Radio",
+                        selectedIcon = SonoraIcons.Radio,
+                        unselectedIcon = SonoraIcons.Radio,
+                        selected = isRadioSelected,
+                        onClick = onOpenRadio,
+                    ),
+                )
+            }
+        }
     }
     SonoraNavRail(items = items, hazeState = hazeState, modifier = modifier)
 }

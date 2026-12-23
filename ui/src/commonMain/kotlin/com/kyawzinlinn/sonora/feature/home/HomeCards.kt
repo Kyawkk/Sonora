@@ -78,6 +78,7 @@ import com.kyawzinlinn.sonora.core.designsystem.component.rememberShimmerProgres
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraIconSize
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraMotion
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraShapes
+import com.kyawzinlinn.sonora.core.designsystem.theme.sonoraPressScale
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraTheme
 import com.kyawzinlinn.sonora.domain.model.PlaylistSummary
@@ -86,14 +87,14 @@ import com.kyawzinlinn.sonora.domain.repository.BrowseCategorySection
 import com.kyawzinlinn.sonora.domain.repository.FavoriteArtist
 import com.kyawzinlinn.sonora.ui.components.LocalMiniPlayerBottomPadding
 import com.kyawzinlinn.sonora.domain.repository.HomeShelf
+import com.kyawzinlinn.sonora.feature.detail.SmoothMixedArtworkCollage
 import com.kyawzinlinn.sonora.feature.player.formatDurationMs
 import com.kyawzinlinn.sonora.ui.components.TrackOverflowMenuButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import com.kyawzinlinn.sonora.domain.model.RadioStation
 import com.kyawzinlinn.sonora.feature.radio.RadioStationTile
-import com.kyawzinlinn.sonora.ui.motion.LocalArtworkHandoff
-import com.kyawzinlinn.sonora.ui.motion.PendingArtwork
+import com.kyawzinlinn.sonora.ui.motion.rememberSharedArtworkClick
 import com.kyawzinlinn.sonora.ui.motion.sharedArtwork
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberCoroutineScope
@@ -132,11 +133,17 @@ fun SongCarouselCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
         modifier = modifier
             .width(132.dp)
+            .sonoraPressScale(interactionSource)
             .clip(SonoraShapes.medium)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                onClick = onClick,
+            )
             .padding(bottom = SonoraSpacing.xxs),
     ) {
         ArtworkThumbnail(
@@ -172,10 +179,16 @@ fun RadioQuickCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .sonoraPressScale(interactionSource, pressedScale = 0.98f)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                onClick = onClick,
+            ),
         shape = SonoraShapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -213,25 +226,72 @@ fun PlaylistCarouselCard(
     modifier: Modifier = Modifier,
     /** Unique on screen (include the row); enables the cover → page header transition. */
     sharedKey: String? = null,
+    fillWidth: Boolean = false,
 ) {
-    val handoff = LocalArtworkHandoff.current
+    val handleClick = rememberSharedArtworkClick(
+        targetId = playlist.id,
+        sharedKey = sharedKey,
+        artworkUrl = playlist.artworkUrl,
+        title = playlist.title,
+        onClick = onClick,
+    )
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
         modifier = modifier
-            .width(SonoraIconSize.artworkLarge)
-            .clickable {
-                if (sharedKey != null) {
-                    handoff?.prepare(PendingArtwork(playlist.id, sharedKey, playlist.artworkUrl, playlist.title))
-                }
-                onClick()
-            },
+            .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(SonoraIconSize.artworkLarge))
+            .sonoraPressScale(interactionSource)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                onClick = handleClick,
+            ),
     ) {
-        ArtworkThumbnail(
-            imageUrl = playlist.artworkUrl,
-            contentDescription = playlist.title,
-            size = SonoraIconSize.artworkLarge,
-            shape = SonoraShapes.medium,
-            modifier = Modifier.sharedArtwork(sharedKey, SonoraShapes.medium),
-        )
+        val coverModifier = Modifier.sharedArtwork(sharedKey, SonoraShapes.medium)
+        val mixedUrls = remember(playlist.artworkUrl, playlist.collageArtworkUrls) {
+            if (playlist.artworkUrl.isNullOrBlank() && playlist.collageArtworkUrls.size >= 2) {
+                val distinct = playlist.collageArtworkUrls.distinct().take(4)
+                List(4) { distinct[it % distinct.size] }
+            } else {
+                emptyList()
+            }
+        }
+        if (fillWidth) {
+            androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                if (mixedUrls.isNotEmpty()) {
+                    SmoothMixedArtworkCollage(
+                        urls = mixedUrls,
+                        size = maxWidth,
+                        shape = SonoraShapes.medium,
+                        modifier = coverModifier,
+                    )
+                } else {
+                    ArtworkThumbnail(
+                        imageUrl = playlist.artworkUrl,
+                        contentDescription = playlist.title,
+                        size = maxWidth,
+                        shape = SonoraShapes.medium,
+                        modifier = coverModifier,
+                    )
+                }
+            }
+        } else {
+            if (mixedUrls.isNotEmpty()) {
+                SmoothMixedArtworkCollage(
+                    urls = mixedUrls,
+                    size = SonoraIconSize.artworkLarge,
+                    shape = SonoraShapes.medium,
+                    modifier = coverModifier,
+                )
+            } else {
+                ArtworkThumbnail(
+                    imageUrl = playlist.artworkUrl,
+                    contentDescription = playlist.title,
+                    size = SonoraIconSize.artworkLarge,
+                    shape = SonoraShapes.medium,
+                    modifier = coverModifier,
+                )
+            }
+        }
         Spacer(modifier = Modifier.height(SonoraSpacing.xs))
         Text(
             text = playlist.title,

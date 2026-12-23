@@ -31,6 +31,7 @@ data class PlaylistSummary(
     val artworkUrl: String? = null,
     val isAlbum: Boolean = false,
     val trackCount: Int = 0,
+    val collageArtworkUrls: List<String> = emptyList(),
 )
 
 @Serializable
@@ -81,6 +82,8 @@ data class ArtistDetail(
     val description: String? = null,
     val subscriberCount: String? = null,
     val monthlyListeners: String? = null,
+    val totalViews: String? = null,
+    val channelHandle: String? = null,
     /** Playlist with all of the artist's songs (Top songs "See all"). */
     val allSongsPlaylistId: String? = null,
 )
@@ -117,12 +120,15 @@ data class SearchResults(
             playlists.isEmpty() && freeMusic.isEmpty()
 }
 
+private val YT_VIDEO_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
+
 fun SongItem.toPlaybackTrack(resolvedMediaUri: String): PlaybackTrack = PlaybackTrack(
     id = id,
     title = title,
     artist = artist,
     album = album,
-    artworkUrl = artworkUrl,
+    artworkUrl = artworkUrl?.takeIf { it.isNotBlank() }
+        ?: if (YT_VIDEO_ID_REGEX.matches(id)) "https://i.ytimg.com/vi/$id/hqdefault.jpg" else null,
     durationMs = durationMs,
     mediaUri = resolvedMediaUri,
     isLiveStream = isLive,

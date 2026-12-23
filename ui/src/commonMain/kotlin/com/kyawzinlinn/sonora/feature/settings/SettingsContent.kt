@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -77,6 +78,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_sponsor
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_sponsor_desc
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -108,6 +111,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraAnimatedListItem
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraPillTab
+import androidx.compose.ui.layout.onSizeChanged
+import com.kyawzinlinn.sonora.core.designsystem.icon.SonoraIcons
+import com.kyawzinlinn.sonora.ui.components.sonoraTopBarGlass
+import dev.chrisbanes.haze.HazeProgressive
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import com.kyawzinlinn.sonora.core.designsystem.resources.Res
 import com.kyawzinlinn.sonora.core.designsystem.resources.artist_about
 import com.kyawzinlinn.sonora.core.designsystem.resources.settings_appearance_section
@@ -146,7 +155,7 @@ import com.kyawzinlinn.sonora.domain.repository.DownloadItem
 import com.kyawzinlinn.sonora.ui.components.LocalMiniPlayerBottomPadding
 import com.kyawzinlinn.sonora.ui.components.PlatformBackHandler
 import com.kyawzinlinn.sonora.ui.components.SonoraGlassSheet
-import com.kyawzinlinn.sonora.ui.components.sonoraFrostedGlass
+import com.kyawzinlinn.sonora.ui.components.sonoraTopBarGlass
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.launch
@@ -161,6 +170,7 @@ class SettingsActions(
     val onThemeModeSelected: (ThemeModeConfig) -> Unit = {},
     val onDynamicColorChanged: (Boolean) -> Unit = {},
     val onPureBlackChanged: (Boolean) -> Unit = {},
+    val onAnimatedAlbumArtChanged: (Boolean) -> Unit = {},
     val onOfflineModeChanged: (Boolean) -> Unit = {},
     val onSponsorBlockChanged: (Boolean) -> Unit = {},
     val onCrossfadeSecondsSelected: (Int) -> Unit = {},
@@ -168,6 +178,7 @@ class SettingsActions(
     val onLyricsOverlayChanged: (Boolean) -> Unit = {},
     val onGeniusLyricsChanged: (Boolean) -> Unit = {},
     val onNormalizeVolumeChanged: (Boolean) -> Unit = {},
+    val onDesktopEqPresetSelected: (com.kyawzinlinn.sonora.playback.DesktopEqPreset) -> Unit = {},
     val onAutoplayRadioChanged: (Boolean) -> Unit = {},
     val onResumeLastSessionChanged: (Boolean) -> Unit = {},
     val onAutoDownloadLikedChanged: (Boolean) -> Unit = {},
@@ -244,7 +255,7 @@ fun SettingsContent(
                 }
                 VerticalDivider(
                     thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                 )
                 Box(modifier = Modifier.weight(0.58f).fillMaxHeight()) {
                     AnimatedContent(
@@ -382,13 +393,17 @@ fun SettingsRoot(
     onOpen: (SettingsPage) -> Unit,
 ) {
     val platform = LocalSettingsPlatform.current
-    SettingsScrollColumn {
-        Text(
-            text = stringResource(Res.string.settings_title),
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.sm),
-        )
+    val haze = rememberHazeState()
+    val scroll = rememberScrollState()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val glassAfterPx = with(density) { 28.dp.toPx() }
+    var headerHeight by remember { mutableStateOf(64.dp) }
+    Box(modifier = Modifier.fillMaxSize()) {
+    SettingsScrollColumn(
+        modifier = Modifier.hazeSource(haze),
+        scrollState = scroll,
+        topPadding = headerHeight,
+    ) {
 
         SonoraAnimatedListItem(index = 0) {
             com.kyawzinlinn.sonora.feature.auth.GoogleAccountCard(
@@ -410,7 +425,7 @@ fun SettingsRoot(
         SettingsGroupCard {
             SonoraAnimatedListItem(index = 1) {
                 SettingsGroupRow(
-                    icon = Icons.Rounded.Palette,
+                    icon = SonoraIcons.Appearance,
                     title = stringResource(Res.string.settings_appearance_section),
                     summary = listOfNotNull(
                         themeLabel,
@@ -421,7 +436,7 @@ fun SettingsRoot(
             }
             SonoraAnimatedListItem(index = 2) {
                 SettingsGroupRow(
-                    icon = Icons.Rounded.PlayCircle,
+                    icon = SonoraIcons.PlaybackCircle,
                     title = stringResource(Res.string.settings_group_playback),
                     summary = listOf(
                         stringResource(Res.string.settings_summary_autoplay, if (state.autoplayRadio) on else off),
@@ -436,7 +451,7 @@ fun SettingsRoot(
             }
             SonoraAnimatedListItem(index = 3) {
                 SettingsGroupRow(
-                    icon = Icons.Rounded.HighQuality,
+                    icon = SonoraIcons.AudioSliders,
                     title = stringResource(Res.string.settings_audio_quality),
                     summary = stringResource(
                         Res.string.settings_summary_quality,
@@ -449,7 +464,7 @@ fun SettingsRoot(
             }
             SonoraAnimatedListItem(index = 4) {
                 SettingsGroupRow(
-                    icon = Icons.Rounded.Download,
+                    icon = SonoraIcons.DownloadTray,
                     title = stringResource(Res.string.settings_group_storage),
                     summary = stringResource(
                         Res.string.settings_summary_storage,
@@ -464,7 +479,7 @@ fun SettingsRoot(
         SettingsGroupCard {
             SonoraAnimatedListItem(index = 5) {
                 SettingsGroupRow(
-                    icon = Icons.Rounded.Language,
+                    icon = SonoraIcons.Globe,
                     title = stringResource(Res.string.settings_group_region),
                     summary = listOf(
                         regionLabel(state.contentRegion, automaticRegion),
@@ -475,7 +490,7 @@ fun SettingsRoot(
             }
             SonoraAnimatedListItem(index = 6) {
                 SettingsGroupRow(
-                    icon = Icons.Rounded.PrivacyTip,
+                    icon = SonoraIcons.Shield,
                     title = stringResource(Res.string.settings_group_privacy),
                     summary = stringResource(
                         if (state.pauseHistory) Res.string.settings_summary_history_paused else Res.string.settings_summary_history_on,
@@ -486,7 +501,7 @@ fun SettingsRoot(
             if (platform.backupSupported || platform.localSyncSupported) {
                 SonoraAnimatedListItem(index = 7) {
                     SettingsGroupRow(
-                        icon = Icons.Rounded.Sync,
+                        icon = SonoraIcons.SyncArrows,
                         title = stringResource(Res.string.settings_data_sync_section),
                         summary = stringResource(Res.string.settings_summary_data),
                         onClick = { onOpen(SettingsPage.DATA) },
@@ -496,7 +511,7 @@ fun SettingsRoot(
             if (platform.updatesPage != null && updatesSummary != null) {
                 SonoraAnimatedListItem(index = 8) {
                     SettingsGroupRow(
-                        icon = Icons.Rounded.SystemUpdate,
+                        icon = SonoraIcons.UpdateCircle,
                         title = stringResource(Res.string.settings_group_updates),
                         summary = updatesSummary,
                         onClick = { onOpen(SettingsPage.UPDATES) },
@@ -505,7 +520,7 @@ fun SettingsRoot(
             }
             SonoraAnimatedListItem(index = 9) {
                 SettingsGroupRow(
-                    icon = Icons.Rounded.Info,
+                    icon = SonoraIcons.InfoCircle,
                     title = stringResource(Res.string.artist_about),
                     summary = stringResource(Res.string.settings_summary_about),
                     onClick = { onOpen(SettingsPage.ABOUT) },
@@ -514,13 +529,32 @@ fun SettingsRoot(
             val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
             SonoraAnimatedListItem(index = 10) {
                 SettingsGroupRow(
-                    icon = Icons.Rounded.Favorite,
-                    title = "Sponsor Sonora",
-                    summary = "Support development on Ko-fi",
+                    icon = SonoraIcons.HeartOutlined,
+                    title = stringResource(Res.string.settings_sponsor),
+                    summary = stringResource(Res.string.settings_sponsor_desc),
                     onClick = { runCatching { uriHandler.openUri("https://ko-fi.com/kyawzinlinn") } },
                 )
             }
         }
+    }
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .sonoraTopBarGlass(
+                hazeState = haze,
+                scrollProgressProvider = { scroll.value / glassAfterPx },
+            )
+            .onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
+            .statusBarsPadding()
+            .padding(start = SonoraSpacing.md, end = SonoraSpacing.md, top = SonoraSpacing.sm, bottom = 12.dp),
+    ) {
+        Text(
+            text = stringResource(Res.string.settings_title),
+            style = MaterialTheme.typography.headlineMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
     }
 }
 

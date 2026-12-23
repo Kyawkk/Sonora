@@ -1,6 +1,9 @@
 package com.kyawzinlinn.sonora.core.designsystem.component
 
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -15,9 +18,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -36,6 +43,7 @@ fun SonoraSeekBar(
     bufferedFraction: Float = 0f,
     enabled: Boolean = true,
     accentColor: Color? = null,
+    pillStyle: Boolean = false,
 ) {
     var isDragging by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
@@ -43,14 +51,24 @@ fun SonoraSeekBar(
     val latestOnFinished by rememberUpdatedState(onValueChangeFinished)
 
     val trackHeight by animateDpAsState(
-        targetValue = if (isDragging) 5.dp else 3.dp,
-        animationSpec = tween(SonoraMotion.FAST_DURATION_MS),
+        targetValue = when {
+            pillStyle && isDragging -> 11.dp
+            pillStyle -> 7.dp
+            isDragging -> 7.dp
+            else -> 4.dp
+        },
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
         label = "seekTrackHeight",
     )
     val thumbRadius by animateDpAsState(
-        targetValue = if (isDragging) 7.dp else 5.dp,
-        animationSpec = tween(SonoraMotion.FAST_DURATION_MS),
+        targetValue = if (isDragging) 7.5.dp else 5.dp,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
         label = "seekThumbRadius",
+    )
+    val glowAlpha by animateFloatAsState(
+        targetValue = if (isDragging) 0.28f else 0f,
+        animationSpec = tween(SonoraMotion.FAST_DURATION_MS),
+        label = "seekGlowAlpha",
     )
 
     val activeColor = if (enabled) {
@@ -58,7 +76,13 @@ fun SonoraSeekBar(
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
     }
-    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val trackColor = if (pillStyle) {
+        onSurface.copy(alpha = 0.14f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.78f)
+    }
+    val borderColor = onSurface.copy(alpha = 0.10f)
     val bufferedColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f)
 
     Canvas(
@@ -103,14 +127,55 @@ fun SonoraSeekBar(
             },
     ) {
         val centerY = size.height / 2f
-        val strokePx = trackHeight.toPx()
+        val trackPx = trackHeight.toPx()
         val width = size.width
+        val clampedValue = value.coerceIn(0f, 1f)
+
+        if (pillStyle) {
+            val topY = centerY - trackPx / 2f
+            val corner = CornerRadius(trackPx / 2f, trackPx / 2f)
+            drawRoundRect(
+                color = trackColor,
+                topLeft = Offset(0f, topY),
+                size = Size(width, trackPx),
+                cornerRadius = corner,
+            )
+            drawRoundRect(
+                color = borderColor,
+                topLeft = Offset(0f, topY),
+                size = Size(width, trackPx),
+                cornerRadius = corner,
+                style = Stroke(width = 0.75.dp.toPx()),
+            )
+            val fillWidth = (width * clampedValue).coerceAtLeast(if (clampedValue > 0.005f) trackPx else 0f).coerceAtMost(width)
+            if (fillWidth > 0f) {
+                if (glowAlpha > 0f) {
+                    drawRoundRect(
+                        color = activeColor.copy(alpha = glowAlpha),
+                        topLeft = Offset(0f, topY - 2.dp.toPx()),
+                        size = Size(fillWidth, trackPx + 4.dp.toPx()),
+                        cornerRadius = CornerRadius((trackPx + 4.dp.toPx()) / 2f),
+                    )
+                }
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(activeColor.copy(alpha = 0.86f), activeColor),
+                        startX = 0f,
+                        endX = fillWidth,
+                    ),
+                    topLeft = Offset(0f, topY),
+                    size = Size(fillWidth, trackPx),
+                    cornerRadius = corner,
+                )
+            }
+            return@Canvas
+        }
 
         drawLine(
             color = trackColor,
             start = Offset(0f, centerY),
             end = Offset(width, centerY),
-            strokeWidth = strokePx,
+            strokeWidth = trackPx,
             cap = StrokeCap.Round,
         )
 
@@ -120,25 +185,41 @@ fun SonoraSeekBar(
                 color = bufferedColor,
                 start = Offset(0f, centerY),
                 end = Offset(width * clampedBuffered, centerY),
-                strokeWidth = strokePx,
+                strokeWidth = trackPx,
                 cap = StrokeCap.Round,
             )
         }
 
-        val clampedValue = value.coerceIn(0f, 1f)
         val activeEndX = width * clampedValue
         drawLine(
-            color = activeColor,
+            brush = Brush.horizontalGradient(
+                colors = listOf(activeColor.copy(alpha = 0.82f), activeColor),
+                startX = 0f,
+                endX = activeEndX.coerceAtLeast(1f),
+            ),
             start = Offset(0f, centerY),
             end = Offset(activeEndX, centerY),
-            strokeWidth = strokePx,
+            strokeWidth = trackPx,
             cap = StrokeCap.Round,
         )
 
         if (enabled) {
+            val radiusPx = thumbRadius.toPx()
+            if (glowAlpha > 0f) {
+                drawCircle(
+                    color = activeColor.copy(alpha = glowAlpha),
+                    radius = radiusPx + 5.dp.toPx(),
+                    center = Offset(activeEndX, centerY),
+                )
+            }
             drawCircle(
                 color = activeColor,
-                radius = thumbRadius.toPx(),
+                radius = radiusPx,
+                center = Offset(activeEndX, centerY),
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = if (isDragging) 0.9f else 0.7f),
+                radius = radiusPx * 0.42f,
                 center = Offset(activeEndX, centerY),
             )
         }

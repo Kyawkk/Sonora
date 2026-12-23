@@ -86,9 +86,7 @@ internal class ChunkedRangeDataSource(
             }
             val bytesRead = upstream.read(buffer, offset, toRead)
             if (bytesRead == C.RESULT_END_OF_INPUT) {
-                if (hasReachedEnd() ||
-                    (totalStreamLength == C.LENGTH_UNSET.toLong() && bytesReadInCurrentChunk == 0L)
-                ) {
+                if (hasReachedEnd() || bytesReadInCurrentChunk == 0L) {
                     return C.RESULT_END_OF_INPUT
                 }
                 currentChunkRemaining = 0L

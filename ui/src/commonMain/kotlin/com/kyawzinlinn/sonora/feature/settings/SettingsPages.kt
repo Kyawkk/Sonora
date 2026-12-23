@@ -116,6 +116,10 @@ import com.kyawzinlinn.sonora.core.designsystem.resources.action_clear_all
 import com.kyawzinlinn.sonora.core.designsystem.resources.action_close
 import com.kyawzinlinn.sonora.core.designsystem.resources.equalizer_title
 import com.kyawzinlinn.sonora.core.designsystem.resources.settings_about_developer
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_animated_album_art
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_animated_album_art_desc
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_sponsor
+import com.kyawzinlinn.sonora.core.designsystem.resources.settings_sponsor_desc
 import com.kyawzinlinn.sonora.core.designsystem.resources.settings_auto_download_liked
 import com.kyawzinlinn.sonora.core.designsystem.resources.settings_auto_download_liked_desc
 import com.kyawzinlinn.sonora.core.designsystem.resources.settings_auto_download_wifi_only
@@ -234,6 +238,12 @@ fun ColumnScope.AppearancePage(state: AppPreferences, actions: SettingsActions) 
         checked = state.usePureBlack,
         onCheckedChange = actions.onPureBlackChanged,
     )
+    SettingsSwitchRow(
+        title = stringResource(Res.string.settings_animated_album_art),
+        subtitle = stringResource(Res.string.settings_animated_album_art_desc),
+        checked = state.animatedAlbumArt,
+        onCheckedChange = actions.onAnimatedAlbumArtChanged,
+    )
 }
 
 @Composable
@@ -299,6 +309,13 @@ fun ColumnScope.PlaybackPage(state: AppPreferences, actions: SettingsActions) {
         SettingsNavRow(
             title = stringResource(Res.string.equalizer_title),
             onClick = actions.onEqualizerClick,
+        )
+    } else if (platform.desktopEqSupported) {
+        ChoiceRow(
+            title = stringResource(Res.string.equalizer_title),
+            options = com.kyawzinlinn.sonora.playback.DesktopEqPreset.entries.map { it to it.label },
+            selected = state.desktopEqPreset,
+            onSelect = actions.onDesktopEqPresetSelected,
         )
     }
 }
@@ -542,8 +559,8 @@ fun ColumnScope.AboutPage(actions: SettingsActions, versionName: String) {
         onClick = { openUrl("https://github.com/Kyawkk") },
     )
     SettingsNavRow(
-        title = "Sponsor Sonora",
-        subtitle = "Support development on Ko-fi · ko-fi.com/kyawzinlinn",
+        title = stringResource(Res.string.settings_sponsor),
+        subtitle = stringResource(Res.string.settings_sponsor_desc),
         onClick = { openUrl("https://ko-fi.com/kyawzinlinn") },
     )
     SettingsNavRow(
@@ -578,7 +595,24 @@ fun ColumnScope.AboutPage(actions: SettingsActions, versionName: String) {
     SettingsNavRow(
         title = stringResource(Res.string.settings_copy_diagnostics),
         onClick = {
-            copyToClipboard("Sonora v$versionName | ${platform.systemInfo}")
+            val report = buildString {
+                append("Sonora v$versionName | ${platform.systemInfo}")
+                val logs = com.kyawzinlinn.sonora.common.DiagnosticLog.dump()
+                if (logs.isNotBlank()) {
+                    appendLine()
+                    appendLine()
+                    appendLine("--- Recent logs ---")
+                    append(logs)
+                }
+                val crash = com.kyawzinlinn.sonora.common.readPlatformCrashReport()
+                if (!crash.isNullOrBlank()) {
+                    appendLine()
+                    appendLine()
+                    appendLine("--- Last crash ---")
+                    append(crash)
+                }
+            }
+            copyToClipboard(report)
             actions.onShowMessage(copied)
         },
         showChevron = false,

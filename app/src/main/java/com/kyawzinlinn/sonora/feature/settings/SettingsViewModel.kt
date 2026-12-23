@@ -152,6 +152,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun onAnimatedAlbumArtChanged(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setAnimatedAlbumArt(enabled)
+        }
+    }
+
     fun onOfflineModeChanged(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setOfflineMode(enabled)

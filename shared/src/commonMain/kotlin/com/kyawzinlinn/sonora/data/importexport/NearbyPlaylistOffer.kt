@@ -82,6 +82,11 @@ data class RemotePlaybackCommand(
     val action: String,
     val positionMs: Long = 0L,
     val senderId: String = "",
+    val trackId: String? = null,
+    val trackTitle: String? = null,
+    val trackArtist: String? = null,
+    val trackArtworkUrl: String? = null,
+    val trackDurationMs: Long = 0L,
 )
 
 @Serializable

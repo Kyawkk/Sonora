@@ -53,8 +53,17 @@ import com.kyawzinlinn.sonora.core.designsystem.component.DetailLoadingSkeleton
 import com.kyawzinlinn.sonora.core.designsystem.component.ErrorState
 import com.kyawzinlinn.sonora.core.designsystem.component.SectionHeader
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraAnimatedListItem
+import com.kyawzinlinn.sonora.core.designsystem.component.horizontalFadingEdge
+import com.kyawzinlinn.sonora.ui.components.LazyListPaginationEffect
+import com.kyawzinlinn.sonora.ui.components.paginatedFooter
 import com.kyawzinlinn.sonora.core.designsystem.component.TrackRow
+import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraMotion
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraShapes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
 import com.kyawzinlinn.sonora.domain.repository.HomeShelf
 import com.kyawzinlinn.sonora.feature.home.PlaylistCarouselCard
@@ -65,8 +74,10 @@ import com.kyawzinlinn.sonora.ui.components.contentColumn
 import com.kyawzinlinn.sonora.ui.components.carouselColumn
 import com.kyawzinlinn.sonora.ui.components.carouselPadding
 import com.kyawzinlinn.sonora.ui.components.BrowseSongCard
+import com.kyawzinlinn.sonora.ui.components.adaptivePlaylistItems
 import com.kyawzinlinn.sonora.ui.components.adaptiveTrackItems
 import com.kyawzinlinn.sonora.ui.components.looksLikeCarousel
+import com.kyawzinlinn.sonora.ui.components.rememberPlaylistGridColumns
 import com.kyawzinlinn.sonora.ui.components.rememberTrackColumns
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -128,7 +139,17 @@ fun CategoryDetailScreen(
                 )
             }
 
-            when (val state = uiState) {
+            AnimatedContent(
+                targetState = uiState,
+                transitionSpec = {
+                    fadeIn(tween(SonoraMotion.MEDIUM_DURATION_MS)) togetherWith
+                        fadeOut(tween(SonoraMotion.FAST_DURATION_MS))
+                },
+                contentKey = { it::class },
+                label = "categoryStateTransition",
+                modifier = Modifier.fillMaxSize(),
+            ) { state ->
+            when (state) {
                 CategoryDetailUiState.Loading -> DetailLoadingSkeleton()
                 is CategoryDetailUiState.Error -> ErrorState(
                     title = stringResource(Res.string.category_title),
@@ -139,18 +160,18 @@ fun CategoryDetailScreen(
                 is CategoryDetailUiState.Content -> {
                     val listState = rememberLazyListState()
                     val trackColumns = rememberTrackColumns()
-                    val nearEnd by remember {
-                        derivedStateOf {
-                            val totalItems = listState.layoutInfo.totalItemsCount
-                            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-                            totalItems > 0 && lastVisible >= totalItems - 3
-                        }
-                    }
+                    val playlistGridColumns = rememberPlaylistGridColumns()
+                    val singlePlaylistGrid = state.sections.size == 1 &&
+                        state.songs.isEmpty() &&
+                        state.sections.first().playlists.isNotEmpty()
 
                     // YouTube Music pages load more sections as you scroll.
-                    LaunchedEffect(nearEnd, state.continuation) {
-                        if (nearEnd && state.continuation != null) viewModel.loadMore()
-                    }
+                    LazyListPaginationEffect(
+                        listState = listState,
+                        hasMore = state.continuation != null,
+                        isLoadingMore = state.isLoadingMore,
+                        onLoadMore = viewModel::loadMore,
+                    )
 
                     val subtitle = listOfNotNull(
                         state.playlists.size.takeIf { it > 0 }?.let { "$it playlists" },
@@ -160,10 +181,19 @@ fun CategoryDetailScreen(
                     val allDownloaded = state.songs.isNotEmpty() &&
                         state.songs.all { it.id in downloadedIds }
 
+                    val collageUrls = remember(state.playlists, state.songs) {
+                        val distinct = (state.playlists.mapNotNull { it.artworkUrl } + state.songs.mapNotNull { it.artworkUrl })
+                            .filter { it.isNotBlank() }
+                            .distinct()
+                            .take(4)
+                        if (distinct.size >= 2) List(4) { distinct[it % distinct.size] } else emptyList()
+                    }
+
                     DetailMotionScaffold(
                         title = state.title,
                         subtitle = subtitle,
-                        artworkUrl = backdropArtwork,
+                        artworkUrl = if (collageUrls.size >= 4) null else backdropArtwork,
+                        collageArtworkUrls = collageUrls,
                         artworkShape = SonoraShapes.large,
                         artworkSize = 184.dp,
                         listState = listState,
@@ -273,55 +303,83 @@ fun CategoryDetailScreen(
                     ) {
                         state.sections.forEach { section ->
                             val hasMore = !section.browseId.isNullOrBlank()
-                            item(key = "${section.id}_hdr", contentType = "section_header") {
-                                SectionHeader(
-                                    title = section.title.ifBlank { state.title },
-                                    actionLabel = if (hasMore) stringResource(Res.string.action_see_all) else null,
-                                    onActionClick = if (hasMore) {
-                                        { onSeeAllClick(section) }
-                                    } else {
-                                        null
-                                    },
-                                    modifier = Modifier.contentColumn().animateItem(),
-                                )
-                            }
-                            if (section.playlists.isNotEmpty()) {
-                                item(key = "${section.id}_playlists", contentType = "carousel") {
-                                    LazyRow(
-                                        modifier = Modifier.carouselColumn(),
-                                        contentPadding = carouselPadding(),
-                                        horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
-                                    ) {
-                                        items(
-                                            count = section.playlists.size,
-                                            key = { "${section.id}_${section.playlists[it].id}" },
-                                            contentType = { "playlist_card" },
-                                        ) { index ->
-                                            val playlist = section.playlists[index]
-                                            SonoraAnimatedListItem(
-                                                index = index,
-                                                modifier = Modifier.animateItem(),
-                                            ) {
-                                                PlaylistCarouselCard(
-                                                    playlist = playlist,
-                                                    onClick = { onPlaylistClick(playlist.id) },
-                                                    sharedKey = "pl:${section.id}:${playlist.id}",
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(SonoraSpacing.md))
+                            val sectionTitle = section.title.ifBlank { state.title }
+                            val hideDuplicateHeader = singlePlaylistGrid &&
+                                sectionTitle.equals(state.title, ignoreCase = true) &&
+                                !hasMore
+                            if (!hideDuplicateHeader) {
+                                item(key = "${section.id}_hdr", contentType = "section_header") {
+                                    SectionHeader(
+                                        title = sectionTitle,
+                                        actionLabel = if (hasMore) stringResource(Res.string.action_see_all) else null,
+                                        onActionClick = if (hasMore) {
+                                            { onSeeAllClick(section) }
+                                        } else {
+                                            null
+                                        },
+                                        modifier = Modifier.contentColumn().animateItem(),
+                                    )
                                 }
                             }
-                            if (section.songs.looksLikeCarousel()) {
+                            if (section.playlists.isNotEmpty()) {
+                                if (singlePlaylistGrid) {
+                                    adaptivePlaylistItems(
+                                        playlists = section.playlists,
+                                        keyPrefix = section.id,
+                                        columns = playlistGridColumns,
+                                        onPlaylistClick = onPlaylistClick,
+                                    )
+                                } else {
+                                    item(key = "${section.id}_playlists", contentType = "carousel") {
+                                        val rowState = rememberLazyListState()
+                                        LazyRow(
+                                            state = rowState,
+                                            modifier = Modifier
+                                                .carouselColumn()
+                                                .horizontalFadingEdge(rowState),
+                                            contentPadding = carouselPadding(),
+                                            horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
+                                        ) {
+                                            items(
+                                                count = section.playlists.size,
+                                                key = { "${section.id}_${section.playlists[it].id}" },
+                                                contentType = { "playlist_card" },
+                                            ) { index ->
+                                                val playlist = section.playlists[index]
+                                                SonoraAnimatedListItem(
+                                                    index = index,
+                                                    modifier = Modifier.animateItem(),
+                                                ) {
+                                                    PlaylistCarouselCard(
+                                                        playlist = playlist,
+                                                        onClick = { onPlaylistClick(playlist.id) },
+                                                        sharedKey = "pl:${section.id}:${playlist.id}",
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(SonoraSpacing.md))
+                                    }
+                                }
+                            }
+                            val isVisualSongCarousel = section.songs.looksLikeCarousel() && (
+                                section.title.contains("video", ignoreCase = true) ||
+                                    section.title.contains("single", ignoreCase = true) ||
+                                    section.title.contains("performance", ignoreCase = true)
+                                )
+                            if (isVisualSongCarousel) {
                                 // Videos / singles: picture cards, like YouTube Music shows them.
                                 item(key = "${section.id}_song_cards", contentType = "song_carousel") {
+                                    val rowState = rememberLazyListState()
                                     LazyRow(
-                                        modifier = Modifier.carouselColumn(),
+                                        state = rowState,
+                                        modifier = Modifier
+                                            .carouselColumn()
+                                            .horizontalFadingEdge(rowState),
                                         contentPadding = carouselPadding(),
                                         horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                                     ) {
-                                        items(section.songs.size, key = { "${section.id}_card_${section.songs[it].id}" }) { index ->
+                                        items(section.songs.size, key = { "${section.id}_card_${section.songs[it].id}" }, contentType = { "song_card" }) { index ->
                                             val song = section.songs[index]
                                             SonoraAnimatedListItem(
                                                 index = index,
@@ -377,20 +435,15 @@ fun CategoryDetailScreen(
                             }
                         }
 
-                        if (state.isLoadingMore) {
-                            item(key = "cat_loading_more") {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(SonoraSpacing.md),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                                }
-                            }
-                        }
+                        paginatedFooter(
+                            key = "cat_loading_more",
+                            isLoadingMore = state.isLoadingMore,
+                            hasMore = state.continuation != null,
+                            onLoadMore = viewModel::loadMore,
+                        )
                     }
                 }
+            }
             }
         }
     }

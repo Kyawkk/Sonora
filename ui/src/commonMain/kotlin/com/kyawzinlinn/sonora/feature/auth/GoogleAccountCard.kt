@@ -111,8 +111,8 @@ fun GoogleAccountCard(
         color = if (showContainer) MaterialTheme.colorScheme.surfaceContainerLow else androidx.compose.ui.graphics.Color.Transparent,
         border = if (showContainer) {
             BorderStroke(
-                0.75.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                0.5.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
             )
         } else {
             null

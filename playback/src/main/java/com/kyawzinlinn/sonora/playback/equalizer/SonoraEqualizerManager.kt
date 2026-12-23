@@ -1,10 +1,15 @@
 package com.kyawzinlinn.sonora.playback.equalizer
 
+import android.content.Context
+import android.media.AudioManager
+import android.media.Spatializer
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Virtualizer
+import android.os.Build
 import com.kyawzinlinn.sonora.playback.AudioSessionHolder
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,6 +36,7 @@ enum class EqualizerPreset(val id: String, val label: String) {
     ACOUSTIC("acoustic", "Acoustic"),
     LOUDNESS("loudness", "Loudness"),
     NIGHT("night", "Night"),
+    SPATIAL("spatial", "Spatial Surround"),
 }
 
 data class EqualizerBandUi(
@@ -51,10 +57,15 @@ data class EqualizerState(
     val isVirtualizerSupported: Boolean = false,
     val virtualizerStrength: Float = 0f, // 0.0 .. 1.0
     val loudnessGainDb: Float = 0f, // 0.0 .. 10.0 dB
+    val isSpatialModeEnabled: Boolean = false,
+    val isSystemSpatializerAvailable: Boolean = false,
+    val isSystemSpatializerEnabled: Boolean = false,
+    val audioSessionId: Int = 0,
 )
 
 @Singleton
 class SonoraEqualizerManager @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val audioSessionHolder: AudioSessionHolder,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -68,20 +79,88 @@ class SonoraEqualizerManager @Inject constructor(
     private val _state = MutableStateFlow(EqualizerState())
     val state: StateFlow<EqualizerState> = _state.asStateFlow()
 
+    private val prefs by lazy {
+        context.getSharedPreferences("sonora_equalizer", Context.MODE_PRIVATE)
+    }
+
     private var desiredEnabled = false
+    private var desiredActivePreset: EqualizerPreset? = EqualizerPreset.BALANCED
     private var desiredBandGains = emptyList<Float>()
     private var desiredBassBoost = 0f
     private var desiredVirtualizer = 0f
     private var desiredLoudnessGainDb = 0f
     private var desiredNormalizeVolume = false
+    private var desiredSpatialMode = false
 
     init {
+        loadPrefs()
+        refreshSystemSpatializerState()
         scope.launch {
             audioSessionHolder.audioSessionId.collect { sessionId ->
                 if (sessionId > 0) {
                     attachToSession(sessionId)
                 }
             }
+        }
+    }
+
+    private fun loadPrefs() {
+        runCatching {
+            desiredEnabled = prefs.getBoolean("enabled", false)
+            desiredSpatialMode = prefs.getBoolean("spatial_mode", false)
+            desiredBassBoost = prefs.getFloat("bass_boost", 0f).coerceIn(0f, 1f)
+            desiredVirtualizer = prefs.getFloat("virtualizer", 0f).coerceIn(0f, 1f)
+            desiredLoudnessGainDb = prefs.getFloat("loudness_db", 0f).coerceIn(0f, 10f)
+            val presetId = prefs.getString("preset_id", EqualizerPreset.BALANCED.id)
+            desiredActivePreset = presetId?.let { id -> EqualizerPreset.entries.firstOrNull { it.id == id } }
+            val rawGains = prefs.getString("band_gains", null)
+            if (!rawGains.isNullOrBlank()) {
+                desiredBandGains = rawGains.split(',').mapNotNull { it.toFloatOrNull()?.coerceIn(-1f, 1f) }
+            }
+            _state.update {
+                it.copy(
+                    isEnabled = desiredEnabled,
+                    activePreset = desiredActivePreset,
+                    bassBoostStrength = desiredBassBoost,
+                    virtualizerStrength = desiredVirtualizer,
+                    loudnessGainDb = desiredLoudnessGainDb,
+                    isSpatialModeEnabled = desiredSpatialMode,
+                )
+            }
+        }
+    }
+
+    private fun savePrefs() {
+        runCatching {
+            prefs.edit()
+                .putBoolean("enabled", desiredEnabled)
+                .putBoolean("spatial_mode", desiredSpatialMode)
+                .putFloat("bass_boost", desiredBassBoost)
+                .putFloat("virtualizer", desiredVirtualizer)
+                .putFloat("loudness_db", desiredLoudnessGainDb)
+                .putString("preset_id", desiredActivePreset?.id)
+                .putString("band_gains", desiredBandGains.joinToString(","))
+                .apply()
+        }
+    }
+
+    fun refreshSystemSpatializerState() {
+        val (available, enabled) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching {
+                val am = context.getSystemService(AudioManager::class.java)
+                val sp = am?.spatializer
+                val avail = sp != null && sp.immersiveAudioLevel != Spatializer.SPATIALIZER_IMMERSIVE_LEVEL_NONE && sp.isAvailable
+                val on = sp != null && sp.isEnabled
+                avail to on
+            }.getOrElse { false to false }
+        } else {
+            false to false
+        }
+        _state.update {
+            it.copy(
+                isSystemSpatializerAvailable = available,
+                isSystemSpatializerEnabled = enabled,
+            )
         }
     }
 
@@ -165,8 +244,11 @@ class SonoraEqualizerManager @Inject constructor(
                 isVirtualizerSupported = virtOk,
                 virtualizerStrength = desiredVirtualizer,
                 loudnessGainDb = desiredLoudnessGainDb,
+                isSpatialModeEnabled = desiredSpatialMode,
+                audioSessionId = sessionId,
             )
         }
+        refreshSystemSpatializerState()
     }
 
     fun setNormalizeVolume(enabled: Boolean) {
@@ -181,6 +263,7 @@ class SonoraEqualizerManager @Inject constructor(
         runCatching { virtualizer?.enabled = enabled && desiredVirtualizer > 0.01f }
         loudnessEnhancer?.let { applyLoudnessToEngine(it) }
         _state.update { it.copy(isEnabled = enabled) }
+        savePrefs()
     }
 
     fun setBandLevel(bandIndex: Int, normalized: Float) {
@@ -189,6 +272,7 @@ class SonoraEqualizerManager @Inject constructor(
         if (bandIndex in updated.indices) {
             updated[bandIndex] = clamped
             desiredBandGains = updated
+            desiredActivePreset = null
             runCatching { equalizer?.setBandLevel(bandIndex.toShort(), normalizedToMillibels(clamped)) }
             _state.update { current ->
                 current.copy(
@@ -198,6 +282,7 @@ class SonoraEqualizerManager @Inject constructor(
                     },
                 )
             }
+            savePrefs()
         }
     }
 
@@ -213,6 +298,7 @@ class SonoraEqualizerManager @Inject constructor(
             }
         }
         _state.update { it.copy(bassBoostStrength = clamped) }
+        savePrefs()
     }
 
     fun setVirtualizerStrength(strength: Float) {
@@ -227,6 +313,7 @@ class SonoraEqualizerManager @Inject constructor(
             }
         }
         _state.update { it.copy(virtualizerStrength = clamped) }
+        savePrefs()
     }
 
     fun setLoudnessGainDb(gainDb: Float) {
@@ -234,6 +321,7 @@ class SonoraEqualizerManager @Inject constructor(
         desiredLoudnessGainDb = clamped
         loudnessEnhancer?.let { applyLoudnessToEngine(it) }
         _state.update { it.copy(loudnessGainDb = clamped) }
+        savePrefs()
     }
 
     fun applyPreset(preset: EqualizerPreset) {
@@ -241,6 +329,10 @@ class SonoraEqualizerManager @Inject constructor(
         val gains = presetGains(preset, bandCount)
         desiredBandGains = gains
         desiredEnabled = true
+        desiredActivePreset = preset
+        if (preset != EqualizerPreset.SPATIAL) {
+            desiredSpatialMode = false
+        }
         runCatching {
             equalizer?.let { eq ->
                 eq.enabled = true
@@ -255,15 +347,55 @@ class SonoraEqualizerManager @Inject constructor(
         _state.update { current ->
             current.copy(
                 isEnabled = true,
+                isSpatialModeEnabled = desiredSpatialMode,
                 activePreset = preset,
                 bands = current.bands.mapIndexed { idx, band ->
                     band.copy(levelNormalized = gains.getOrElse(idx) { 0f })
                 },
             )
         }
+        savePrefs()
+    }
+
+    fun setSpatialModeEnabled(enabled: Boolean) {
+        desiredSpatialMode = enabled
+        if (enabled) {
+            desiredEnabled = true
+            setVirtualizerStrength(desiredVirtualizer.coerceAtLeast(0.85f))
+            setBassBoostStrength(desiredBassBoost.coerceAtLeast(0.35f))
+            setLoudnessGainDb(desiredLoudnessGainDb.coerceAtLeast(2.0f))
+            applyPreset(EqualizerPreset.SPATIAL)
+            _state.update { it.copy(isSpatialModeEnabled = true) }
+        } else {
+            desiredBassBoost = 0f
+            desiredVirtualizer = 0f
+            desiredLoudnessGainDb = 0f
+            runCatching {
+                bassBoost?.let {
+                    it.setStrength(0)
+                    it.enabled = false
+                }
+                virtualizer?.let {
+                    it.setStrength(0)
+                    it.enabled = false
+                }
+            }
+            loudnessEnhancer?.let { applyLoudnessToEngine(it) }
+            applyPreset(EqualizerPreset.BALANCED)
+            _state.update {
+                it.copy(
+                    isSpatialModeEnabled = false,
+                    bassBoostStrength = 0f,
+                    virtualizerStrength = 0f,
+                    loudnessGainDb = 0f,
+                )
+            }
+        }
+        savePrefs()
     }
 
     fun reset() {
+        desiredSpatialMode = false
         desiredBassBoost = 0f
         desiredVirtualizer = 0f
         desiredLoudnessGainDb = 0f
@@ -281,11 +413,13 @@ class SonoraEqualizerManager @Inject constructor(
         applyPreset(EqualizerPreset.BALANCED)
         _state.update {
             it.copy(
+                isSpatialModeEnabled = false,
                 bassBoostStrength = 0f,
                 virtualizerStrength = 0f,
                 loudnessGainDb = 0f,
             )
         }
+        savePrefs()
     }
 
     fun release() {
@@ -336,6 +470,7 @@ class SonoraEqualizerManager @Inject constructor(
             EqualizerPreset.ACOUSTIC -> listOf(0.35f, 0.2f, 0.15f, 0.3f, 0.25f)
             EqualizerPreset.LOUDNESS -> listOf(0.55f, 0.2f, -0.15f, 0.2f, 0.5f)
             EqualizerPreset.NIGHT -> listOf(-0.35f, 0.1f, 0.35f, 0.15f, -0.3f)
+            EqualizerPreset.SPATIAL -> listOf(0.35f, 0.10f, -0.05f, 0.25f, 0.45f)
         }
         return List(bandCount) { idx ->
             val mapped = (idx.toFloat() / (bandCount - 1).coerceAtLeast(1)) * (template.lastIndex)

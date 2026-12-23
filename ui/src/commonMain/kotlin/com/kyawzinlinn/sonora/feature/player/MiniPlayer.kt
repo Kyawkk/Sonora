@@ -261,6 +261,7 @@ fun MiniPlayer(
     val density = LocalDensity.current
     val expandThresholdPx = with(density) { 44.dp.toPx() }
     val skipThresholdPx = with(density) { 64.dp.toPx() }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val surfaceColor = MaterialTheme.colorScheme.surface
     val isLight = surfaceColor.luminance() > 0.5f
     val useDarkStyle = forceDark || !isLight
@@ -320,6 +321,7 @@ fun MiniPlayer(
                         coroutineScope.launch {
                             when (axis) {
                                 2 -> if (dragOffsetY.value <= -expandThresholdPx) {
+                                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                                     dragOffsetY.snapTo(0f)
                                     onClick()
                                 } else {
@@ -327,9 +329,14 @@ fun MiniPlayer(
                                 }
                                 1 -> {
                                     when {
-                                        dragOffsetX.value <= -skipThresholdPx && hasNext -> onNextClick()
-                                        dragOffsetX.value >= skipThresholdPx && hasPrevious && onPreviousClick != null ->
+                                        dragOffsetX.value <= -skipThresholdPx && hasNext -> {
+                                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                            onNextClick()
+                                        }
+                                        dragOffsetX.value >= skipThresholdPx && hasPrevious && onPreviousClick != null -> {
+                                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                                             onPreviousClick()
+                                        }
                                     }
                                     dragOffsetX.animateTo(0f, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow))
                                 }
@@ -543,7 +550,11 @@ fun MiniPlayer(
                             modifier = Modifier.size(36.dp),
                         ) {
                             Icon(
-                                imageVector = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                imageVector = if (isLiked) {
+                                    com.kyawzinlinn.sonora.core.designsystem.icon.SonoraIcons.HeartFilled
+                                } else {
+                                    com.kyawzinlinn.sonora.core.designsystem.icon.SonoraIcons.HeartOutlined
+                                },
                                 contentDescription = stringResource(
                                     if (isLiked) Res.string.action_unlike else Res.string.action_like,
                                 ),
@@ -565,7 +576,7 @@ fun MiniPlayer(
                             modifier = Modifier.size(38.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.SkipPrevious,
+                                imageVector = com.kyawzinlinn.sonora.core.designsystem.icon.SonoraIcons.SkipPrevious,
                                 contentDescription = stringResource(Res.string.player_previous),
                                 tint = if (hasPrevious) {
                                     contentColor
@@ -586,7 +597,11 @@ fun MiniPlayer(
                         )
                     } else {
                         Icon(
-                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            imageVector = if (isPlaying) {
+                                com.kyawzinlinn.sonora.core.designsystem.icon.SonoraIcons.Pause
+                            } else {
+                                com.kyawzinlinn.sonora.core.designsystem.icon.SonoraIcons.Play
+                            },
                             contentDescription = stringResource(
                                 if (isPlaying) Res.string.player_pause else Res.string.player_play,
                             ),
@@ -604,7 +619,7 @@ fun MiniPlayer(
                         enabled = hasNext,
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.SkipNext,
+                            imageVector = com.kyawzinlinn.sonora.core.designsystem.icon.SonoraIcons.SkipNext,
                             contentDescription = stringResource(Res.string.player_next),
                             tint = if (hasNext) {
                                 contentColor

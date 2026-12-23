@@ -40,6 +40,7 @@ data class BackupPreferences(
     val themeMode: String = ThemeModeConfig.DARK.name,
     val useDynamicColor: Boolean = false,
     val usePureBlack: Boolean = false,
+    val animatedAlbumArt: Boolean = true,
     val sponsorBlockEnabled: Boolean = false,
 )
 
@@ -84,6 +85,7 @@ class LibraryBackupManager @Inject constructor(
                     themeMode = prefs.themeMode.name,
                     useDynamicColor = prefs.useDynamicColor,
                     usePureBlack = prefs.usePureBlack,
+                    animatedAlbumArt = prefs.animatedAlbumArt,
                     sponsorBlockEnabled = prefs.sponsorBlockEnabled,
                 ),
                 likedSongs = liked.map { it.toBackupSong() },
@@ -120,6 +122,7 @@ class LibraryBackupManager @Inject constructor(
             preferencesRepository.setThemeMode(themeMode)
             preferencesRepository.setUseDynamicColor(payload.preferences.useDynamicColor)
             preferencesRepository.setUsePureBlack(payload.preferences.usePureBlack)
+            preferencesRepository.setAnimatedAlbumArt(payload.preferences.animatedAlbumArt)
             preferencesRepository.setSponsorBlockEnabled(payload.preferences.sponsorBlockEnabled)
 
             val existingLikedIds = libraryRepository.observeLikedSongIds().first()

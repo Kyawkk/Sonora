@@ -213,6 +213,7 @@ fun SettingsScreen(
             onThemeModeSelected = viewModel::onThemeModeSelected,
             onDynamicColorChanged = viewModel::onDynamicColorChanged,
             onPureBlackChanged = viewModel::onPureBlackChanged,
+            onAnimatedAlbumArtChanged = viewModel::onAnimatedAlbumArtChanged,
             onOfflineModeChanged = viewModel::onOfflineModeChanged,
             onSponsorBlockChanged = viewModel::onSponsorBlockChanged,
             onCrossfadeSecondsSelected = viewModel::onCrossfadeSecondsSelected,

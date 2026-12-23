@@ -33,7 +33,7 @@ val sharedViewModelModule = module {
 
     viewModel { HomeViewModel(get(), get(), get(), get(), get(), get(), get(), getOrNull(), getOrNull()) }
 
-    viewModel { PlaybackViewModel(get(), get(), get(), getOrNull(), getOrNull(), getOrNull(), get(), get(), get(), getOrNull(), getOrNull(), getOrNull(), getOrNull()) }
+    viewModel { PlaybackViewModel(get(), get(), get(), getOrNull(), getOrNull(), getOrNull(), get(), get(), get(), getOrNull(), getOrNull(), getOrNull(), getOrNull(), getOrNull()) }
 
     single { DeezerClient(getOrNull()) }
     single { SpotifyCsvImporter(get(), get(), getOrNull(), getOrNull()) }

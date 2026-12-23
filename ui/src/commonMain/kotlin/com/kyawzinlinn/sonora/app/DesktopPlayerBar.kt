@@ -34,6 +34,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Lyrics
@@ -53,6 +56,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -355,12 +359,38 @@ fun DesktopPlayerBar(
                     }
                 }
 
-                // Right: Lyrics, Queue, Fullscreen Now Playing
+                // Right: Volume, Lyrics, Queue, Fullscreen Now Playing
                 Row(
                     modifier = Modifier.weight(0.28f),
                     horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val volumeController = com.kyawzinlinn.sonora.feature.player.LocalVolumeController.current
+                    if (volumeController != null) {
+                        val vol by volumeController.volume.collectAsState()
+                        IconButton(
+                            onClick = { volumeController.setVolume(if (vol > 0.01f) 0f else 0.8f) },
+                            modifier = Modifier.size(28.dp),
+                        ) {
+                            Icon(
+                                imageVector = when {
+                                    vol <= 0.01f -> Icons.AutoMirrored.Rounded.VolumeOff
+                                    vol < 0.5f -> Icons.AutoMirrored.Rounded.VolumeDown
+                                    else -> Icons.AutoMirrored.Rounded.VolumeUp
+                                },
+                                contentDescription = "Volume",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        DesktopSeekBar(
+                            progress = vol,
+                            onScrub = volumeController.setVolume,
+                            onScrubFinished = {},
+                            pillStyle = true,
+                            modifier = Modifier.width(88.dp).padding(end = 6.dp),
+                        )
+                    }
                     DesktopBarToggleIcon(
                         icon = Icons.Rounded.Lyrics,
                         contentDescription = stringResource(Res.string.lyrics_title),
@@ -391,6 +421,7 @@ private fun DesktopSeekBar(
     onScrub: (Float) -> Unit,
     onScrubFinished: () -> Unit,
     modifier: Modifier = Modifier,
+    pillStyle: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val hovered by interactionSource.collectIsHoveredAsState()
@@ -439,9 +470,14 @@ private fun DesktopSeekBar(
             },
         contentAlignment = Alignment.CenterStart,
     ) {
-        val trackHeight = if (active) 5.dp else 4.dp
+        val trackHeight = when {
+            pillStyle && active -> 8.dp
+            pillStyle -> 6.dp
+            active -> 5.dp
+            else -> 4.dp
+        }
         val activeColor = MaterialTheme.colorScheme.primary
-        val inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)
+        val inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (pillStyle) 0.14f else 0.16f)
 
         Box(
             modifier = Modifier
@@ -459,14 +495,16 @@ private fun DesktopSeekBar(
             )
         }
 
-        val thumbOffset = (maxWidth - thumbSize) * clamped
-        Box(
-            modifier = Modifier
-                .padding(start = thumbOffset.coerceAtLeast(0.dp))
-                .size(thumbSize)
-                .clip(CircleShape)
-                .background(activeColor),
-        )
+        if (!pillStyle) {
+            val thumbOffset = (maxWidth - thumbSize) * clamped
+            Box(
+                modifier = Modifier
+                    .padding(start = thumbOffset.coerceAtLeast(0.dp))
+                    .size(thumbSize)
+                    .clip(CircleShape)
+                    .background(activeColor),
+            )
+        }
     }
 }
 

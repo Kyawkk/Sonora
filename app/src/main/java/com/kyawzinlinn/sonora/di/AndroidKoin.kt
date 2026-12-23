@@ -52,6 +52,7 @@ interface KoinBridgeEntryPoint {
     fun okHttpTransport(): OkHttpTransport
     fun youTubeAuthManager(): com.kyawzinlinn.sonora.data.auth.YouTubeAuthManager
     fun accountLibraryRepository(): com.kyawzinlinn.sonora.data.auth.AccountLibraryRepository
+    fun sponsorBlockRepository(): com.kyawzinlinn.sonora.data.sponsorblock.SponsorBlockRepository
 }
 
 private fun Scope.hilt(): KoinBridgeEntryPoint =
@@ -67,6 +68,7 @@ private val hiltBridgeModule = module {
     single<DownloadRepository> { hilt().downloadRepository() }
     single { hilt().youTubeAuthManager() }
     single { hilt().accountLibraryRepository() }
+    single<com.kyawzinlinn.sonora.data.sponsorblock.SponsorBlockRepository> { hilt().sponsorBlockRepository() }
     single<LocalAudioRepository> { hilt().localAudioRepository() }
     single<HomeFeedCache> { hilt().homeFeedCache() }
     single<LyricsRepository> { hilt().lyricsRepository() }

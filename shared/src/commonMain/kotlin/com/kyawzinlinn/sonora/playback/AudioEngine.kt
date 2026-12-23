@@ -19,6 +19,9 @@ interface AudioEngine {
         fun onError(message: String)
 
         fun onBuffering(isBuffering: Boolean)
+
+        /** Called when the OS pauses or resumes playback externally (e.g. phone call or headphone unplug). */
+        fun onExternalPlayStateChanged(isPlaying: Boolean) {}
     }
 
     var listener: Listener?

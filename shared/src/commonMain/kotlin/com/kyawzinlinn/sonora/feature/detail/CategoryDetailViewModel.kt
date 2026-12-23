@@ -13,6 +13,8 @@ import com.kyawzinlinn.sonora.domain.repository.DownloadRepository
 import com.kyawzinlinn.sonora.domain.repository.HomeShelf
 import com.kyawzinlinn.sonora.domain.repository.LibraryRepository
 import com.kyawzinlinn.sonora.domain.repository.MusicDiscoveryRepository
+import com.kyawzinlinn.sonora.feature.common.CategoryPaginator
+import com.kyawzinlinn.sonora.feature.common.CategorySectionMerger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -58,101 +60,113 @@ class CategoryDetailViewModel (
     private val _playbackMessage = MutableStateFlow<String?>(null)
     val playbackMessage: StateFlow<String?> = _playbackMessage.asStateFlow()
 
+    private val _isRefreshing = MutableStateFlow(false)
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
+    private val paginator = CategoryPaginator(viewModelScope)
+
     init {
         load()
     }
 
     fun load() {
-        viewModelScope.launch {
-            _uiState.value = CategoryDetailUiState.Loading
-            when (
-                val res = discoveryRepository.getCategoryPage(
+        paginator.launchLoad(
+            onStart = {
+                _isRefreshing.value = false
+                _uiState.value = CategoryDetailUiState.Loading
+            },
+            fetch = {
+                discoveryRepository.getCategoryPage(
                     browseId = route.browseId,
                     params = route.browseParams,
                     title = route.title,
                 )
-            ) {
-                is AppResult.Success -> {
-                    val sections = sectionsOf(res.data, offset = 0)
-                    _uiState.value = CategoryDetailUiState.Content(
-                        title = route.title,
-                        songs = allSongs(sections, res.data.songs),
-                        playlists = res.data.playlists,
-                        continuation = res.data.continuation,
-                        sections = sections,
-                    )
-                }
-                is AppResult.Failure -> {
-                    _uiState.value = CategoryDetailUiState.Error(res.error.userMessage)
-                }
-            }
-        }
+            },
+            onSuccess = { page ->
+                val sections = CategorySectionMerger.buildShelves(page, keyPrefix = "cat_section", offset = 0)
+                _uiState.value = CategoryDetailUiState.Content(
+                    title = route.title,
+                    songs = allSongs(sections, page.songs),
+                    playlists = page.playlists,
+                    continuation = page.continuation,
+                    sections = sections,
+                )
+            },
+            onFailure = { error ->
+                _uiState.value = CategoryDetailUiState.Error(error.userMessage)
+            },
+        )
     }
-
-    private val _isRefreshing = MutableStateFlow(false)
-    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
     /** Pull-to-refresh: reloads the first page while keeping the current one visible. */
     fun refresh() {
         if (_uiState.value !is CategoryDetailUiState.Content) return load()
         if (_isRefreshing.value) return
-        _isRefreshing.value = true
-        viewModelScope.launch {
-            when (
-                val res = discoveryRepository.getCategoryPage(
+        paginator.launchLoad(
+            onStart = { _isRefreshing.value = true },
+            fetch = {
+                discoveryRepository.getCategoryPage(
                     browseId = route.browseId,
                     params = route.browseParams,
                     title = route.title,
                 )
-            ) {
-                is AppResult.Success -> {
-                    val sections = sectionsOf(res.data, offset = 0)
-                    _uiState.value = CategoryDetailUiState.Content(
-                        title = route.title,
-                        songs = allSongs(sections, res.data.songs),
-                        playlists = res.data.playlists,
-                        continuation = res.data.continuation,
-                        sections = sections,
-                    )
-                }
-                is AppResult.Failure -> _playbackMessage.value = SharedTexts.get(SharedText.MSG_COULDNT_REFRESH, res.error.userMessage)
-            }
-            _isRefreshing.value = false
-        }
+            },
+            onSuccess = { page ->
+                val sections = CategorySectionMerger.buildShelves(page, keyPrefix = "cat_section", offset = 0)
+                _uiState.value = CategoryDetailUiState.Content(
+                    title = route.title,
+                    songs = allSongs(sections, page.songs),
+                    playlists = page.playlists,
+                    continuation = page.continuation,
+                    sections = sections,
+                )
+            },
+            onFailure = { error ->
+                _playbackMessage.value = SharedTexts.get(SharedText.MSG_COULDNT_REFRESH, error.userMessage)
+            },
+            onFinally = { _isRefreshing.value = false },
+        )
     }
 
     fun loadMore() {
-        val current = _uiState.value as? CategoryDetailUiState.Content ?: return
-        val token = current.continuation ?: return
-        if (current.isLoadingMore) return
-
-        viewModelScope.launch {
-            _uiState.value = current.copy(isLoadingMore = true)
-            when (
-                val res = discoveryRepository.getCategoryPage(
+        paginator.launchLoadMore(
+            canStart = {
+                val current = _uiState.value as? CategoryDetailUiState.Content
+                current != null && current.continuation != null
+            },
+            onStart = {
+                val current = _uiState.value as? CategoryDetailUiState.Content
+                if (current != null) _uiState.value = current.copy(isLoadingMore = true)
+            },
+            fetch = {
+                val token = (_uiState.value as? CategoryDetailUiState.Content)?.continuation
+                discoveryRepository.getCategoryPage(
                     browseId = route.browseId,
                     params = route.browseParams,
                     title = route.title,
                     continuation = token,
                 )
-            ) {
-                is AppResult.Success -> {
-                    val newSections = sectionsOf(res.data, offset = current.sections.size)
-                    val mergedSections = current.sections + newSections
-                    val mergedPlaylists = (current.playlists + res.data.playlists).distinctBy { it.id }
-                    _uiState.value = current.copy(
-                        songs = allSongs(mergedSections, current.songs + res.data.songs),
-                        playlists = mergedPlaylists,
-                        continuation = res.data.continuation,
-                        isLoadingMore = false,
-                        sections = mergedSections,
-                    )
-                }
-                is AppResult.Failure -> {
+            },
+            onSuccess = { page ->
+                val current = _uiState.value as? CategoryDetailUiState.Content ?: return@launchLoadMore
+                val newSections = CategorySectionMerger.buildShelves(page, keyPrefix = "cat_section", offset = current.sections.size)
+                val mergedSections = CategorySectionMerger.mergeShelves(current.sections, newSections)
+                val mergedPlaylists = (current.playlists + page.playlists).distinctBy { it.id }
+                _uiState.value = current.copy(
+                    songs = allSongs(mergedSections, current.songs + page.songs),
+                    playlists = mergedPlaylists,
+                    continuation = page.continuation?.takeIf { it != current.continuation },
+                    isLoadingMore = false,
+                    sections = mergedSections,
+                )
+            },
+            onFinally = {
+                val current = _uiState.value as? CategoryDetailUiState.Content
+                if (current != null && current.isLoadingMore) {
                     _uiState.value = current.copy(isLoadingMore = false)
                 }
-            }
-        }
+            },
+        )
     }
 
     /** Plays [song] with the rest of its section queued after it. */
@@ -160,31 +174,6 @@ class CategoryDetailViewModel (
         viewModelScope.launch {
             val error = trackPlaybackLauncher.playSongInList(song, sectionSongs)
             if (error != null) _playbackMessage.value = error.userMessage
-        }
-    }
-
-    /**
-     * The page's own sections, or — for search-based fallbacks that have none — a "Playlists"
-     * section and a "Songs" section. Ids are re-assigned so they stay unique across pages.
-     */
-    private fun sectionsOf(page: CategoryPage, offset: Int): List<HomeShelf> {
-        val sections = page.sections.ifEmpty {
-            listOfNotNull(
-                page.playlists.takeIf { it.isNotEmpty() }?.let {
-                    HomeShelf(id = "", title = PLAYLISTS_TITLE, playlists = it)
-                },
-                page.songs.takeIf { it.isNotEmpty() }?.let {
-                    HomeShelf(id = "", title = SONGS_TITLE, songs = it)
-                },
-            )
-        }
-        // Distinct items per section keep list keys unique.
-        return sections.mapIndexed { i, section ->
-            section.copy(
-                id = "cat_section_${offset + i}",
-                songs = section.songs.distinctBy { it.id },
-                playlists = section.playlists.distinctBy { it.id },
-            )
         }
     }
 

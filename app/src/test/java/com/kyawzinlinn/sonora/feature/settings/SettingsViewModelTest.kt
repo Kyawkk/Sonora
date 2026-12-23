@@ -83,6 +83,10 @@ class SettingsViewModelTest {
             state.update { it.copy(usePureBlack = enabled) }
         }
 
+        override suspend fun setAnimatedAlbumArt(enabled: Boolean) {
+            state.update { it.copy(animatedAlbumArt = enabled) }
+        }
+
         override suspend fun setOfflineMode(enabled: Boolean) {
             state.update { it.copy(offlineMode = enabled) }
         }
@@ -97,6 +101,10 @@ class SettingsViewModelTest {
 
         override suspend fun setNormalizeVolume(enabled: Boolean) {
             state.update { it.copy(normalizeVolume = enabled) }
+        }
+
+        override suspend fun setDesktopEqPreset(preset: com.kyawzinlinn.sonora.playback.DesktopEqPreset) {
+            state.update { it.copy(desktopEqPreset = preset) }
         }
 
         override suspend fun setAudioQuality(quality: AudioQualityConfig) {

@@ -443,4 +443,11 @@
     <string name="home_free_music">အခမဲ့ ဂီတ</string>
     <string name="settings_free_music_credits">အခမဲ့ ဂီတ အသိအမှတ်ပြုချက်</string>
     <string name="settings_free_music_credits_desc">Internet Archive · Creative Commons</string>
+    <string name="settings_developer_name">Kyaw Zin Linn</string>
+    <string name="settings_developer_subtitle">github.com/Kyawkk</string>
+    <string name="settings_github_website_subtitle">github.com/Kyawkk/sonora-landing</string>
+    <string name="settings_animated_album_art">လှုပ်ရှားနေသော အယ်လ်ဘမ်ပုံ</string>
+    <string name="settings_animated_album_art_desc">သီချင်းဖွင့်နေစဉ် Now Playing နောက်ခံဝါးပုံကို ညင်သာစွာ လှုပ်ရှားစေမည်</string>
+    <string name="settings_sponsor">Sonora ကို ပံ့ပိုးရန်</string>
+    <string name="settings_sponsor_desc">Ko-fi တွင် ဖန်တီးမှုကို ပံ့ပိုးပါ · ko-fi.com/kyawzinlinn</string>
 </resources>

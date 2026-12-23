@@ -21,6 +21,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -40,9 +42,11 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import com.kyawzinlinn.sonora.core.designsystem.component.horizontalFadingEdge
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -100,6 +104,7 @@ import com.kyawzinlinn.sonora.core.designsystem.component.GenreCategoryCard
 import com.kyawzinlinn.sonora.core.designsystem.component.HomeLoadingSkeleton
 import com.kyawzinlinn.sonora.core.designsystem.component.SectionHeader
 import com.kyawzinlinn.sonora.core.designsystem.component.ShimmerBox
+import com.kyawzinlinn.sonora.core.designsystem.component.SkeletonTrackRow
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraAnimatedListItem
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraGenreCategories
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraPillTab
@@ -194,16 +199,26 @@ fun LazyListScope.homeMoodSection(
     moodPlaylists: List<PlaylistSummary>,
     tracks: HomeTrackRowState,
     onSeeAllClick: (HomeShelf) -> Unit,
+    hasSections: Boolean = false,
 ) {
     val onPlaylistClick = tracks.onPlaylistClick
+    if (selectedMood == null || hasSections) return
     item(key = "mood_section", contentType = "mood_section") {
         AnimatedContent(
-            targetState = MoodSectionState(selectedMood, isMoodLoading, moodSongs, moodPlaylists),
+            targetState = MoodSectionState(
+                selectedMood,
+                isMoodLoading,
+                moodSongs,
+                moodPlaylists,
+            ),
             transitionSpec = {
-                (fadeIn(tween(SonoraMotion.MEDIUM_DURATION_MS)) +
-                    slideInVertically(tween(SonoraMotion.MEDIUM_DURATION_MS)) { it / 16 }) togetherWith
-                    fadeOut(tween(SonoraMotion.FAST_DURATION_MS))
+                fadeIn(tween(200)) togetherWith fadeOut(tween(150))
             },
+            modifier = Modifier.animateItem(
+                fadeInSpec = tween(220),
+                fadeOutSpec = tween(150),
+                placementSpec = tween(240),
+            ),
             label = "homeMoodTransition",
         ) { (activeMood, loading, moodTracks, playlists) ->
             if (activeMood != null) {
@@ -230,34 +245,23 @@ fun LazyListScope.homeMoodSection(
                         },
                     )
                     if (loading && moodTracks.isEmpty() && playlists.isEmpty()) {
-                        val shimmerProgress = rememberShimmerProgress()
-                        Column(
-                            modifier = Modifier.padding(horizontal = SonoraSpacing.md),
-                            verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
-                        ) {
-                            repeat(4) {
-                                ShimmerBox(
-                                    progress = shimmerProgress,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(56.dp),
-                                    shape = SonoraShapes.medium,
-                                )
-                            }
-                        }
+                        MoodLoadingSkeleton()
                         Spacer(modifier = Modifier.height(SonoraSpacing.md))
                     } else if (moodTracks.isNotEmpty()) {
                         val previewSongs = moodTracks.take(12)
                         val rowCount = previewSongs.size.coerceIn(1, 3)
                         val gridHeight = (rowCount * 68).dp
+                        val gridState = rememberLazyGridState()
                         LazyHorizontalGrid(
+                            state = gridState,
                             rows = GridCells.Fixed(rowCount),
                             contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
                             horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                             verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xxs),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(gridHeight),
+                                .height(gridHeight)
+                                .horizontalFadingEdge(gridState),
                         ) {
                             gridItemsIndexed(
                                 items = previewSongs,
@@ -275,7 +279,10 @@ fun LazyListScope.homeMoodSection(
                         Spacer(modifier = Modifier.height(SonoraSpacing.md))
                     }
                     if (playlists.isNotEmpty()) {
+                        val rowState = rememberLazyListState()
                         LazyRow(
+                            state = rowState,
+                            modifier = Modifier.horizontalFadingEdge(rowState),
                             contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
                             horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                         ) {
@@ -307,6 +314,93 @@ fun LazyListScope.homeMoodSection(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoodLoadingSkeleton() {
+    val progress = rememberShimmerProgress()
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val songColumns = when {
+            maxWidth >= 1000.dp -> 3
+            maxWidth >= 640.dp -> 2
+            else -> 1
+        }
+        val cardCount = ((maxWidth.value / 156f).toInt() + 1).coerceIn(3, 8)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Track grid skeleton matching LazyHorizontalGrid
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SonoraSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
+            ) {
+                repeat(3) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
+                    ) {
+                        repeat(songColumns) {
+                            SkeletonTrackRow(
+                                progress = progress,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(SonoraSpacing.lg))
+
+            // Two playlist/album shelf skeletons
+            repeat(2) { sectionIndex ->
+                ShimmerBox(
+                    progress = progress,
+                    shape = SonoraShapes.small,
+                    modifier = Modifier
+                        .padding(horizontal = SonoraSpacing.md)
+                        .width(if (sectionIndex == 0) 150.dp else 180.dp)
+                        .height(22.dp),
+                )
+                Spacer(modifier = Modifier.height(SonoraSpacing.sm))
+                val rowState = rememberLazyListState()
+                LazyRow(
+                    state = rowState,
+                    userScrollEnabled = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalFadingEdge(rowState),
+                    contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
+                ) {
+                    items(cardCount) {
+                        Column(modifier = Modifier.width(144.dp)) {
+                            ShimmerBox(
+                                progress = progress,
+                                shape = SonoraShapes.medium,
+                                modifier = Modifier.size(144.dp),
+                            )
+                            Spacer(modifier = Modifier.height(SonoraSpacing.xs))
+                            ShimmerBox(
+                                progress = progress,
+                                shape = SonoraShapes.small,
+                                modifier = Modifier
+                                    .fillMaxWidth(0.8f)
+                                    .height(14.dp),
+                            )
+                            Spacer(modifier = Modifier.height(SonoraSpacing.xxs))
+                            ShimmerBox(
+                                progress = progress,
+                                shape = SonoraShapes.small,
+                                modifier = Modifier
+                                    .fillMaxWidth(0.55f)
+                                    .height(11.dp),
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(SonoraSpacing.lg))
             }
         }
     }
@@ -366,7 +460,10 @@ fun LazyListScope.homeRadioSection(
                         }
                     }
                 } else {
+                    val rowState = rememberLazyListState()
                     LazyRow(
+                        state = rowState,
+                        modifier = Modifier.horizontalFadingEdge(rowState),
                         contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
                         horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
                     ) {
@@ -406,7 +503,10 @@ fun LazyListScope.homeBrowseSection(
             SectionHeader(title = row.title)
         }
         item(key = "browse_row_$rowIndex", contentType = "genre_carousel") {
+            val rowState = rememberLazyListState()
             LazyRow(
+                state = rowState,
+                modifier = Modifier.horizontalFadingEdge(rowState),
                 contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
                 horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
             ) {
@@ -444,7 +544,10 @@ fun LazyListScope.homeFavoriteArtistsSection(
         SectionHeader(title = title ?: stringResource(Res.string.home_favorite_artists))
     }
     item(key = "${keyPrefix}_row", contentType = "artist_carousel") {
+        val rowState = rememberLazyListState()
         LazyRow(
+            state = rowState,
+            modifier = Modifier.horizontalFadingEdge(rowState),
             contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
             horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
         ) {
@@ -500,7 +603,10 @@ fun LazyListScope.homeSongCarouselSection(
         SectionHeader(title = title())
     }
     item(key = rowKey, contentType = "recent_carousel") {
+        val rowState = rememberLazyListState()
         LazyRow(
+            state = rowState,
+            modifier = Modifier.horizontalFadingEdge(rowState),
             contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
             horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
         ) {
@@ -543,12 +649,24 @@ fun LazyListScope.homeShelvesSection(
                     } else {
                         null
                     },
-                    modifier = Modifier.animateItem(),
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = tween(240),
+                        fadeOutSpec = tween(160),
+                        placementSpec = tween(240),
+                    ),
                 )
             }
             item(key = "${shelf.id}_pl_row", contentType = "carousel") {
+                val rowState = rememberLazyListState()
                 LazyRow(
-                    modifier = Modifier.animateItem(),
+                    state = rowState,
+                    modifier = Modifier
+                        .animateItem(
+                            fadeInSpec = tween(240),
+                            fadeOutSpec = tween(160),
+                            placementSpec = tween(240),
+                        )
+                        .horizontalFadingEdge(rowState),
                     contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
                     horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                 ) {
@@ -581,11 +699,17 @@ fun LazyListScope.homeShelvesSection(
                     title = shelf.title,
                     actionLabel = stringResource(Res.string.action_see_all),
                     onActionClick = { onSeeAllClick(shelf) },
-                    modifier = Modifier.animateItem(),
+                    modifier = Modifier.animateItem(
+                        fadeInSpec = tween(240),
+                        fadeOutSpec = tween(160),
+                        placementSpec = tween(240),
+                    ),
                 )
             }
             item(key = "${shelf.id}_songs_grid", contentType = "songs_grid") {
+                val gridState = rememberLazyGridState()
                 LazyHorizontalGrid(
+                    state = gridState,
                     rows = GridCells.Fixed(rowCount),
                     contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
                     horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
@@ -593,7 +717,12 @@ fun LazyListScope.homeShelvesSection(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(gridHeight)
-                        .animateItem(),
+                        .animateItem(
+                            fadeInSpec = tween(240),
+                            fadeOutSpec = tween(160),
+                            placementSpec = tween(240),
+                        )
+                        .horizontalFadingEdge(gridState),
                 ) {
                     gridItemsIndexed(
                         items = shelfSongs,
@@ -611,6 +740,21 @@ fun LazyListScope.homeShelvesSection(
                 Spacer(modifier = Modifier.height(SonoraSpacing.md))
             }
         }
+        if (shelf.artists.isNotEmpty()) {
+            homeFavoriteArtistsSection(
+                favoriteArtists = shelf.artists.map { artist ->
+                    FavoriteArtist(
+                        id = artist.id,
+                        name = artist.name,
+                        artworkUrl = artist.artworkUrl,
+                        subscriberCount = artist.subscriberCount,
+                    )
+                },
+                onArtistClick = tracks.onArtistClick,
+                keyPrefix = "${shelf.id}_artists",
+                title = shelf.title,
+            )
+        }
     }
 }
 
@@ -626,7 +770,10 @@ fun LazyListScope.homeFallbackSection(
             SectionHeader(title = stringResource(Res.string.home_suggested_playlists))
         }
         item(key = "playlists_row", contentType = "carousel") {
+            val rowState = rememberLazyListState()
             LazyRow(
+                state = rowState,
+                modifier = Modifier.horizontalFadingEdge(rowState),
                 contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
                 horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
             ) {
@@ -659,14 +806,17 @@ fun LazyListScope.homeFallbackSection(
             SectionHeader(title = stringResource(Res.string.home_recommended_songs))
         }
         item(key = "recommended_songs_grid", contentType = "songs_grid") {
+            val gridState = rememberLazyGridState()
             LazyHorizontalGrid(
+                state = gridState,
                 rows = GridCells.Fixed(rowCount),
                 contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
                 horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xxs),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(gridHeight),
+                    .height(gridHeight)
+                    .horizontalFadingEdge(gridState),
             ) {
                 gridItemsIndexed(
                     items = previewSongs,

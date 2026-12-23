@@ -12,15 +12,19 @@ import com.kyawzinlinn.sonora.core.designsystem.theme.ThemeModeConfig
 import com.kyawzinlinn.sonora.domain.model.AudioQualityConfig
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 data class AppPreferences(
     val themeMode: ThemeModeConfig = ThemeModeConfig.DARK,
     val useDynamicColor: Boolean = false,
     val usePureBlack: Boolean = false,
+    val animatedAlbumArt: Boolean = true,
     val offlineMode: Boolean = false,
     val sponsorBlockEnabled: Boolean = false,
     val crossfadeSeconds: Int = 0,
     val normalizeVolume: Boolean = false,
+    val desktopEqPreset: com.kyawzinlinn.sonora.playback.DesktopEqPreset = com.kyawzinlinn.sonora.playback.DesktopEqPreset.FLAT,
     val audioQuality: AudioQualityConfig = AudioQualityConfig.HIGH,
     val showAudioQualityBadge: Boolean = false,
     /** Download every liked song automatically. */
@@ -58,6 +62,8 @@ data class AppPreferences(
      * for returning users while preferences are still loading; the stored value defaults to false.
      */
     val disclaimerAccepted: Boolean = true,
+    /** Per-track synced-lyrics timing offsets in milliseconds. */
+    val lyricsOffsets: Map<String, Long> = emptyMap(),
 )
 
 interface UserPreferencesRepository {
@@ -65,10 +71,12 @@ interface UserPreferencesRepository {
     suspend fun setThemeMode(mode: ThemeModeConfig)
     suspend fun setUseDynamicColor(enabled: Boolean)
     suspend fun setUsePureBlack(enabled: Boolean)
+    suspend fun setAnimatedAlbumArt(enabled: Boolean) {}
     suspend fun setOfflineMode(enabled: Boolean)
     suspend fun setSponsorBlockEnabled(enabled: Boolean)
     suspend fun setCrossfadeSeconds(seconds: Int)
     suspend fun setNormalizeVolume(enabled: Boolean)
+    suspend fun setDesktopEqPreset(preset: com.kyawzinlinn.sonora.playback.DesktopEqPreset) {}
     suspend fun setAudioQuality(quality: AudioQualityConfig)
     suspend fun setShowAudioQualityBadge(enabled: Boolean)
     suspend fun setAutoDownloadLiked(enabled: Boolean) {}
@@ -87,6 +95,7 @@ interface UserPreferencesRepository {
     suspend fun setLastUpdateCheckMs(timeMs: Long) {}
     suspend fun setSkippedUpdateVersion(version: String?) {}
     suspend fun setDisclaimerAccepted(accepted: Boolean) {}
+    suspend fun setLyricsOffset(trackId: String, offsetMs: Long) {}
 }
 
 class AppPreferencesRepository(
@@ -96,10 +105,12 @@ class AppPreferencesRepository(
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
         val USE_PURE_BLACK = booleanPreferencesKey("use_pure_black")
+        val ANIMATED_ALBUM_ART = booleanPreferencesKey("animated_album_art")
         val OFFLINE_MODE = booleanPreferencesKey("offline_mode")
         val SPONSOR_BLOCK = booleanPreferencesKey("sponsor_block_enabled")
         val CROSSFADE_SECONDS = intPreferencesKey("crossfade_seconds")
         val NORMALIZE_VOLUME = booleanPreferencesKey("normalize_volume")
+        val DESKTOP_EQ_PRESET = stringPreferencesKey("desktop_eq_preset")
         val AUDIO_QUALITY = stringPreferencesKey("audio_quality")
         val SHOW_AUDIO_QUALITY_BADGE = booleanPreferencesKey("show_audio_quality_badge")
         val AUTO_DOWNLOAD_LIKED = booleanPreferencesKey("auto_download_liked")
@@ -118,6 +129,7 @@ class AppPreferencesRepository(
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check_ms")
         val SKIPPED_UPDATE = stringPreferencesKey("skipped_update_version")
         val DISCLAIMER_ACCEPTED = booleanPreferencesKey("disclaimer_accepted")
+        val LYRICS_OFFSETS_JSON = stringPreferencesKey("lyrics_offsets_json")
     }
 
     override val preferences: Flow<AppPreferences> = dataStore.data.map { prefs ->
@@ -132,10 +144,14 @@ class AppPreferencesRepository(
             themeMode = mode,
             useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: false,
             usePureBlack = prefs[Keys.USE_PURE_BLACK] ?: false,
+            animatedAlbumArt = prefs[Keys.ANIMATED_ALBUM_ART] ?: true,
             offlineMode = prefs[Keys.OFFLINE_MODE] ?: false,
             sponsorBlockEnabled = prefs[Keys.SPONSOR_BLOCK] ?: false,
             crossfadeSeconds = (prefs[Keys.CROSSFADE_SECONDS] ?: 0).coerceIn(0, 12),
             normalizeVolume = prefs[Keys.NORMALIZE_VOLUME] ?: false,
+            desktopEqPreset = prefs[Keys.DESKTOP_EQ_PRESET]?.let { raw ->
+                runCatchingCancellable { com.kyawzinlinn.sonora.playback.DesktopEqPreset.valueOf(raw) }.getOrNull()
+            } ?: com.kyawzinlinn.sonora.playback.DesktopEqPreset.FLAT,
             audioQuality = quality,
             showAudioQualityBadge = prefs[Keys.SHOW_AUDIO_QUALITY_BADGE] ?: false,
             autoDownloadLiked = prefs[Keys.AUTO_DOWNLOAD_LIKED] ?: false,
@@ -155,6 +171,7 @@ class AppPreferencesRepository(
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK] ?: 0L,
             skippedUpdateVersion = prefs[Keys.SKIPPED_UPDATE]?.takeIf { it.isNotBlank() },
             disclaimerAccepted = prefs[Keys.DISCLAIMER_ACCEPTED] ?: false,
+            lyricsOffsets = parseLyricsOffsets(prefs[Keys.LYRICS_OFFSETS_JSON]),
         )
     }
 
@@ -168,6 +185,10 @@ class AppPreferencesRepository(
 
     override suspend fun setUsePureBlack(enabled: Boolean) {
         dataStore.edit { it[Keys.USE_PURE_BLACK] = enabled }
+    }
+
+    override suspend fun setAnimatedAlbumArt(enabled: Boolean) {
+        dataStore.edit { it[Keys.ANIMATED_ALBUM_ART] = enabled }
     }
 
     override suspend fun setOfflineMode(enabled: Boolean) {
@@ -184,6 +205,11 @@ class AppPreferencesRepository(
 
     override suspend fun setNormalizeVolume(enabled: Boolean) {
         dataStore.edit { it[Keys.NORMALIZE_VOLUME] = enabled }
+    }
+
+    override suspend fun setDesktopEqPreset(preset: com.kyawzinlinn.sonora.playback.DesktopEqPreset) {
+        com.kyawzinlinn.sonora.playback.DesktopEqController.preset = preset
+        dataStore.edit { it[Keys.DESKTOP_EQ_PRESET] = preset.name }
     }
 
     override suspend fun setAudioQuality(quality: AudioQualityConfig) {
@@ -251,6 +277,35 @@ class AppPreferencesRepository(
             if (version.isNullOrBlank()) it.remove(Keys.SKIPPED_UPDATE) else it[Keys.SKIPPED_UPDATE] = version
         }
     }
+
+    override suspend fun setLyricsOffset(trackId: String, offsetMs: Long) {
+        if (trackId.isBlank()) return
+        dataStore.edit { prefs ->
+            val current = parseLyricsOffsets(prefs[Keys.LYRICS_OFFSETS_JSON]).toMutableMap()
+            if (offsetMs == 0L) {
+                current.remove(trackId)
+            } else {
+                current.remove(trackId)
+                current[trackId] = offsetMs.coerceIn(-10_000L, 10_000L)
+                while (current.size > 200) {
+                    val oldestKey = current.keys.firstOrNull() ?: break
+                    current.remove(oldestKey)
+                }
+            }
+            if (current.isEmpty()) {
+                prefs.remove(Keys.LYRICS_OFFSETS_JSON)
+            } else {
+                prefs[Keys.LYRICS_OFFSETS_JSON] = Json.encodeToString(current)
+            }
+        }
+    }
+
+    private fun parseLyricsOffsets(raw: String?): Map<String, Long> =
+        if (raw.isNullOrBlank()) {
+            emptyMap()
+        } else {
+            runCatchingCancellable { Json.decodeFromString<Map<String, Long>>(raw) }.getOrDefault(emptyMap())
+        }
 
     override suspend fun setDisclaimerAccepted(accepted: Boolean) {
         dataStore.edit { it[Keys.DISCLAIMER_ACCEPTED] = accepted }

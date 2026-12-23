@@ -436,4 +436,7 @@
     <string name="queue_drag_to_reorder">အစီအစဉ်ပြောင်းရန် ဆွဲပါ</string>
     <string name="search_filter_free_music">အခမဲ့ ဂီတ</string>
     <string name="home_free_music">အခမဲ့ ဂီတ</string>
+    <string name="settings_developer_name">Kyaw Zin Linn</string>
+    <string name="settings_developer_subtitle">github.com/Kyawkk</string>
+    <string name="settings_github_website_subtitle">github.com/Kyawkk/sonora-landing</string>
 </resources>

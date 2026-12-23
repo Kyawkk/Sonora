@@ -443,4 +443,11 @@
     <string name="home_free_music">Nhạc miễn phí</string>
     <string name="settings_free_music_credits">Ghi công nhạc miễn phí</string>
     <string name="settings_free_music_credits_desc">Internet Archive · Creative Commons</string>
+    <string name="settings_developer_name">Kyaw Zin Linn</string>
+    <string name="settings_developer_subtitle">github.com/Kyawkk</string>
+    <string name="settings_github_website_subtitle">github.com/Kyawkk/sonora-landing</string>
+    <string name="settings_animated_album_art">Ảnh bìa động</string>
+    <string name="settings_animated_album_art_desc">Chuyển động mượt mà trên nền mờ Đang phát khi phát nhạc</string>
+    <string name="settings_sponsor">Tài trợ Sonora</string>
+    <string name="settings_sponsor_desc">Ủng hộ phát triển trên Ko-fi · ko-fi.com/kyawzinlinn</string>
 </resources>

@@ -50,7 +50,7 @@ object StorageNames {
  * and (optionally) `PlaybackController`, `DownloadRepository`, `LocalAudioRepository`.
  */
 /** Version shown and compared by the update check on Desktop and iOS. */
-const val APP_VERSION = "1.0.4"
+const val APP_VERSION = "1.0.6"
 
 val sharedDataModule = module {
     single {

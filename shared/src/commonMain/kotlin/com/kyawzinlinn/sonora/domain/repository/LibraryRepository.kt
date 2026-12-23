@@ -95,6 +95,7 @@ interface LibraryRepository {
     suspend fun deleteFolder(folderId: String)
 
     fun observeListeningHistory(limit: Int = 50): Flow<List<SongItem>>
+    fun observeMostPlayed(limit: Int = 25): Flow<List<SongItem>> = observeListeningHistory(limit)
     suspend fun recordPlay(song: SongItem)
     suspend fun clearListeningHistory() {}
 

@@ -14,7 +14,8 @@ val ObsidianSurfaceLow = Color(0xFF101218)
 val ObsidianSurface = Color(0xFF151821)
 val ObsidianSurfaceHigh = Color(0xFF1E222D)
 val ObsidianSurfaceHighest = Color(0xFF282D3B)
-val ObsidianHairline = Color(0x14FFFFFF) // 8% white hairline border
+val ObsidianHairline = Color(0xFF232734) // Refined cool graphite hairline for dark theme
+val LightHairline = Color(0xFFE2E6EF)    // Soft cool mist hairline for light theme
 
 // Pure Black AMOLED surface tokens
 val PureBlack = Color(0xFF000000)
@@ -45,7 +46,7 @@ val SonoraLightColorScheme = lightColorScheme(
     surfaceContainerHigh = Color(0xFFE5E9F0),
     surfaceContainerHighest = Color(0xFFDCE2EC),
     outline = Color(0xFF94A3B8),
-    outlineVariant = Color(0x1F0F172A),
+    outlineVariant = LightHairline,
 )
 
 val SonoraDarkColorScheme = darkColorScheme(
@@ -83,4 +84,5 @@ fun ColorScheme.withPureBlackSurfaces(): ColorScheme = copy(
     surfaceContainer = PureBlackContainer,
     surfaceContainerHigh = PureBlackContainerHigh,
     surfaceContainerHighest = PureBlackContainerHigh,
+    outlineVariant = Color(0xFF1D202A),
 )

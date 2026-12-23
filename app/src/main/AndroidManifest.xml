@@ -31,7 +31,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:configChanges="locale|layoutDirection"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:theme="@style/Theme.Sonora"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -66,6 +66,11 @@
                 <data android:scheme="https" android:host="youtube.com" />
                 <data android:scheme="https" android:host="music.youtube.com" />
                 <data android:scheme="https" android:host="youtu.be" />
+                <data android:scheme="https" android:host="www.tiktok.com" />
+                <data android:scheme="https" android:host="tiktok.com" />
+                <data android:scheme="https" android:host="m.tiktok.com" />
+                <data android:scheme="https" android:host="vt.tiktok.com" />
+                <data android:scheme="https" android:host="vm.tiktok.com" />
             </intent-filter>
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />

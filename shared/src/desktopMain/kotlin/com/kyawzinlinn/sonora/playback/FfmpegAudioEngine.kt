@@ -81,6 +81,7 @@ class FfmpegAudioEngine : AudioEngine {
             sdl.open(format, sampleRate * 4) // about one second buffered
             out = sdl
             line = sdl
+            val eq = BiquadEqualizer(sampleRate = sampleRate)
             baseFrames = sdl.longFramePosition
             if (!paused) sdl.start()
             listener?.onBuffering(false)
@@ -112,9 +113,17 @@ class FfmpegAudioEngine : AudioEngine {
                 val count = samples.remaining()
                 val bytes = ByteArray(count * 2)
                 val vol = volume
+                val preset = DesktopEqController.preset
+                eq.updatePreset(preset)
+                val applyEq = preset != DesktopEqPreset.FLAT
                 for (i in 0 until count) {
                     val raw = samples.get().toInt()
-                    val v = if (vol >= 0.999f) raw else (raw * vol).toInt().coerceIn(-32_768, 32_767)
+                    val filtered = if (applyEq) {
+                        (eq.process(raw / 32_768f, i % 2) * 32_768f).toInt()
+                    } else {
+                        raw
+                    }
+                    val v = (if (vol >= 0.999f) filtered else (filtered * vol).toInt()).coerceIn(-32_768, 32_767)
                     bytes[2 * i] = v.toByte()
                     bytes[2 * i + 1] = (v shr 8).toByte()
                 }

@@ -39,7 +39,7 @@ class SponsorBlockRepositoryImpl(
                 "https://sponsor.ajay.app/api/skipSegments",
                 listOf("videoID" to videoId, "category" to "sponsor"),
             )
-            val response = transport.execute(HttpRequest(url))
+            val response = transport.execute(HttpRequest(url, timeoutMs = 8_000L))
             if (!response.isSuccessful) return emptyList()
             val array = json.parseToJsonElement(response.body) as? JsonArray ?: return emptyList()
             val segments = array.mapNotNull { el ->
@@ -47,7 +47,7 @@ class SponsorBlockRepositoryImpl(
                 val startSec = segArr.getOrNull(0)?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
                 val endSec = segArr.getOrNull(1)?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
                 if (endSec <= startSec) null else SponsorSegment(
-                    startMs = (startSec * 1_000).toLong(),
+                    startMs = (startSec * 1_000).toLong().coerceAtLeast(0L),
                     endMs = (endSec * 1_000).toLong(),
                 )
             }.sortedBy { it.startMs }

@@ -15,11 +15,17 @@ import com.kyawzinlinn.sonora.core.designsystem.resources.player_queue
 import com.kyawzinlinn.sonora.core.designsystem.resources.player_repeat
 import com.kyawzinlinn.sonora.core.designsystem.resources.player_shuffle
 import androidx.compose.animation.Crossfade
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.flow.StateFlow
+import com.kyawzinlinn.sonora.core.designsystem.component.SonoraSeekBar
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.layout.Layout
 import com.kyawzinlinn.sonora.data.local.entity.DownloadStatus
 import com.kyawzinlinn.sonora.domain.repository.DownloadItem
 import androidx.compose.animation.AnimatedContent
@@ -29,9 +35,14 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
@@ -139,6 +150,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
+import com.kyawzinlinn.sonora.core.designsystem.icon.SonoraIcons
 import com.kyawzinlinn.sonora.core.designsystem.component.EmptyState
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraSeekBar
 import com.kyawzinlinn.sonora.core.designsystem.component.TrackRow
@@ -194,94 +206,106 @@ fun NowPlayingTopBar(
 ) {
 
     val iconBtnModifier = if (isCompactWidth) Modifier.size(38.dp) else Modifier
-    Row(
+    Layout(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = SonoraSpacing.xs, vertical = SonoraSpacing.xxs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onCollapse, modifier = iconBtnModifier) {
-            Icon(
-                imageVector = Icons.Rounded.KeyboardArrowDown,
-                contentDescription = stringResource(Res.string.player_collapse),
-            )
-        }
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = SonoraSpacing.xxs),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(Res.string.player_now_playing),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            if (audioQualityBadge != null) {
-                Spacer(modifier = Modifier.width(SonoraSpacing.xs))
-                Surface(
-                    onClick = onOpenPlaybackOptions,
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                ) {
-                    Text(
-                        text = audioQualityBadge,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
+        content = {
+            IconButton(onClick = onCollapse, modifier = iconBtnModifier) {
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = stringResource(Res.string.player_collapse),
+                )
+            }
+            Row(
+                modifier = Modifier.padding(horizontal = SonoraSpacing.xxs),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(Res.string.player_now_playing),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (audioQualityBadge != null) {
+                    Spacer(modifier = Modifier.width(SonoraSpacing.xs))
+                    Surface(
+                        onClick = onOpenPlaybackOptions,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                    ) {
+                        Text(
+                            text = audioQualityBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
                 }
             }
-        }
-        // On compact mobile screens keep only Lyrics, Queue and More (Play on device is inside More);
-        // wider layouts also have room for the quick Devices button.
-        run {
-            if (!isCompactWidth) {
-                IconButton(onClick = onHandoffClick, modifier = iconBtnModifier) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!isCompactWidth) {
+                    IconButton(onClick = onHandoffClick, modifier = iconBtnModifier) {
+                        Icon(
+                            imageVector = Icons.Rounded.Devices,
+                            contentDescription = "Continue on another device",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                IconButton(onClick = onToggleLyrics, modifier = iconBtnModifier) {
                     Icon(
-                        imageVector = Icons.Rounded.Devices,
-                        contentDescription = "Continue on another device",
+                        imageVector = SonoraIcons.LyricsBubble,
+                        contentDescription = stringResource(Res.string.lyrics_title),
+                        tint = if (isLyricsActive) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                IconButton(onClick = onToggleQueue, modifier = iconBtnModifier) {
+                    Icon(
+                        imageVector = SonoraIcons.QueueStack,
+                        contentDescription = stringResource(Res.string.player_queue),
+                        tint = if (isQueueActive) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+                // ⋮ opens the song's options sheet (cast, share, equalizer, playlist, speed, timer…).
+                IconButton(onClick = onOpenPlaybackOptions, modifier = iconBtnModifier) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = stringResource(Res.string.action_more),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-            IconButton(onClick = onToggleLyrics, modifier = iconBtnModifier) {
-                Icon(
-                    imageVector = Icons.Rounded.Lyrics,
-                    contentDescription = stringResource(Res.string.lyrics_title),
-                    tint = if (isLyricsActive) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
-            IconButton(onClick = onToggleQueue, modifier = iconBtnModifier) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                    contentDescription = stringResource(Res.string.player_queue),
-                    tint = if (isQueueActive) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                )
-            }
-            // ⋮ opens the song's options sheet (cast, share, equalizer, playlist, speed, timer…).
-            IconButton(onClick = onOpenPlaybackOptions, modifier = iconBtnModifier) {
-                Icon(
-                    imageVector = Icons.Rounded.MoreVert,
-                    contentDescription = stringResource(Res.string.action_more),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        },
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val left = measurables[0].measure(loose)
+        val right = measurables[2].measure(loose)
+        val maxCenterWidth = (constraints.maxWidth - left.width - right.width).coerceAtLeast(0)
+        val center = measurables[1].measure(loose.copy(maxWidth = maxCenterWidth))
+        val width = constraints.maxWidth
+        val height = maxOf(left.height, center.height, right.height)
+        val idealCenterX = (width - center.width) / 2
+        val maxCenterX = (width - right.width - center.width).coerceAtLeast(left.width)
+        val centerX = idealCenterX.coerceIn(left.width, maxCenterX)
+        layout(width, height) {
+            left.placeRelative(0, (height - left.height) / 2)
+            center.placeRelative(centerX, (height - center.height) / 2)
+            right.placeRelative(width - right.width, (height - right.height) / 2)
         }
     }
 }
@@ -307,6 +331,7 @@ fun PlayerMainPane(
     onOpenPlaybackOptions: () -> Unit = {},
     isFullScreenExpanded: Boolean = false,
     showLyrics: Boolean = false,
+    animatedAlbumArt: Boolean = true,
     lyricsContent: (@Composable (Modifier) -> Unit)? = null,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
@@ -316,6 +341,35 @@ fun PlayerMainPane(
         animationSpec = SonoraMotion.responsiveSpring(),
         label = "artworkScale",
     )
+    val isLivingArtActive = animatedAlbumArt && snapshot.isPlaying && !showLyrics
+    val livingProgress by animateFloatAsState(
+        targetValue = if (isLivingArtActive) 1f else 0f,
+        animationSpec = tween(durationMillis = 600),
+        label = "livingProgress",
+    )
+    var breathPhase = 0f
+    var ambientDrift = 0f
+    if (isLivingArtActive) {
+        val livingTransition = rememberInfiniteTransition(label = "livingArtwork")
+        breathPhase = livingTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 5200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "breathPhase",
+        ).value
+        ambientDrift = livingTransition.animateFloat(
+            initialValue = -1f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 7400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "ambientDrift",
+        ).value
+    }
     val lyricsProgress by animateFloatAsState(
         targetValue = if (showLyrics) 1f else 0f,
         animationSpec = spring(
@@ -374,11 +428,7 @@ fun PlayerMainPane(
                 }
                 val cornerRadius = lerp(24.dp, 10.dp, lyricsProgress)
                 val artShape = androidx.compose.foundation.shape.RoundedCornerShape(cornerRadius)
-                ArtworkThumbnail(
-                    imageUrl = highResArtworkUrl,
-                    contentDescription = track.title,
-                    size = 400.dp,
-                    shape = artShape,
+                Box(
                     modifier = artworkSharedModifier
                         .layoutId("motion_art")
                         .then(
@@ -437,10 +487,25 @@ fun PlayerMainPane(
                         .shadow(
                             elevation = lerp(if (isFullScreenExpanded) 32.dp else 28.dp, 8.dp, lyricsProgress),
                             shape = artShape,
-                            ambientColor = accentColor,
-                            spotColor = accentColor,
-                        ),
-                )
+                            ambientColor = accentColor.copy(alpha = 0.72f + 0.28f * livingProgress * breathPhase),
+                            spotColor = accentColor.copy(alpha = 0.72f + 0.28f * livingProgress * breathPhase),
+                        )
+                        .clip(artShape),
+                ) {
+                    Crossfade(
+                        targetState = highResArtworkUrl,
+                        animationSpec = tween(durationMillis = 420),
+                        label = "artworkCrossfade",
+                    ) { artUrl ->
+                        ArtworkThumbnail(
+                            imageUrl = artUrl,
+                            contentDescription = track.title,
+                            size = 400.dp,
+                            shape = artShape,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
 
                 val titleSharedModifier = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
                     with(sharedTransitionScope) {
@@ -472,7 +537,10 @@ fun PlayerMainPane(
                             modifier = titleSharedModifier.basicMarquee(initialDelayMillis = 2_000),
                         )
                         Spacer(modifier = Modifier.height(SonoraSpacing.xxs))
-                        val canOpenArtist = !track.isLocal && !track.isLiveStream && track.artist.isNotBlank()
+                        val canOpenArtist = !track.isLocal && !track.isLiveStream &&
+                            track.artist.isNotBlank() &&
+                            !track.artist.equals("TikTok", ignoreCase = true) &&
+                            !track.artist.equals("YouTube", ignoreCase = true)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = if (canOpenArtist) {
@@ -546,9 +614,9 @@ fun PlayerMainPane(
                     ) {
                         Icon(
                             imageVector = if (isCurrentTrackLiked) {
-                                Icons.Rounded.Favorite
+                                SonoraIcons.HeartFilled
                             } else {
-                                Icons.Rounded.FavoriteBorder
+                                SonoraIcons.HeartOutlined
                             },
                             contentDescription = stringResource(
                                 if (isCurrentTrackLiked) Res.string.action_unlike else Res.string.action_like,
@@ -608,6 +676,19 @@ fun PlayerMainPane(
                         onClick = onOpenPlaybackOptions,
                         modifier = Modifier.padding(top = SonoraSpacing.sm),
                     )
+                    val volumeController = LocalVolumeController.current
+                    if (volumeController != null && lyricsProgress < 0.15f) {
+                        val currentVolume by volumeController.volume.collectAsState()
+                        VolumeSliderRow(
+                            volume = currentVolume,
+                            accentColor = accentColor,
+                            onVolumeChange = volumeController.setVolume,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = SonoraSpacing.sm)
+                                .graphicsLayer { alpha = (1f - lyricsProgress / 0.15f).coerceIn(0f, 1f) },
+                        )
+                    }
                 }
             },
         ) { measurables, constraints ->
@@ -680,6 +761,62 @@ fun PlayerMainPane(
     }
 }
 
+data class VolumeController(
+    val volume: StateFlow<Float>,
+    val setVolume: (Float) -> Unit,
+)
+
+val LocalVolumeController = androidx.compose.runtime.staticCompositionLocalOf<VolumeController?> { null }
+
+@Composable
+internal fun VolumeSliderRow(
+    volume: Float,
+    accentColor: Color,
+    onVolumeChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
+    ) {
+        IconButton(
+            onClick = { onVolumeChange(if (volume > 0.01f) 0f else 0.8f) },
+            modifier = Modifier.size(28.dp),
+        ) {
+            Icon(
+                imageVector = if (volume <= 0.01f) {
+                    Icons.AutoMirrored.Rounded.VolumeOff
+                } else {
+                    Icons.AutoMirrored.Rounded.VolumeDown
+                },
+                contentDescription = "Mute",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        SonoraSeekBar(
+            value = volume.coerceIn(0f, 1f),
+            onValueChange = onVolumeChange,
+            onValueChangeFinished = {},
+            accentColor = accentColor,
+            pillStyle = true,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(
+            onClick = { onVolumeChange(1f) },
+            modifier = Modifier.size(28.dp),
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                contentDescription = "Max volume",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
 @Composable
 fun PlaybackSeekBar(
     positionFlow: Flow<PlaybackPosition>,
@@ -689,6 +826,9 @@ fun PlaybackSeekBar(
 ) {
     val position by positionFlow.collectAsStateWithLifecycle(initialValue = PlaybackPosition())
     var dragFraction by remember(position.durationMs) { mutableStateOf<Float?>(null) }
+    var showRemaining by rememberSaveable { mutableStateOf(false) }
+    val seekHaptics = LocalHapticFeedback.current
+    var hitBoundaryDetent by remember(position.durationMs) { mutableStateOf(false) }
 
     val durationMs = position.durationMs.coerceAtLeast(0L)
     val sliderValue = dragFraction ?: if (durationMs > 0L) {
@@ -702,6 +842,11 @@ fun PlaybackSeekBar(
         0f
     }
     val displayedPositionMs = dragFraction?.let { (it * durationMs).toLong() } ?: position.positionMs
+    val rightTimestamp = if (showRemaining && durationMs > 0L) {
+        "-${formatDurationMs((durationMs - displayedPositionMs).coerceAtLeast(0L))}"
+    } else {
+        formatDurationMs(durationMs)
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         SonoraSeekBar(
@@ -709,10 +854,16 @@ fun PlaybackSeekBar(
             bufferedFraction = bufferedFraction,
             onValueChange = { fraction ->
                 if (!isLiveStream && durationMs > 0L) {
+                    val atEdge = fraction <= 0.01f || fraction >= 0.99f
+                    if (atEdge && !hitBoundaryDetent) {
+                        seekHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    hitBoundaryDetent = atEdge
                     dragFraction = fraction
                 }
             },
             onValueChangeFinished = {
+                hitBoundaryDetent = false
                 val targetFraction = dragFraction
                 dragFraction = null
                 if (targetFraction != null && durationMs > 0L) {
@@ -733,9 +884,13 @@ fun PlaybackSeekBar(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                text = formatDurationMs(durationMs),
+                text = rightTimestamp,
                 style = MaterialTheme.typography.labelSmall.tabularNums(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(enabled = durationMs > 0L) { showRemaining = !showRemaining }
+                    .padding(horizontal = 4.dp),
             )
         }
     }
@@ -756,12 +911,18 @@ fun TransportControls(
     onShuffleClick: () -> Unit,
     onRepeatClick: () -> Unit,
 ) {
+    val haptics = LocalHapticFeedback.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onShuffleClick) {
+        IconButton(
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onShuffleClick()
+            },
+        ) {
             Icon(
                 imageVector = Icons.Rounded.Shuffle,
                 contentDescription = stringResource(Res.string.player_shuffle),
@@ -774,17 +935,19 @@ fun TransportControls(
         }
 
         IconButton(
-            onClick = onPreviousClick,
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onPreviousClick()
+            },
             enabled = hasPrevious,
         ) {
             Icon(
-                imageVector = Icons.Rounded.SkipPrevious,
+                imageVector = SonoraIcons.SkipPrevious,
                 contentDescription = stringResource(Res.string.player_previous),
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(36.dp),
             )
         }
 
-        val haptics = LocalHapticFeedback.current
         val buttonContentColor = contrastingContentColor(accentColor)
         FilledIconButton(
             onClick = {
@@ -806,7 +969,7 @@ fun TransportControls(
                 )
             } else {
                 Icon(
-                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    imageVector = if (isPlaying) SonoraIcons.Pause else SonoraIcons.Play,
                     contentDescription = stringResource(
                         if (isPlaying) Res.string.player_pause else Res.string.player_play,
                     ),
@@ -816,17 +979,25 @@ fun TransportControls(
         }
 
         IconButton(
-            onClick = onNextClick,
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onNextClick()
+            },
             enabled = hasNext,
         ) {
             Icon(
-                imageVector = Icons.Rounded.SkipNext,
+                imageVector = SonoraIcons.SkipNext,
                 contentDescription = stringResource(Res.string.player_next),
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(36.dp),
             )
         }
 
-        IconButton(onClick = onRepeatClick) {
+        IconButton(
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onRepeatClick()
+            },
+        ) {
             Icon(
                 imageVector = if (repeatMode == RepeatModeConfig.ONE) {
                     Icons.Rounded.RepeatOne

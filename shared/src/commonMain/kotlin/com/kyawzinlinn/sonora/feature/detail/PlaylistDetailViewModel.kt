@@ -101,16 +101,12 @@ class PlaylistDetailViewModel (
             _errorMessage.value = null
             when {
                 route.playlistId == "smart_most_played" -> {
-                    libraryRepository.observeListeningHistory(200).collect { history ->
-                        val counts = history.groupingBy { it.id }.eachCount()
-                        val ranked = history.distinctBy { it.id }
-                            .sortedByDescending { counts[it.id] ?: 0 }
-                            .take(25)
+                    libraryRepository.observeMostPlayed(25).collect { ranked ->
                         _rawDetail.value = PlaylistDetail(
                             id = route.playlistId,
                             title = SharedTexts.get(SharedText.SMART_MIX_MOST_PLAYED),
                             subtitle = SharedTexts.get(SharedText.SMART_MIX_TRACKS_SUBTITLE, ranked.size),
-                            artworkUrl = ranked.firstOrNull()?.artworkUrl,
+                            artworkUrl = if (ranked.mapNotNull { it.artworkUrl }.distinct().size >= 2) null else ranked.firstOrNull()?.artworkUrl,
                             songs = ranked,
                         )
                     }
@@ -121,7 +117,7 @@ class PlaylistDetailViewModel (
                             id = route.playlistId,
                             title = SharedTexts.get(SharedText.SMART_MIX_RECENTLY_ADDED),
                             subtitle = SharedTexts.get(SharedText.SMART_MIX_LIKED_SUBTITLE, liked.size),
-                            artworkUrl = liked.firstOrNull()?.artworkUrl,
+                            artworkUrl = if (liked.mapNotNull { it.artworkUrl }.distinct().size >= 2) null else liked.firstOrNull()?.artworkUrl,
                             songs = liked,
                         )
                     }
@@ -133,7 +129,7 @@ class PlaylistDetailViewModel (
                             id = route.playlistId,
                             title = SharedTexts.get(SharedText.SMART_MIX_OFFLINE_READY),
                             subtitle = SharedTexts.get(SharedText.SMART_MIX_OFFLINE_SUBTITLE, songs.size),
-                            artworkUrl = songs.firstOrNull()?.artworkUrl,
+                            artworkUrl = if (songs.mapNotNull { it.artworkUrl }.distinct().size >= 2) null else songs.firstOrNull()?.artworkUrl,
                             songs = songs,
                         )
                     }
@@ -149,7 +145,7 @@ class PlaylistDetailViewModel (
                             id = route.playlistId,
                             title = playlist?.title ?: SharedTexts.get(SharedText.FALLBACK_PLAYLIST),
                             subtitle = playlist?.subtitle.orEmpty(),
-                            artworkUrl = playlist?.artworkUrl ?: tracks.firstOrNull()?.artworkUrl,
+                            artworkUrl = playlist?.artworkUrl ?: if (tracks.mapNotNull { it.artworkUrl }.distinct().size >= 2) null else tracks.firstOrNull()?.artworkUrl,
                             songs = tracks,
                         )
                     }.collect { detail ->
@@ -158,7 +154,7 @@ class PlaylistDetailViewModel (
                 }
                 else -> {
                     when (val res = discoveryRepository.getPlaylistDetail(route.playlistId)) {
-                        is AppResult.Success -> _rawDetail.value = res.data
+                        is AppResult.Success -> _rawDetail.value = res.data.withFallbackTrackArtwork()
                         is AppResult.Failure -> _errorMessage.value = res.error.userMessage
                     }
                 }
@@ -179,11 +175,17 @@ class PlaylistDetailViewModel (
         _isRefreshing.value = true
         viewModelScope.launch {
             when (val res = discoveryRepository.getPlaylistDetail(route.playlistId)) {
-                is AppResult.Success -> _rawDetail.value = res.data
+                is AppResult.Success -> _rawDetail.value = res.data.withFallbackTrackArtwork()
                 is AppResult.Failure -> _playbackMessage.value = SharedTexts.get(SharedText.MSG_COULDNT_REFRESH, res.error.userMessage)
             }
             _isRefreshing.value = false
         }
+    }
+
+    private fun PlaylistDetail.withFallbackTrackArtwork(): PlaylistDetail {
+        val cover = artworkUrl?.takeIf { it.isNotBlank() } ?: return this
+        if (songs.all { !it.artworkUrl.isNullOrBlank() }) return this
+        return copy(songs = songs.map { if (it.artworkUrl.isNullOrBlank()) it.copy(artworkUrl = cover) else it })
     }
 
     fun setSortOrder(order: PlaylistSortOrder) {

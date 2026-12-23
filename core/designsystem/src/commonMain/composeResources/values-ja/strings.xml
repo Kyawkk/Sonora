@@ -443,4 +443,11 @@
     <string name="home_free_music">無料の音楽</string>
     <string name="settings_free_music_credits">無料の音楽のクレジット</string>
     <string name="settings_free_music_credits_desc">Internet Archive · Creative Commons</string>
+    <string name="settings_developer_name">Kyaw Zin Linn</string>
+    <string name="settings_developer_subtitle">github.com/Kyawkk</string>
+    <string name="settings_github_website_subtitle">github.com/Kyawkk/sonora-landing</string>
+    <string name="settings_animated_album_art">アニメーションアルバムアート</string>
+    <string name="settings_animated_album_art_desc">再生中にNow Playingのぼかし背景を滑らかに動かします</string>
+    <string name="settings_sponsor">Sonora を支援</string>
+    <string name="settings_sponsor_desc">Ko-fi で開発を支援 · ko-fi.com/kyawzinlinn</string>
 </resources>

@@ -41,6 +41,7 @@ data class HomeFeed(
     val recommendedSongs: List<SongItem> = emptyList(),
     /** Mood chips from the top of YouTube Music's home page (Energize, Relax, Workout…). */
     val moodChips: List<BrowseCategory> = emptyList(),
+    val continuation: String? = null,
 )
 
 /** A browsable YouTube Music category (a mood chip or a Moods & genres tile). */

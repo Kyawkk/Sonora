@@ -1,17 +1,9 @@
 package com.kyawzinlinn.sonora.navigation
 
 import androidx.annotation.StringRes
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.kyawzinlinn.sonora.R
+import com.kyawzinlinn.sonora.core.designsystem.icon.SonoraIcons
 import kotlinx.serialization.Serializable
 
 sealed interface SonoraRoute {
@@ -65,25 +57,25 @@ enum class TopLevelDestination(
     HOME(
         route = SonoraRoute.Home,
         labelRes = R.string.nav_home,
-        selectedIcon = Icons.Rounded.Home,
-        unselectedIcon = Icons.Outlined.Home,
+        selectedIcon = SonoraIcons.HomeFilled,
+        unselectedIcon = SonoraIcons.HomeOutlined,
     ),
     SEARCH(
         route = SonoraRoute.Search,
         labelRes = R.string.nav_search,
-        selectedIcon = Icons.Rounded.Search,
-        unselectedIcon = Icons.Outlined.Search,
+        selectedIcon = SonoraIcons.SearchBold,
+        unselectedIcon = SonoraIcons.SearchOutlined,
     ),
     LIBRARY(
         route = SonoraRoute.Library,
         labelRes = R.string.nav_library,
-        selectedIcon = Icons.Rounded.LibraryMusic,
-        unselectedIcon = Icons.Outlined.LibraryMusic,
+        selectedIcon = SonoraIcons.LibraryFilled,
+        unselectedIcon = SonoraIcons.LibraryOutlined,
     ),
     SETTINGS(
         route = SonoraRoute.Settings,
         labelRes = R.string.nav_settings,
-        selectedIcon = Icons.Rounded.Settings,
-        unselectedIcon = Icons.Outlined.Settings,
+        selectedIcon = SonoraIcons.SettingsFilled,
+        unselectedIcon = SonoraIcons.SettingsOutlined,
     ),
 }

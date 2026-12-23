@@ -30,9 +30,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import com.kyawzinlinn.sonora.core.designsystem.theme.sonoraClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -78,7 +80,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import com.kyawzinlinn.sonora.ui.components.sonoraFrostedGlass
+import com.kyawzinlinn.sonora.ui.components.sonoraTopBarGlass
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -700,12 +702,8 @@ fun SearchScreen(
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .onSizeChanged { headerHeightPx = it.height }
-                    .sonoraFrostedGlass(hazeState = headerHazeState) {
-                        progressive = HazeProgressive.verticalGradient(
-                            startIntensity = 1f,
-                            endIntensity = 0f,
-                        )
-                    }
+                    .sonoraTopBarGlass(hazeState = headerHazeState)
+                    .statusBarsPadding()
                     .padding(bottom = 12.dp),
             ) {
                 SonoraSearchBar(
@@ -734,7 +732,7 @@ private fun SuggestionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .sonoraClickable(pressedScale = 0.985f, onClick = onClick)
             .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {

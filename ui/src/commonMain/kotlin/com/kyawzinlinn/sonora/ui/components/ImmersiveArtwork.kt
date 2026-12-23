@@ -81,13 +81,14 @@ fun ImmersiveArtworkBackground(
     modifier: Modifier = Modifier,
     artworkAlpha: Float = 0.9f,
     bottomShade: Float = 0.68f,
+    animated: Boolean = false,
 ) {
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        BlurredArtworkBackdrop(imageUrl = artworkUrl, alpha = artworkAlpha)
+        BlurredArtworkBackdrop(imageUrl = artworkUrl, alpha = artworkAlpha, animated = animated)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -104,8 +105,8 @@ fun ImmersiveArtworkBackground(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.28f),
-                        0.32f to Color.Black.copy(alpha = 0.06f),
+                        0f to Color.Black.copy(alpha = 0.10f),
+                        0.28f to Color.Transparent,
                         0.6f to Color.Black.copy(alpha = bottomShade * 0.45f),
                         1f to Color.Black.copy(alpha = bottomShade),
                     ),

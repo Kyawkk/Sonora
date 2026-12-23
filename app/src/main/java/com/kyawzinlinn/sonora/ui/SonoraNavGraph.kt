@@ -175,7 +175,7 @@ internal fun NavGraphBuilder.sonoraDestinations(
         }
     }
     composable<SonoraRoute.Search> {
-        ProvideNavAnimatedScope(this) {
+        ProvideNavAnimatedScope(this, edgeToEdge = true) {
         SearchScreen(
             isOfflineMode = isOfflineMode,
             currentPlayingTrackId = currentTrackId,
@@ -194,7 +194,7 @@ internal fun NavGraphBuilder.sonoraDestinations(
         }
     }
     composable<SonoraRoute.Library> {
-        ProvideNavAnimatedScope(this) {
+        ProvideNavAnimatedScope(this, edgeToEdge = true) {
         LibraryScreen(
             currentPlayingTrackId = currentTrackId,
             onPlaylistClick = { playlistId ->
@@ -215,14 +215,14 @@ internal fun NavGraphBuilder.sonoraDestinations(
         }
     }
     composable<SonoraRoute.ImportSpotify> {
-        ProvideNavAnimatedScope(this) {
+        ProvideNavAnimatedScope(this, edgeToEdge = true) {
         ImportSpotifyScreen(
             onBackClick = { navController.popBackStack() },
         )
         }
     }
     composable<SonoraRoute.Settings> {
-        ProvideNavAnimatedScope(this) {
+        ProvideNavAnimatedScope(this, edgeToEdge = true) {
         SettingsScreen(
             onEqualizerClick = {
                 navController.navigate(SonoraRoute.Equalizer)
@@ -236,14 +236,14 @@ internal fun NavGraphBuilder.sonoraDestinations(
         }
     }
     composable<SonoraRoute.Equalizer> {
-        ProvideNavAnimatedScope(this) {
+        ProvideNavAnimatedScope(this, edgeToEdge = true) {
         EqualizerScreen(
             onBackClick = { navController.popBackStack() },
         )
         }
     }
     composable<SonoraRoute.Recap> {
-        ProvideNavAnimatedScope(this) {
+        ProvideNavAnimatedScope(this, edgeToEdge = true) {
         RecapScreen(
             currentPlayingTrackId = currentTrackId,
             onBackClick = { navController.popBackStack() },
@@ -335,7 +335,7 @@ internal fun NavGraphBuilder.sonoraDestinations(
         }
     }
     composable<SonoraRoute.RadioStations> {
-        ProvideNavAnimatedScope(this) {
+        ProvideNavAnimatedScope(this, edgeToEdge = true) {
         RadioScreen(
             currentPlayingTrackId = currentTrackId,
             onBackClick = { navController.popBackStack() },

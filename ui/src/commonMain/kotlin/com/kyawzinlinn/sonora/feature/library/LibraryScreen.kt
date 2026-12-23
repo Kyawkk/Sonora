@@ -33,6 +33,8 @@ import com.kyawzinlinn.sonora.core.designsystem.resources.library_tab_local
 import com.kyawzinlinn.sonora.core.designsystem.resources.library_tab_playlists
 import com.kyawzinlinn.sonora.core.designsystem.resources.library_title
 import com.kyawzinlinn.sonora.core.designsystem.resources.recap_title
+import com.kyawzinlinn.sonora.core.designsystem.theme.sonoraClickable
+import androidx.compose.foundation.layout.statusBarsPadding
 import com.kyawzinlinn.sonora.core.designsystem.resources.smart_mix_liked_subtitle
 import com.kyawzinlinn.sonora.core.designsystem.resources.smart_mix_most_played
 import com.kyawzinlinn.sonora.core.designsystem.resources.smart_mix_most_played_subtitle
@@ -60,6 +62,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.kyawzinlinn.sonora.core.designsystem.component.horizontalFadingEdge
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -103,7 +107,7 @@ import androidx.compose.ui.text.font.FontWeight
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.kyawzinlinn.sonora.ui.components.sonoraFrostedGlass
+import com.kyawzinlinn.sonora.ui.components.sonoraTopBarGlass
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -819,12 +823,8 @@ fun LibraryScreen(
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .onSizeChanged { headerHeightPx = it.height }
-                    .sonoraFrostedGlass(hazeState = headerHazeState) {
-                        progressive = HazeProgressive.verticalGradient(
-                            startIntensity = 1f,
-                            endIntensity = 0f,
-                        )
-                    }
+                    .sonoraTopBarGlass(hazeState = headerHazeState)
+                    .statusBarsPadding()
                     .padding(bottom = 12.dp),
             ) {
                 Row(
@@ -865,14 +865,17 @@ fun LibraryScreen(
                     }
                 }
 
+                val tabRowState = rememberLazyListState()
                 LazyRow(
+                    state = tabRowState,
+                    modifier = Modifier.horizontalFadingEdge(tabRowState),
                     contentPadding = PaddingValues(
                         horizontal = SonoraSpacing.md,
                         vertical = SonoraSpacing.sm,
                     ),
                     horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
                 ) {
-                    items(LibraryTab.entries, key = { it.name }) { tab ->
+                    items(LibraryTab.entries, key = { it.name }, contentType = { "lib_tab" }) { tab ->
                         val labelRes = when (tab) {
                             LibraryTab.PLAYLISTS -> Res.string.library_tab_playlists
                             LibraryTab.ARTISTS -> Res.string.library_tab_artists
@@ -982,7 +985,7 @@ private fun SmartMixRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .sonoraClickable(pressedScale = 0.985f, onClick = onClick)
             .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {

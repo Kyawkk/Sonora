@@ -1,7 +1,7 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
-// CI passes the release version (-PappVersion=1.0.4); local builds use this default.
-val appVersion: String = (findProperty("appVersion") as String?)?.substringBefore("-") ?: "1.0.4"
+// CI passes the release version (-PappVersion=1.0.6); local builds use this default.
+val appVersion: String = (findProperty("appVersion") as String?)?.substringBefore("-") ?: "1.0.6"
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -48,9 +48,9 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Sonora"
-            // The packaged app ships a trimmed Java runtime; these are needed for HTTPS (jdk.crypto.ec),
-            // networking, JNA / FFmpeg native loading and the OS media controls.
-            modules("java.net.http", "java.naming", "java.sql", "java.management", "jdk.unsupported", "jdk.crypto.ec", "jdk.management")
+            // The packaged app ships a trimmed Java runtime; only include modules actually required
+            // for HTTPS (jdk.crypto.ec), networking, JNA/FFmpeg native loading, and OS media controls.
+            modules("java.net.http", "java.management", "jdk.unsupported", "jdk.crypto.ec", "jdk.management")
             packageVersion = appVersion
             description = "Sonora music player"
             vendor = "Kyaw Zin Linn"

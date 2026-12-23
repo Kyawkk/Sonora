@@ -43,7 +43,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
@@ -372,6 +374,7 @@ actual class WifiDeviceScanner actual constructor() {
     actual val devices: StateFlow<List<NearbyDevice>> = _devices.asStateFlow()
 
     private var scanJob: Job? = null
+    private val rememberedIps = LinkedHashSet<String>()
 
     actual fun startScanning() {
         stopScanning()
@@ -379,45 +382,65 @@ actual class WifiDeviceScanner actual constructor() {
         scanJob = scope.launch {
             val client = HttpClient {
                 install(HttpTimeout) {
-                    connectTimeoutMillis = 500
-                    requestTimeoutMillis = 1_200
+                    connectTimeoutMillis = 350
+                    requestTimeoutMillis = 600
                 }
             }
             try {
-                val sem = Semaphore(28)
+                val sem = Semaphore(64)
+                val foundMutex = Mutex()
                 while (isActive) {
                     val found = LinkedHashMap<String, NearbyDevice>()
                     val localIps = findLanIpv4Addresses()
+                    val localIpSet = localIps.toSet()
+
+                    suspend fun probeAndRecord(candidateIp: String) {
+                        val info = runCatching {
+                            val text = client.get("http://$candidateIp:$NEARBY_WIFI_PUSH_PORT/device").bodyAsText()
+                            json.decodeFromString<NearbyDeviceInfo>(text)
+                        }.getOrNull()
+                        if (info != null && info.instanceId != WifiNearbyHub.instanceId) {
+                            val key = info.instanceId.ifBlank { candidateIp }
+                            val device = NearbyDevice(
+                                ip = candidateIp,
+                                deviceName = info.deviceName,
+                                platform = info.platform,
+                                instanceId = info.instanceId,
+                            )
+                            val snapshot = foundMutex.withLock {
+                                rememberedIps.add(candidateIp)
+                                found[key] = device
+                                found.values.sortedBy { it.deviceName }
+                            }
+                            _devices.value = snapshot
+                        }
+                    }
+
+                    val priorityIps = foundMutex.withLock { rememberedIps.toList() }
+                        .filter { it !in localIpSet }
+                    val prioritySet = priorityIps.toSet()
+
                     coroutineScope {
+                        val priorityJobs = priorityIps.map { ip ->
+                            async { sem.withPermit { probeAndRecord(ip) } }
+                        }
                         val jobs = ArrayList<Deferred<Unit>>()
+                        val seenPrefixes = HashSet<String>()
                         for (localIp in localIps) {
                             val prefix = localIp.substringBeforeLast('.')
+                            if (!seenPrefixes.add(prefix)) continue
                             for (host in 1..254) {
                                 val candidateIp = "$prefix.$host"
-                                if (candidateIp in localIps) continue
+                                if (candidateIp in localIpSet || candidateIp in prioritySet) continue
                                 jobs += async {
-                                    sem.withPermit {
-                                        val info = runCatching {
-                                            val text = client.get("http://$candidateIp:$NEARBY_WIFI_PUSH_PORT/device").bodyAsText()
-                                            json.decodeFromString<NearbyDeviceInfo>(text)
-                                        }.getOrNull()
-                                        if (info != null && info.instanceId != WifiNearbyHub.instanceId) {
-                                            val key = info.instanceId.ifBlank { candidateIp }
-                                            found[key] = NearbyDevice(
-                                                ip = candidateIp,
-                                                deviceName = info.deviceName,
-                                                platform = info.platform,
-                                                instanceId = info.instanceId,
-                                            )
-                                            _devices.value = found.values.sortedBy { it.deviceName }
-                                        }
-                                    }
+                                    sem.withPermit { probeAndRecord(candidateIp) }
                                 }
                             }
                         }
+                        priorityJobs.awaitAll()
                         jobs.awaitAll()
                     }
-                    _devices.value = found.values.sortedBy { it.deviceName }
+                    _devices.value = foundMutex.withLock { found.values.sortedBy { it.deviceName } }
                     delay(2_500L)
                 }
             } finally {
@@ -433,20 +456,23 @@ actual class WifiDeviceScanner actual constructor() {
     }
 
     private fun findLanIpv4Addresses(): List<String> = memScoped {
-        val out = ArrayList<String>()
+        val primary = ArrayList<String>()
+        val secondary = ArrayList<String>()
         val ifap = allocPointerTo<ifaddrs>()
-        if (getifaddrs(ifap.ptr) != 0) return out
+        if (getifaddrs(ifap.ptr) != 0) return primary
         try {
             var current = ifap.value
             val addrBuf = allocArray<ByteVar>(INET_ADDRSTRLEN)
             while (current != null) {
                 val ifa = current.pointed
+                val name = ifa.ifa_name?.toKString().orEmpty()
+                val isLanInterface = name.startsWith("en") || name.startsWith("bridge")
                 val sa = ifa.ifa_addr
-                if (sa != null && sa.pointed.sa_family.toInt() == AF_INET) {
+                if (isLanInterface && sa != null && sa.pointed.sa_family.toInt() == AF_INET) {
                     val sin = sa.reinterpret<sockaddr_in>()
                     val ipStr = inet_ntop(AF_INET, sin.pointed.sin_addr.ptr, addrBuf, INET_ADDRSTRLEN.convert())?.toKString()
                     if (ipStr != null && ipStr != "127.0.0.1" && !ipStr.startsWith("169.254.")) {
-                        out.add(ipStr)
+                        if (name == "en0") primary.add(ipStr) else secondary.add(ipStr)
                     }
                 }
                 current = ifa.ifa_next
@@ -454,6 +480,6 @@ actual class WifiDeviceScanner actual constructor() {
         } finally {
             freeifaddrs(ifap.value)
         }
-        out
+        (primary + secondary).distinct()
     }
 }

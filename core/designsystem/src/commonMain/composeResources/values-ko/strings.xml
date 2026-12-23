@@ -443,4 +443,11 @@
     <string name="home_free_music">무료 음악</string>
     <string name="settings_free_music_credits">무료 음악 출처</string>
     <string name="settings_free_music_credits_desc">Internet Archive · Creative Commons</string>
+    <string name="settings_developer_name">Kyaw Zin Linn</string>
+    <string name="settings_developer_subtitle">github.com/Kyawkk</string>
+    <string name="settings_github_website_subtitle">github.com/Kyawkk/sonora-landing</string>
+    <string name="settings_animated_album_art">움직이는 앨범 아트</string>
+    <string name="settings_animated_album_art_desc">재생 중 Now Playing 흐린 배경에 부드러운 움직임 적용</string>
+    <string name="settings_sponsor">Sonora 후원하기</string>
+    <string name="settings_sponsor_desc">Ko-fi에서 개발 지원 · ko-fi.com/kyawzinlinn</string>
 </resources>

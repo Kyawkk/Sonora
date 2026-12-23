@@ -2,6 +2,11 @@
 -keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.AnnotationsKt
 
+# Keep WebView JS bridge methods
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+
 # The Kotlinx Serialization plugin automatically generates R8 rules for @Serializable classes.
 # AAPT2 automatically generates R8 rules for components (Activities, Services, Receivers) declared in AndroidManifest.xml.
 # Compose Navigation automatically handles generic Type erasure internally.

@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeEffectScope
+import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
@@ -61,7 +62,7 @@ fun Modifier.sonoraFrostedGlass(
         SonoraGlassStyle.Thin -> 22.dp
         SonoraGlassStyle.Floating -> 26.dp
     }
-    val glassModifier = if (live && hazeState != null) {
+    val glassModifier = if (live) {
         Modifier.hazeEffect(
             state = hazeState,
             style = HazeMaterials.thin(),
@@ -70,7 +71,12 @@ fun Modifier.sonoraFrostedGlass(
                 blurRadius = resolvedBlurRadius
             }
             if (resolvedTint != null) {
-                tints = listOf(HazeTint(resolvedTint))
+                if (resolvedTint == Color.Transparent) {
+                    backgroundColor = Color.Transparent
+                    tints = emptyList()
+                } else {
+                    tints = listOf(HazeTint(resolvedTint))
+                }
             }
             block?.invoke(this)
         }
@@ -89,6 +95,28 @@ fun Modifier.sonoraFrostedGlass(
     return this
         .then(glassModifier)
         .then(fallbackModifier)
+}
+
+/**
+ * Unified progressive top-bar frosted glass used across Home, Search, Library, Settings,
+ * Radio, Import, and Detail headers. Reads [scrollProgressProvider] inside Haze's draw/effect
+ * phase so scrolling fades the blur smoothly without recomposing the header.
+ */
+@Composable
+fun Modifier.sonoraTopBarGlass(
+    hazeState: HazeState?,
+    scrollProgressProvider: () -> Float = { 1f },
+    tintColor: Color? = null,
+): Modifier = sonoraFrostedGlass(
+    hazeState = hazeState,
+    tintColor = tintColor,
+) {
+    val raw = scrollProgressProvider().coerceIn(0f, 1f)
+    alpha = raw * raw * (3f - 2f * raw)
+    progressive = HazeProgressive.verticalGradient(
+        startIntensity = 1f,
+        endIntensity = 0f,
+    )
 }
 
 /**

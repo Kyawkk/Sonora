@@ -3,6 +3,7 @@ package com.kyawzinlinn.sonora.domain.repository
 import com.kyawzinlinn.sonora.common.SharedText
 import com.kyawzinlinn.sonora.domain.model.AccountLibraryData
 import com.kyawzinlinn.sonora.domain.model.AccountProfile
+import com.kyawzinlinn.sonora.domain.model.AppError
 import com.kyawzinlinn.sonora.domain.model.AppResult
 import com.kyawzinlinn.sonora.domain.model.ArtistDetail
 import com.kyawzinlinn.sonora.domain.model.ArtistSummary
@@ -27,6 +28,9 @@ enum class SearchFilter(val label: SharedText, val params: String) {
 
 interface MusicDiscoveryRepository {
     suspend fun getHomeFeed(): AppResult<HomeFeed>
+    suspend fun getHomeFeedPage(continuation: String): AppResult<HomeFeed> = AppResult.Success(HomeFeed())
+    suspend fun resolveTikTokTrack(url: String): AppResult<SongItem> =
+        AppResult.Failure(AppError.Unknown("TikTok links are not supported here"))
     suspend fun search(query: String): AppResult<SearchResults>
     suspend fun searchCategory(
         query: String,
@@ -45,6 +49,7 @@ interface MusicDiscoveryRepository {
 
     suspend fun getPlaylistDetail(playlistId: String): AppResult<PlaylistDetail>
     suspend fun getArtistDetail(artistId: String): AppResult<ArtistDetail>
+    fun rememberTikTokCreatorVideos(artistId: String, videos: List<SongItem>) {}
     suspend fun getCategoryPage(
         browseId: String?,
         params: String?,

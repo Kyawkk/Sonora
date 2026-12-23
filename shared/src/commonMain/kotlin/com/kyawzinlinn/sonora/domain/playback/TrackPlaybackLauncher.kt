@@ -56,6 +56,7 @@ class TrackPlaybackLauncher(
     @Volatile private var pauseHistory: Boolean = false
     private var lastAutoRadioSeedId: String? = null
     private var lastRecoveredTrackId: String? = null
+    private var lastRecoveredAtMs: Long = 0L
     private var lastHandoffTrackId: String? = null
     private var lastHandoffPositionMs: Long = 0L
 
@@ -94,12 +95,15 @@ class TrackPlaybackLauncher(
                 .collect { snapshot ->
                     val current = snapshot.currentTrack ?: return@collect
                     if (snapshot.status != PlaybackStatus.ERROR || current.isLocal || current.isLiveStream) return@collect
-                    if (lastRecoveredTrackId == current.id) return@collect
+                    val nowMs = com.kyawzinlinn.sonora.common.currentTimeMillis()
+                    if (lastRecoveredTrackId == current.id && nowMs - lastRecoveredAtMs < 60_000L) return@collect
                     lastRecoveredTrackId = current.id
+                    lastRecoveredAtMs = nowMs
                     discoveryRepository.invalidateStream(current.id)
                     val remote = discoveryRepository.resolveStreamUrl(current.id, activeQuality)
                     if (remote is AppResult.Success) {
-                        val resumePos = if (lastHandoffTrackId == current.id) lastHandoffPositionMs else 0L
+                        val currentPosMs = runCatching { playbackController.positionFlow.first().positionMs }.getOrDefault(0L)
+                        val resumePos = if (lastHandoffTrackId == current.id) lastHandoffPositionMs else currentPosMs.coerceAtLeast(0L)
                         playbackController.replaceCurrentTrackUri(
                             mediaUri = remote.data,
                             positionMs = resumePos,
@@ -401,18 +405,27 @@ class TrackPlaybackLauncher(
      */
     suspend fun playFromVideoId(videoId: String): AppError? {
         val radio = (discoveryRepository.getRadio(videoId) as? AppResult.Success)?.data.orEmpty()
-        val seed = radio.firstOrNull { it.id == videoId }
+        val seed = (radio.firstOrNull { it.id == videoId }
             ?: SongItem(
                 id = videoId,
-                title = "YouTube Music",
-                artist = "",
+                title = "YouTube Video",
+                artist = "YouTube",
                 artworkUrl = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg",
-            )
+            )).let {
+            if (it.artist.startsWith("YouTube")) it
+            else it.copy(artist = if (it.artist.isNotBlank()) "YouTube • ${it.artist}" else "YouTube")
+        }
         return if (radio.isEmpty()) {
             playSong(seed)
         } else {
             playPlaylistSongs(listOf(seed) + radio.filterNot { it.id == videoId }, 0)
         }
+    }
+
+    /** Resolves a TikTok share URL and plays its audio through the active player. */
+    suspend fun playFromTikTokUrl(url: String): AppError? = when (val res = discoveryRepository.resolveTikTokTrack(url)) {
+        is AppResult.Success -> playSong(res.data)
+        is AppResult.Failure -> res.error
     }
 
     /** Plays a live radio stream on its own (no queue, no auto-radio top-up). */
@@ -424,6 +437,35 @@ class TrackPlaybackLauncher(
             publishUpcoming()
         }
         playbackController.playTrack(track)
+    }
+
+    /** Refreshes the upcoming queue after the current song to match [mood]. */
+    suspend fun steerQueueMood(mood: QueueMood): AppError? {
+        val current = playbackController.snapshot.value.currentTrack ?: return null
+        val songs = if (mood.querySuffix == null) {
+            when (val res = discoveryRepository.getRadio(current.id)) {
+                is AppResult.Success -> res.data
+                is AppResult.Failure -> return res.error
+            }
+        } else {
+            val query = listOf(current.artist, mood.querySuffix)
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+            when (val res = discoveryRepository.search(query)) {
+                is AppResult.Success -> res.data.songs
+                is AppResult.Failure -> return res.error
+            }
+        }.filterNot { it.id == current.id }
+
+        if (songs.isEmpty()) return null
+        queueMutex.withLock {
+            pendingSourceQueue = songs
+            nextPendingIndex = 0
+            lastAutoRadioSeedId = current.id
+            publishUpcoming()
+        }
+        ensureLookaheadQueue(playbackController.snapshot.value)
+        return null
     }
 
     suspend fun playNext(
@@ -523,4 +565,10 @@ class TrackPlaybackLauncher(
             )
         }
     }
+}
+
+enum class QueueMood(val label: String, val querySuffix: String?) {
+    SIMILAR("More like this", null),
+    CHILL("Chill", "chill lofi acoustic"),
+    UPBEAT("Upbeat", "upbeat energetic"),
 }

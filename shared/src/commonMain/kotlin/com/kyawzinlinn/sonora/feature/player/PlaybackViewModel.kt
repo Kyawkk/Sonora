@@ -17,6 +17,8 @@ import com.kyawzinlinn.sonora.data.network.DeezerClient
 import com.kyawzinlinn.sonora.data.network.StreamQualityRegistry
 import com.kyawzinlinn.sonora.data.preferences.PlaybackStateStore
 import com.kyawzinlinn.sonora.data.preferences.UserPreferencesRepository
+import com.kyawzinlinn.sonora.data.sponsorblock.SponsorBlockRepository
+import com.kyawzinlinn.sonora.data.sponsorblock.SponsorSegment
 import com.kyawzinlinn.sonora.domain.model.AppError
 import com.kyawzinlinn.sonora.domain.model.AppResult
 import com.kyawzinlinn.sonora.domain.model.AudioQualityConfig
@@ -68,6 +70,7 @@ class PlaybackViewModel(
     private val discoveryRepository: MusicDiscoveryRepository? = null,
     private val authManager: YouTubeAuthManager? = null,
     private val accountLibraryRepository: AccountLibraryRepository? = null,
+    private val sponsorBlockRepository: SponsorBlockRepository? = null,
 ) : ViewModel() {
 
     /** Playlist songs waiting to be loaded into the player; shown after the loaded Up next songs. */
@@ -99,6 +102,9 @@ class PlaybackViewModel(
     }
 
     private var lastObservedPositionMs: Long = 0L
+    private var sponsorBlockEnabled: Boolean = false
+    private var sponsorSegmentsForTrack: Pair<String, List<SponsorSegment>>? = null
+    private var lastSkippedSponsorKey: String? = null
 
     val snapshot: StateFlow<PlaybackSnapshot> = playbackController.snapshot
     val positionFlow: Flow<PlaybackPosition> = playbackController.positionFlow
@@ -160,8 +166,20 @@ class PlaybackViewModel(
         }
     }
 
+    private val _volume = MutableStateFlow(1f)
+    val volume: StateFlow<Float> = _volume.asStateFlow()
+
     private val _lyricsState = MutableStateFlow<LyricsUiState>(LyricsUiState.Empty)
     val lyricsState: StateFlow<LyricsUiState> = _lyricsState.asStateFlow()
+
+    val lyricsOffsets: StateFlow<Map<String, Long>> =
+        (userPreferencesRepository?.preferences?.map { it.lyricsOffsets } ?: flowOf(emptyMap()))
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    fun setLyricsOffset(trackId: String, offsetMs: Long) {
+        val repo = userPreferencesRepository ?: return
+        viewModelScope.launch { repo.setLyricsOffset(trackId, offsetMs) }
+    }
 
     /** Official square album cover resolved via Deezer when a track only has a 16:9 YouTube video thumbnail. */
     private val _enrichedArtwork = MutableStateFlow<Pair<String, String>?>(null)
@@ -266,7 +284,31 @@ class PlaybackViewModel(
             }
 
             positionFlow
-                .onEach { pos -> lastObservedPositionMs = pos.positionMs }
+                .onEach { pos ->
+                    lastObservedPositionMs = pos.positionMs
+                    val snap = snapshot.value
+                    val track = snap.currentTrack
+                    if (sponsorBlockEnabled && track != null && !track.isLocal && !track.isLiveStream) {
+                        val cached = sponsorSegmentsForTrack
+                        if (cached != null && cached.first == track.id) {
+                            val hit = cached.second.firstOrNull { seg ->
+                                pos.positionMs in seg.startMs until (seg.endMs - 300L).coerceAtLeast(seg.startMs + 1L)
+                            }
+                            if (hit != null) {
+                                val segKey = "${track.id}:${hit.startMs}"
+                                if (lastSkippedSponsorKey != segKey) {
+                                    lastSkippedSponsorKey = segKey
+                                    val duration = track.durationMs
+                                    if (duration > 0L && hit.endMs >= duration - 500L) {
+                                        skipToNext()
+                                    } else {
+                                        seekTo(hit.endMs)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 .sample(5_000L)
                 .onEach { pos ->
                     val snap = snapshot.value
@@ -291,6 +333,24 @@ class PlaybackViewModel(
                 .launchIn(viewModelScope)
         }
 
+        if (sponsorBlockRepository != null && userPreferencesRepository != null) {
+            combine(
+                userPreferencesRepository.preferences.map { it.sponsorBlockEnabled }.distinctUntilChanged(),
+                snapshot.map { it.currentTrack }.distinctUntilChangedBy { it?.id },
+            ) { enabled, track -> enabled to track }
+                .onEach { (enabled, track) ->
+                    sponsorBlockEnabled = enabled
+                    lastSkippedSponsorKey = null
+                    if (!enabled || track == null || track.isLocal || track.isLiveStream) {
+                        sponsorSegmentsForTrack = null
+                    } else {
+                        val segments = sponsorBlockRepository.getSponsorSegments(track.id)
+                        sponsorSegmentsForTrack = track.id to segments
+                    }
+                }
+                .launchIn(viewModelScope)
+        }
+
         WifiNearbyHub.incomingRemoteCommands
             .onEach { cmd ->
                 when (cmd.action) {
@@ -298,6 +358,20 @@ class PlaybackViewModel(
                     "NEXT" -> skipToNext()
                     "PREVIOUS" -> skipToPrevious()
                     "SEEK" -> seekTo(cmd.positionMs.coerceAtLeast(0L))
+                    "ADD_TO_QUEUE" -> {
+                        val id = cmd.trackId?.takeIf { it.isNotBlank() }
+                        if (id != null) {
+                            trackPlaybackLauncher?.addToQueue(
+                                SongItem(
+                                    id = id,
+                                    title = cmd.trackTitle.orEmpty(),
+                                    artist = cmd.trackArtist.orEmpty(),
+                                    artworkUrl = cmd.trackArtworkUrl,
+                                    durationMs = cmd.trackDurationMs,
+                                ),
+                            )
+                        }
+                    }
                 }
             }
             .launchIn(viewModelScope)
@@ -377,6 +451,11 @@ class PlaybackViewModel(
     fun cancelSleepTimer() = playbackController.cancelSleepTimer()
     fun setCrossfadeSeconds(seconds: Int) = playbackController.setCrossfadeSeconds(seconds)
     fun setPlaybackSpeed(speed: Float) = playbackController.setPlaybackSpeed(speed)
+    fun setVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        _volume.value = clamped
+        playbackController.setVolume(clamped)
+    }
     fun setNormalizeVolume(enabled: Boolean) {
         volumeNormalizer?.setNormalizeVolume(enabled)
     }
@@ -465,6 +544,12 @@ class PlaybackViewModel(
         }
     }
 
+    fun steerQueueMood(mood: com.kyawzinlinn.sonora.domain.playback.QueueMood) {
+        viewModelScope.launch {
+            trackPlaybackLauncher?.steerQueueMood(mood)
+        }
+    }
+
     fun sendRemoteCommand(
         ip: String,
         action: String,
@@ -477,6 +562,26 @@ class PlaybackViewModel(
                     action = action,
                     positionMs = positionMs,
                     senderId = WifiNearbyHub.instanceId,
+                ),
+            )
+        }
+    }
+
+    fun sendRemoteQueueTrack(
+        ip: String,
+        track: PlaybackTrack,
+    ) {
+        viewModelScope.launch {
+            WifiNearbyHub.sendRemoteCommandToDevice(
+                ip = ip,
+                command = RemotePlaybackCommand(
+                    action = "ADD_TO_QUEUE",
+                    senderId = WifiNearbyHub.instanceId,
+                    trackId = track.id,
+                    trackTitle = track.title,
+                    trackArtist = track.artist,
+                    trackArtworkUrl = track.artworkUrl,
+                    trackDurationMs = track.durationMs,
                 ),
             )
         }

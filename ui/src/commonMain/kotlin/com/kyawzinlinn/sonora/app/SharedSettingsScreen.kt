@@ -79,6 +79,7 @@ fun SharedSettingsScreen(repository: UserPreferencesRepository, modifier: Modifi
             onThemeModeSelected = { scope.launch { repository.setThemeMode(it) } },
             onDynamicColorChanged = { scope.launch { repository.setUseDynamicColor(it) } },
             onPureBlackChanged = { scope.launch { repository.setUsePureBlack(it) } },
+            onAnimatedAlbumArtChanged = { scope.launch { repository.setAnimatedAlbumArt(it) } },
             onOfflineModeChanged = { scope.launch { repository.setOfflineMode(it) } },
             onSponsorBlockChanged = { scope.launch { repository.setSponsorBlockEnabled(it) } },
             onCrossfadeSecondsSelected = { scope.launch { repository.setCrossfadeSeconds(it) } },
@@ -86,6 +87,7 @@ fun SharedSettingsScreen(repository: UserPreferencesRepository, modifier: Modifi
             onLyricsOverlayChanged = { scope.launch { repository.setLyricsOverlayEnabled(it) } },
             onGeniusLyricsChanged = { scope.launch { repository.setGeniusLyricsEnabled(it) } },
             onNormalizeVolumeChanged = { scope.launch { repository.setNormalizeVolume(it) } },
+            onDesktopEqPresetSelected = { scope.launch { repository.setDesktopEqPreset(it) } },
             onAutoplayRadioChanged = { scope.launch { repository.setAutoplayRadio(it) } },
             onResumeLastSessionChanged = { scope.launch { repository.setResumeLastSession(it) } },
             onAutoDownloadLikedChanged = { scope.launch { repository.setAutoDownloadLiked(it) } },
@@ -123,9 +125,14 @@ fun SharedSettingsScreen(repository: UserPreferencesRepository, modifier: Modifi
     val update by (tracker?.state ?: remember { kotlinx.coroutines.flow.MutableStateFlow(SharedUpdateState(currentVersion = SONORA_VERSION)) }).collectAsState()
     val floatingLyrics = platformSupportsFloatingLyrics()
     val platform = if (tracker == null) {
-        SettingsPlatform(playbackExtras = floatingLyricsExtras(floatingLyrics), cacheSupported = false)
+        SettingsPlatform(
+            desktopEqSupported = floatingLyrics,
+            playbackExtras = floatingLyricsExtras(floatingLyrics),
+            cacheSupported = false,
+        )
     } else {
         SettingsPlatform(
+            desktopEqSupported = floatingLyrics,
             playbackExtras = floatingLyricsExtras(floatingLyrics),
             cacheSupported = false,
             updatesPage = {

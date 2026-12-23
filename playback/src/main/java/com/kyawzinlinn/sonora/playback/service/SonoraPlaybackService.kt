@@ -3,6 +3,7 @@ package com.kyawzinlinn.sonora.playback.service
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.media.audiofx.AudioEffect
 import android.net.Uri
 import android.os.Bundle
 import androidx.annotation.OptIn
@@ -74,9 +75,35 @@ class SonoraPlaybackService : MediaLibraryService() {
     private var mediaLibrarySession: MediaLibrarySession? = null
     private var tailPlayer: ExoPlayer? = null
     private var crossfadeSeconds: Int = 0
+    private var userVolume: Float = 1f
+    private var preloadedTailMediaId: String? = null
     private var crossfadeMonitorJob: Job? = null
     private var crossfadeFadeJob: Job? = null
     private var isCrossfading: Boolean = false
+
+    private var activeControlSessionId: Int = C.AUDIO_SESSION_ID_UNSET
+
+    private fun updateAudioEffectControlSession(newSessionId: Int) {
+        if (activeControlSessionId == newSessionId) return
+        if (activeControlSessionId != C.AUDIO_SESSION_ID_UNSET && activeControlSessionId > 0) {
+            sendBroadcast(
+                Intent(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION).apply {
+                    putExtra(AudioEffect.EXTRA_AUDIO_SESSION, activeControlSessionId)
+                    putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+                },
+            )
+        }
+        if (newSessionId > 0) {
+            sendBroadcast(
+                Intent(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION).apply {
+                    putExtra(AudioEffect.EXTRA_AUDIO_SESSION, newSessionId)
+                    putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+                    putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+                },
+            )
+        }
+        activeControlSessionId = newSessionId
+    }
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -84,6 +111,7 @@ class SonoraPlaybackService : MediaLibraryService() {
         val audioAttributes = AudioAttributes.Builder()
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .setUsage(C.USAGE_MEDIA)
+            .setSpatializationBehavior(C.SPATIALIZATION_BEHAVIOR_AUTO)
             .build()
 
         val httpDataSourceFactory = DefaultHttpDataSource.Factory()
@@ -169,65 +197,90 @@ class SonoraPlaybackService : MediaLibraryService() {
             .build()
         tailPlayer = secondary
 
+        fun effectiveCrossfadeMs(): Long = if (crossfadeSeconds > 0) crossfadeSeconds * 1_000L else 2_200L
+
+        fun equalPowerGain(t: Float): Pair<Float, Float> {
+            val clamped = t.coerceIn(0f, 1f)
+            val s = clamped * clamped * (3f - 2f * clamped)
+            val angle = s * (PI / 2.0)
+            return cos(angle).toFloat().coerceIn(0f, 1f) to sin(angle).toFloat().coerceIn(0f, 1f)
+        }
+
         fun stopCrossfadeOverlap() {
             crossfadeFadeJob?.cancel()
             crossfadeFadeJob = null
             isCrossfading = false
+            preloadedTailMediaId = null
             secondary.stop()
             secondary.clearMediaItems()
-            player.volume = 1f
+            player.volume = userVolume
         }
 
         fun ensureCrossfadeMonitor() {
             crossfadeMonitorJob?.cancel()
-            if (crossfadeSeconds <= 0) {
-                stopCrossfadeOverlap()
-                return
-            }
             crossfadeMonitorJob = serviceScope.launch {
                 while (isActive) {
-                    val cfSec = crossfadeSeconds
-                    if (cfSec > 0 && !isCrossfading && player.isPlaying && !player.isCurrentMediaItemLive && player.hasNextMediaItem()) {
+                    if (!isCrossfading && player.isPlaying && !player.isCurrentMediaItemLive && player.hasNextMediaItem()) {
                         val duration = player.duration
                         val position = player.currentPosition
-                        val crossfadeMs = cfSec * 1_000L
+                        val crossfadeMs = effectiveCrossfadeMs()
                         if (duration > crossfadeMs * 2 && position >= 0L) {
                             val remaining = duration - position
-                            if (remaining in 1L..crossfadeMs) {
-                                val outgoingItem = player.currentMediaItem
-                                if (outgoingItem != null) {
-                                    isCrossfading = true
-                                    val speed = player.playbackParameters.speed
-                                    secondary.setPlaybackSpeed(speed)
-                                    secondary.volume = 1f
+                            val outgoingItem = player.currentMediaItem
+                            if (outgoingItem != null &&
+                                remaining in (crossfadeMs + 1L)..(crossfadeMs + 9_000L) &&
+                                preloadedTailMediaId != outgoingItem.mediaId
+                            ) {
+                                val preloadPos = (duration - crossfadeMs - 250L).coerceAtLeast(0L)
+                                preloadedTailMediaId = outgoingItem.mediaId
+                                secondary.volume = 0f
+                                secondary.setMediaItem(outgoingItem, preloadPos)
+                                secondary.prepare()
+                                secondary.playWhenReady = false
+                            }
+                            if (remaining in 1L..crossfadeMs && outgoingItem != null) {
+                                isCrossfading = true
+                                val speed = player.playbackParameters.speed
+                                secondary.setPlaybackSpeed(speed)
+                                secondary.volume = userVolume
+                                if (preloadedTailMediaId == outgoingItem.mediaId) {
+                                    secondary.seekTo(position)
+                                } else {
                                     secondary.setMediaItem(outgoingItem, position)
                                     secondary.prepare()
-                                    secondary.play()
+                                }
+                                secondary.play()
 
-                                    player.volume = 0.02f
-                                    player.seekToNextMediaItem()
-                                    player.play()
+                                player.volume = 0f
+                                player.seekToNextMediaItem()
+                                player.play()
 
-                                    crossfadeFadeJob?.cancel()
-                                    crossfadeFadeJob = serviceScope.launch {
-                                        val steps = (crossfadeMs / 40L).toInt().coerceIn(30, 200)
-                                        val stepDelay = (crossfadeMs / steps).coerceAtLeast(16L)
-                                        for (i in 1..steps) {
-                                            if (!player.isPlaying) {
-                                                secondary.pause()
-                                                while (isActive && !player.isPlaying && isCrossfading) {
-                                                    delay(100L)
-                                                }
-                                                if (isCrossfading && player.isPlaying) secondary.play()
+                                crossfadeFadeJob?.cancel()
+                                crossfadeFadeJob = serviceScope.launch {
+                                    val steps = (crossfadeMs / 30L).toInt().coerceIn(40, 280)
+                                    val stepDelay = (crossfadeMs / steps).coerceAtLeast(16L)
+                                    for (i in 1..steps) {
+                                        if (!player.isPlaying) {
+                                            secondary.pause()
+                                            while (isActive && !player.isPlaying && isCrossfading) {
+                                                delay(100L)
                                             }
-                                            val t = i.toFloat() / steps.toFloat()
-                                            val angle = t * (PI / 2.0)
-                                            secondary.volume = cos(angle).toFloat().coerceIn(0f, 1f)
-                                            player.volume = sin(angle).toFloat().coerceIn(0.02f, 1f)
-                                            delay(stepDelay)
+                                            if (isCrossfading && player.isPlaying) secondary.play()
                                         }
-                                        stopCrossfadeOverlap()
+                                        // Hold outgoing track at full volume briefly if incoming is still buffering.
+                                        if (i <= 6 && player.playbackState == Player.STATE_BUFFERING) {
+                                            var waitCount = 0
+                                            while (isActive && isCrossfading && player.playbackState == Player.STATE_BUFFERING && waitCount < 30) {
+                                                delay(50L)
+                                                waitCount++
+                                            }
+                                        }
+                                        val (outGain, inGain) = equalPowerGain(i.toFloat() / steps.toFloat())
+                                        secondary.volume = (outGain * userVolume).coerceIn(0f, 1f)
+                                        player.volume = (inGain * userVolume).coerceIn(0f, 1f)
+                                        delay(stepDelay)
                                     }
+                                    stopCrossfadeOverlap()
                                 }
                             }
                         }
@@ -236,18 +289,22 @@ class SonoraPlaybackService : MediaLibraryService() {
                 }
             }
         }
+        ensureCrossfadeMonitor()
 
         audioSessionHolder.updateAudioSessionId(player.audioSessionId)
+        updateAudioEffectControlSession(player.audioSessionId)
         player.addListener(
             object : Player.Listener {
                 override fun onAudioSessionIdChanged(audioSessionId: Int) {
                     audioSessionHolder.updateAudioSessionId(audioSessionId)
+                    updateAudioEffectControlSession(audioSessionId)
                 }
 
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     currentMediaId.value = mediaItem?.mediaId
                     if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && !isCrossfading) {
-                        player.volume = 1f
+                        preloadedTailMediaId = null
+                        player.volume = userVolume
                     }
                 }
 
@@ -267,6 +324,7 @@ class SonoraPlaybackService : MediaLibraryService() {
                     .add(SessionCommand(ACTION_TOGGLE_LIKE, Bundle.EMPTY))
                     .add(SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY))
                     .add(SessionCommand(ACTION_SET_CROSSFADE, Bundle.EMPTY))
+                    .add(SessionCommand(ACTION_SET_VOLUME, Bundle.EMPTY))
                     .build()
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     .setAvailableSessionCommands(sessionCommands)
@@ -286,6 +344,13 @@ class SonoraPlaybackService : MediaLibraryService() {
                 if (customCommand.customAction == ACTION_SET_CROSSFADE) {
                     crossfadeSeconds = args.getInt(EXTRA_CROSSFADE_SECONDS, 0).coerceIn(0, 12)
                     ensureCrossfadeMonitor()
+                    return immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+                if (customCommand.customAction == ACTION_SET_VOLUME) {
+                    userVolume = args.getFloat(EXTRA_USER_VOLUME, 1f).coerceIn(0f, 1f)
+                    if (!isCrossfading) {
+                        session.player.volume = userVolume
+                    }
                     return immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
                 if (customCommand.customAction == ACTION_TOGGLE_LIKE) {
@@ -502,6 +567,8 @@ class SonoraPlaybackService : MediaLibraryService() {
         private const val ACTION_TOGGLE_SHUFFLE = "com.kyawzinlinn.sonora.TOGGLE_SHUFFLE"
         const val ACTION_SET_CROSSFADE = "com.kyawzinlinn.sonora.SET_CROSSFADE"
         const val EXTRA_CROSSFADE_SECONDS = "crossfade_seconds"
+        const val ACTION_SET_VOLUME = "com.kyawzinlinn.sonora.SET_VOLUME"
+        const val EXTRA_USER_VOLUME = "user_volume"
         /** Same string the app reads in AppViewModel.handleIncomingIntent. */
         const val EXTRA_OPEN_NOW_PLAYING = "com.kyawzinlinn.sonora.OPEN_NOW_PLAYING"
     }
@@ -518,6 +585,7 @@ class SonoraPlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        updateAudioEffectControlSession(C.AUDIO_SESSION_ID_UNSET)
         crossfadeMonitorJob?.cancel()
         crossfadeFadeJob?.cancel()
         tailPlayer?.release()

@@ -31,8 +31,8 @@ object SonoraTransitions {
     // Shared-axis timing: 280 ms continuous motion with immediate overlapping fades so there is
     // never a blank flash between screens; pages are opaque (see ProvideNavAnimatedScope).
     private const val AXIS_MS = 280
-    private const val ENTER_FADE_MS = 210
-    private const val EXIT_FADE_MS = 160
+    private const val ENTER_FADE_MS = 220
+    private const val EXIT_FADE_MS = 180
     private const val SLIDE_FRACTION = 12 // subtle 1/12 width travel for calm, GPU-cheap motion
 
     // --- Push / pop between screens (shared axis X) ---------------------------------------
@@ -47,10 +47,9 @@ object SonoraTransitions {
         slideOutHorizontally(tween(AXIS_MS, easing = EmphasizedDecelerate)) { -it / SLIDE_FRACTION } +
             fadeOut(tween(EXIT_FADE_MS, easing = FastOutLinearIn))
 
-    /** Back: previous screen returns smoothly from the left (mirror of push). */
+    /** Back: previous screen returns cleanly at 1:1 scale so shared artwork lands on its exact card. */
     val pop: EnterTransition =
-        slideInHorizontally(tween(AXIS_MS, easing = EmphasizedDecelerate)) { -it / SLIDE_FRACTION } +
-            fadeIn(tween(ENTER_FADE_MS, easing = LinearOutSlowIn))
+        fadeIn(tween(ENTER_FADE_MS, easing = LinearOutSlowIn))
 
     /**
      * Back: current screen slides right, subtly scales down and fades. During the predictive back
@@ -65,9 +64,9 @@ object SonoraTransitions {
 
     /** Tabs aren't "deeper", so use a crisp crossfade with no full-screen scale jank. */
     val tabEnter: EnterTransition =
-        fadeIn(tween(170, easing = LinearOutSlowIn))
+        fadeIn(tween(190, easing = LinearOutSlowIn))
     val tabExit: ExitTransition =
-        fadeOut(tween(120, easing = FastOutLinearIn))
+        fadeOut(tween(140, easing = FastOutLinearIn))
 
     // --- Now Playing sheet ----------------------------------------------------------------
 
