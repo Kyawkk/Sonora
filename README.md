@@ -92,22 +92,22 @@ One shared codebase, the same design and features on every platform. Grab the fi
 - **Browse Moods & Genres**: Dedicated category detail pages with endless scroll pagination.
 - **Free Music**: A "Free music" shelf on Home and a **Free music** search filter, backed by the Internet Archive's Creative Commons netlabels collection. No account or key needed, and each release shows its artist and licence.
 - **Live Radio**: A curated station grid with genre chips, favorite stations, a "Now on air" card, shimmer loading skeletons, and staggered tile entrances.
-- **Shared Links**: Open `music.youtube.com` / `youtu.be` links in Sonora. A shared song appears in a sheet to **Play now** (with a related-track radio queue) or **Add to queue**, and a shared playlist opens its page. Nothing plays until you choose.
+- **Shared Links & TikTok Playback**: Open `music.youtube.com`, `youtu.be`, and shared **TikTok** video or creator channel links directly in Sonora. A shared song appears in a sheet to **Play now** (with a related-track radio queue) or **Add to queue**, and a shared playlist or TikTok creator opens its detail page. Nothing plays until you choose.
 
 ### Playback & Audio Engine
 - **Background Media3 Service**: Lifecycle-independent playback via `MediaLibraryService` and `MediaController` with Android Auto / media browse support and lock-screen / notification controls.
 - **Reliable Chunked Streaming**: Custom `ChunkedRangeDataSource` fetches `googlevideo.com` streams in bounded 512 KB byte-range chunks with `C.WAKE_MODE_NETWORK` to prevent mid-track stalls and CDN 403 errors.
 - **Audio Quality & Path Details**: Selectable **Low**, **Medium**, and **High** streaming & download quality in Settings, a live stream bitrate badge (`kbps`) in Now Playing (hidden when unavailable), and an **Audio Path** summary showing active source, bitrate, and speed.
-- **Crossfade, Gapless & Equalizer**: Configurable `0s` (Gapless with smooth 900ms equal-power micro-crossfade), `3s`, `5s`, or `8s` crossfade, volume normalization, playback speed (`0.5x`–`2.0x`), sleep timer with gentle fade-out (timed or end-of-song), and an Android studio equalizer with live frequency curve, vertical band faders, Preamp/Loudness Boost, Bass Boost, Surround Virtualizer, and presets.
-- **Interactive Queue**: Drag-to-reorder (with edge auto-scroll) and swipe-to-remove queue management, YouTube Music's real "Up next" list, lookahead pre-resolution and automatic related-track radio continuation.
+- **Seamless Gapless, Crossfade, Volume & Equalizer**: Apple Music-style `2.2s` equal-power S-curve mixing in **Gapless** mode plus `3s`, `5s`, or `8s` crossfade with user-volume preservation, a capsule-style **Volume Slider** in Now Playing and the Desktop bar, **SponsorBlock** auto-skip for non-music segments, volume normalization, playback speed (`0.5x`–`2.0x`), sleep timer with gentle fade-out, an Android studio equalizer (Preamp, Bass Boost, Surround Virtualizer, presets), and a Desktop 5-band equalizer (`BiquadEqualizer`).
+- **Interactive Queue & LAN Jam**: Drag-to-reorder and swipe-to-remove queue management, quick mood-steering pills (*More like this*, *Chill*, *Upbeat*), YouTube Music's real "Up next" list, lookahead pre-resolution, automatic related-track radio continuation, and **LAN Jam** (`Add to queue` from connected devices).
 - **Share & Song Details**: Share a song as a Sonora link that opens and offers it in the app, copy the link, or open a **Song details** page from any track's ⋮ menu.
 - **Streaming Cache & Start Radio**: An on-disk stream cache for replays and "Start radio" from any song.
 - **Notification Controls**: Media notification with Like and Shuffle actions that opens Now Playing when tapped.
 
 ### Now Playing & Synchronized Lyrics
-- **Dynamic Palette & Atmospheric Blur**: Extracts dominant/vibrant colors via `androidx.palette:palette-ktx` to tint play controls, seekbar, and equalizer bars over a smoothly crossfading blurred artwork backdrop.
+- **Dynamic Palette & Animated Atmospheric Blur**: Extracts dominant/vibrant colors via `androidx.palette:palette-ktx` to tint play controls, seekbar, and equalizer bars over a fluid, counter-drifting blurred artwork backdrop while playing (toggleable in **Settings → Appearance**), alongside smooth `2×2` mixed playlist collages.
 - **Lyrics Motion Layout & Artwork Swipe**: In compact Now Playing, toggling Lyrics smoothly shrinks and docks the album art beside the title, artist, and Like button while synced lyrics glide into view. Swipe left/right on the Now Playing artwork or MiniPlayer to skip tracks.
-- **Synced Lyrics**: Time-synced scrolling lyrics from YouTube Music, LRCLIB and lrcmux, with plain-text fallbacks, offline caching, progressive line blur, single-tap line seeking, adjustable text size, a full-screen view, playback-speed-aware timing, and a smooth skeleton-to-lyrics reveal.
+- **Synced & Romanized Lyrics**: Time-synced scrolling lyrics from YouTube Music, LRCLIB and lrcmux, with offline Hangul/Kana **Romanize** toggle, **Sync** timing offset adjustment, a **Back to current line** jump pill, plain-text fallbacks, offline caching, progressive line blur, single-tap line seeking, adjustable text size, and a full-screen view.
 - **Floating Lyrics Overlay**: Optional synced lyrics bar shown over other apps while music plays in the background (needs the "Display over other apps" permission), with animated line changes and the app's artwork-tinted design.
 - **Share Lyric Card**: Export selected lyric lines as a high-resolution (1440×1800) image card with blurred artwork, cover and the app font.
 
@@ -121,8 +121,8 @@ One shared codebase, the same design and features on every platform. Grab the fi
 - **Library, Multi-Source Import & Sharing**: Auto-generated *Most Played*, *Recently Added*, and *Offline Ready* smart mixes, custom playlists, batch multi-select in playlists, Listening Recap stats, playlist sharing via Wi-Fi radar or `.sonora` export, multi-source import (Spotify, Deezer, `.sonora`, CSV, and Wi-Fi transfer), JSON backup/restore, and local audio scanning.
 
 ### Adaptive UI, Desktop Chrome & Motion
-- **Phone, Foldable, Tablet & Desktop Layouts**: Uses `WindowSizeClass` to switch smoothly between a frosted `Haze` bottom navigation bar, a transparent blurred `NavigationRail`, and a native Desktop sidebar (`240dp`), full-width frosted `DesktopPlayerBar`, and toggleable `320dp` Queue & Lyrics side drawer — plus Desktop keyboard shortcuts (`Space`, `Esc`, `←/→` ±10s, `⌘/Ctrl+←/→`, `⌘/Ctrl+F`, `⌘/Ctrl+L`).
-- **Motion & Tactile Polish**: Progressive frosted-glass collapsing headers across Home, Library, Search, Import, and detail screens, a scroll-morphing floating `MiniPlayer`, unified `SonoraGlassSheet` bottom sheets and `SonoraAnimatedListItem` entrance animations, shimmer loading skeletons, predictive back gestures, and subtle haptic feedback.
+- **Phone, Foldable, Tablet & Desktop Layouts**: Uses `WindowSizeClass` to switch smoothly between a frosted `Haze` bottom navigation bar, a transparent blurred `NavigationRail` (with **Live Radio**), and a native Desktop sidebar (`240dp`), full-width frosted `DesktopPlayerBar`, toggleable `320dp` Queue & Lyrics side drawer, Desktop System Tray / Menu Bar mini-player, and keyboard shortcuts (`Space`, `Esc`, `←/→` ±10s, `⌘/Ctrl+←/→`, `⌘/Ctrl+F`, `⌘/Ctrl+L`, `?`).
+- **Motion, Custom Icons & Tactile Polish**: Bespoke `SonoraIcons` across navigation and Settings, capsule-style volume & seek sliders, progressive frosted-glass collapsing headers across Home, Library, Search, Import, and detail screens, a scroll-morphing floating `MiniPlayer`, unified `SonoraGlassSheet` bottom sheets and `SonoraAnimatedListItem` entrance animations, shimmer loading skeletons, predictive back gestures, and subtle haptic feedback.
 - **Home Screen Widget**: Resizable widget with a blurred artwork backdrop, thumbnail, and Like / Play-Pause / Next buttons that stay in sync with playback.
 - **Eight Languages**: English, Burmese, Vietnamese, Korean, Japanese, Thai, and Chinese (Simplified & Traditional), with in-app language switching and no restart.
 - **Themes & Settings**: Light, dark and pure-black themes, artwork-tinted backgrounds, and a redesigned Settings page that also links to the Xiaomi / HyperOS background-running permissions.
@@ -151,8 +151,8 @@ Sonora/
 
 - **Multiplatform**: Android, iOS and Desktop run the same shared screens and logic, including downloads,
   synced lyrics, Google/YouTube Music account sync, Wi-Fi playback handoff & remote control,
-  multi-source playlist import/export, share links and in-app language switching. A few platform-specific
-  extras are Android-only for now: Android Auto, the home screen widget, floating lyrics, the equalizer,
+  multi-source playlist import/export, share links, equalizer, and in-app language switching. A few platform-specific
+  extras are Android-only for now: Android Auto, the home screen widget, floating lyrics,
   and local audio scanning.
 
 - **State & UDF**: Feature `ViewModel`s expose immutable `StateFlow` UI states collected lifecycle-safely via `collectAsStateWithLifecycle()`.
