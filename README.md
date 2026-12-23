@@ -46,6 +46,7 @@ One shared codebase, the same design and features on every platform. Grab the fi
 </p>
 <p align="center">
   <img src="screenshots/phone-library.png" width="18%" alt="Phone Library" />
+  <img src="screenshots/phone-playlist.png" width="18%" alt="Phone Playlist Detail" />
   <img src="screenshots/phone-settings.png" width="18%" alt="Phone Settings" />
   <img src="screenshots/floating-lyrics.webp" width="18%" alt="Floating Lyrics Overlay" />
 </p>
@@ -54,7 +55,7 @@ One shared codebase, the same design and features on every platform. Grab the fi
 
 <p align="center">
   <img src="screenshots/tablet-home.png" width="48%" alt="Tablet Home & Live Radio" />
-  <img src="screenshots/tablet-playing-home.png" width="48%" alt="Tablet Home with Floating MiniPlayer" />
+  <img src="screenshots/tablet-search.png" width="48%" alt="Tablet Search & Moods" />
 </p>
 <p align="center">
   <img src="screenshots/tablet-now-playing.png" width="48%" alt="Tablet Two-Pane Now Playing" />
