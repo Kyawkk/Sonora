@@ -197,6 +197,7 @@ internal fun ColumnScope.AndroidPlaybackExtras(state: AppPreferences, actions: S
 @Composable
 internal fun ColumnScope.AndroidStorageExtras(actions: SettingsActions) {
     val context = LocalContext.current
+    val restartMessage = stringResource(R.string.settings_stream_cache_restart)
     var streamCacheMb by remember { mutableStateOf(com.kyawzinlinn.sonora.playback.StreamCache.maxMb(context)) }
     ChoiceRow(
         title = stringResource(R.string.settings_stream_cache),
@@ -211,7 +212,7 @@ internal fun ColumnScope.AndroidStorageExtras(actions: SettingsActions) {
             streamCacheMb = mb
             com.kyawzinlinn.sonora.playback.StreamCache.setMaxMb(context, mb)
             if (mb == 0) com.kyawzinlinn.sonora.playback.StreamCache.clear(context)
-            actions.onShowMessage(context.getString(R.string.settings_stream_cache_restart))
+            actions.onShowMessage(restartMessage)
         },
     )
 }

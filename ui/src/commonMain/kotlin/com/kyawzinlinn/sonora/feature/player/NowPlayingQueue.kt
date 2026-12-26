@@ -10,6 +10,7 @@ import com.kyawzinlinn.sonora.core.designsystem.resources.player_remove_from_que
 import com.kyawzinlinn.sonora.core.designsystem.resources.player_up_next
 import com.kyawzinlinn.sonora.core.designsystem.resources.queue_drag_to_reorder
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.ui.semantics.contentDescription
@@ -179,6 +180,7 @@ fun QueuePane(
     onRemoveUpcoming: (Int) -> Unit = {},
     onMoveUpcoming: (Int, Int) -> Unit = { _, _ -> },
     onClearUpNext: (() -> Unit)? = null,
+    showCurrentTrack: Boolean = true,
 ) {
     if (queue.isEmpty() && upcoming.isEmpty()) {
         EmptyState(
@@ -218,8 +220,13 @@ fun QueuePane(
 
     val listState = rememberLazyListState()
     // Open on the song that's playing (history above it is one scroll away).
-    LaunchedEffect(Unit) {
-        listState.scrollToItem(index = (safeCurrent + if (safeCurrent > 0) 1 else 0).coerceAtLeast(0))
+    LaunchedEffect(showCurrentTrack) {
+        val targetIndex = if (showCurrentTrack) {
+            (safeCurrent + if (safeCurrent > 0) 1 else 0).coerceAtLeast(0)
+        } else {
+            0
+        }
+        listState.scrollToItem(index = targetIndex)
     }
 
     val haptics = LocalHapticFeedback.current
@@ -383,14 +390,15 @@ fun QueuePane(
             .then(edgeSourceModifier)
             .verticalFadingEdge(listState = listState, topEdgeLength = 44.dp, bottomEdgeLength = 44.dp),
     ) {
-        if (queue.isEmpty()) upNextHeader()
-        if (safeCurrent > 0) {
+        if (queue.isEmpty() || !showCurrentTrack) upNextHeader()
+        if (showCurrentTrack && safeCurrent > 0) {
             item(key = "hdr_history", contentType = "queue_header") {
                 QueueHeader(title = stringResource(Res.string.player_history), modifier = Modifier.animateItem())
             }
         }
         entries.forEachIndexed { index, entry ->
-            if (index == safeCurrent) {
+            if (!showCurrentTrack && index <= safeCurrent) return@forEachIndexed
+            if (showCurrentTrack && index == safeCurrent) {
                 item(key = "hdr_now", contentType = "queue_header") {
                     QueueHeader(title = stringResource(Res.string.player_now_playing), modifier = Modifier.animateItem())
                 }
@@ -429,6 +437,31 @@ fun QueuePane(
                 }
             }
             if (index == safeCurrent) upNextHeader()
+        }
+        if (loadedUpNext > 0 && upcoming.isNotEmpty()) {
+            item(key = "upcoming_source_divider", contentType = "queue_sub_header") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = SonoraSpacing.lg, vertical = SonoraSpacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
+                ) {
+                    androidx.compose.material3.HorizontalDivider(
+                        modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    )
+                    Text(
+                        text = "Continuing from playlist",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                    )
+                    androidx.compose.material3.HorizontalDivider(
+                        modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    )
+                }
+            }
         }
         // The rest of the playlist, loaded into the player a few songs at a time as it plays.
         upcoming.forEachIndexed { pos, song ->
@@ -636,6 +669,7 @@ private fun QueueMoodFilterRow(modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .horizontalScroll(androidx.compose.foundation.rememberScrollState())
             .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
         horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
     ) {

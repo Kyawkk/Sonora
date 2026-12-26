@@ -66,8 +66,9 @@ class DownloadTrackWorker @AssistedInject constructor(
             }
         }
 
-        val targetFile = File(downloadsDir, "$trackId.m4a")
-        val partFile = File(downloadsDir, "$trackId.m4a.part")
+        val safeTrackId = trackId.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val targetFile = File(downloadsDir, "$safeTrackId.m4a")
+        val partFile = File(downloadsDir, "$safeTrackId.m4a.part")
 
         try {
             val outcome = downloadStreamToFile(
@@ -99,6 +100,16 @@ class DownloadTrackWorker @AssistedInject constructor(
                         updateStatus(existing, DownloadStatus.FAILED, 0, 0L, outcome.totalBytes, null)
                         return@withContext Result.failure()
                     }
+                    runCatching {
+                        offlineLyricsStore.prefetchIfMissing(
+                            trackId = trackId,
+                            title = existing.title,
+                            artist = existing.artist,
+                            durationMs = existing.durationMs,
+                            lyricsRepository = lyricsRepository,
+                        )
+                        offlineArtworkStore.prefetchIfMissing(trackId, existing.artworkUrl)
+                    }
                     updateStatus(
                         existing = existing,
                         status = DownloadStatus.COMPLETED,
@@ -107,14 +118,6 @@ class DownloadTrackWorker @AssistedInject constructor(
                         totalBytes = if (outcome.totalBytes > 0L) outcome.totalBytes else outcome.downloadedBytes,
                         localPath = targetFile.absolutePath,
                     )
-                    offlineLyricsStore.prefetchIfMissing(
-                        trackId = trackId,
-                        title = existing.title,
-                        artist = existing.artist,
-                        durationMs = existing.durationMs,
-                        lyricsRepository = lyricsRepository,
-                    )
-                    offlineArtworkStore.prefetchIfMissing(trackId, existing.artworkUrl)
                     Result.success()
                 }
             }

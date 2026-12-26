@@ -1,6 +1,8 @@
 package com.kyawzinlinn.sonora.feature.detail
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -32,10 +34,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -54,6 +60,7 @@ import com.kyawzinlinn.sonora.ui.components.SonoraGlassStyle
 import com.kyawzinlinn.sonora.ui.components.contentGutterFor
 import com.kyawzinlinn.sonora.ui.components.sonoraTopBarGlass
 import com.kyawzinlinn.sonora.ui.motion.sharedArtwork
+import com.kyawzinlinn.sonora.ui.motion.sharedTitle
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -81,12 +88,14 @@ fun DetailTwoPaneScaffold(
     onRefresh: (() -> Unit)? = null,
     isRefreshing: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
+    heroStyle: Boolean = false,
     actionsContent: @Composable () -> Unit,
     /** Extra pinned content under the actions (for example an About text). */
     sidePaneExtra: @Composable () -> Unit = {},
     listContent: LazyListScope.() -> Unit,
 ) {
     val accent = LocalDetailAccentColor.current.takeOrElse { MaterialTheme.colorScheme.primary }
+    val bg = MaterialTheme.colorScheme.background
     val topBarHaze = rememberHazeState()
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val glassAfterPx = with(androidx.compose.ui.platform.LocalDensity.current) { 36.dp.toPx() }
@@ -99,58 +108,148 @@ fun DetailTwoPaneScaffold(
                     modifier = Modifier
                         .width(DetailSidePaneWidth)
                         .fillMaxSize()
-                        .statusBarsPadding()
+                        .then(if (heroStyle) Modifier else Modifier.statusBarsPadding())
                         .verticalScroll(rememberScrollState())
                         .padding(bottom = SonoraSpacing.lg + LocalMiniPlayerBottomPadding.current),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Spacer(Modifier.height(56.dp))
-                    Spacer(Modifier.height(SonoraSpacing.xs))
-                    val coverModifier = Modifier
-                        .sharedArtwork(sharedKey, artworkShape)
-                        .shadow(
-                            elevation = 28.dp,
-                            shape = artworkShape,
-                            ambientColor = accent,
-                            spotColor = accent,
-                        )
-                    if (artworkUrl.isNullOrBlank() && collageArtworkUrls.size >= 4) {
-                        SmoothMixedArtworkCollage(
-                            urls = collageArtworkUrls,
-                            size = artworkSize,
-                            shape = artworkShape,
-                            modifier = coverModifier,
-                        )
+                    if (heroStyle) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(310.dp + statusBarTop),
+                        ) {
+                            val coverModifier = Modifier
+                                .fillMaxSize()
+                                .sharedArtwork(sharedKey, androidx.compose.ui.graphics.RectangleShape)
+                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                .drawWithCache {
+                                    val vFade = Brush.verticalGradient(
+                                        0.0f to Color.Black,
+                                        0.50f to Color.Black,
+                                        0.82f to Color.Black.copy(alpha = 0.35f),
+                                        1.0f to Color.Transparent,
+                                    )
+                                    val hFade = Brush.horizontalGradient(
+                                        0.0f to Color.Black,
+                                        0.86f to Color.Black,
+                                        1.0f to Color.Transparent,
+                                    )
+                                    onDrawWithContent {
+                                        drawContent()
+                                        drawRect(brush = vFade, blendMode = BlendMode.DstIn)
+                                        drawRect(brush = hFade, blendMode = BlendMode.DstIn)
+                                    }
+                                }
+                            if (artworkUrl.isNullOrBlank() && collageArtworkUrls.size >= 4) {
+                                SmoothMixedArtworkCollage(
+                                    urls = collageArtworkUrls,
+                                    size = 440.dp,
+                                    shape = androidx.compose.ui.graphics.RectangleShape,
+                                    fillContainer = true,
+                                    modifier = coverModifier,
+                                )
+                            } else {
+                                ArtworkThumbnail(
+                                    imageUrl = artworkUrl,
+                                    contentDescription = title,
+                                    size = 440.dp,
+                                    shape = androidx.compose.ui.graphics.RectangleShape,
+                                    modifier = coverModifier,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(100.dp)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            0f to Color.Black.copy(alpha = 0.34f),
+                                            1f to Color.Transparent,
+                                        ),
+                                    ),
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = SonoraSpacing.lg, vertical = SonoraSpacing.sm),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.headlineMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = (-0.3).sp,
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.sharedTitle(sharedKey),
+                                )
+                                if (!subtitle.isNullOrBlank()) {
+                                    Text(
+                                        text = subtitle,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    )
+                                }
+                            }
+                        }
                     } else {
-                        ArtworkThumbnail(
-                            imageUrl = artworkUrl,
-                            contentDescription = title,
-                            size = artworkSize,
-                            shape = artworkShape,
-                            modifier = coverModifier,
-                        )
-                    }
-                    Spacer(Modifier.height(SonoraSpacing.md))
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.3).sp,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = SonoraSpacing.lg),
-                    )
-                    if (!subtitle.isNullOrBlank()) {
+                        Spacer(Modifier.height(56.dp))
+                        Spacer(Modifier.height(SonoraSpacing.xs))
+                        val coverModifier = Modifier
+                            .sharedArtwork(sharedKey, artworkShape)
+                            .shadow(
+                                elevation = 28.dp,
+                                shape = artworkShape,
+                                ambientColor = accent,
+                                spotColor = accent,
+                            )
+                        if (artworkUrl.isNullOrBlank() && collageArtworkUrls.size >= 4) {
+                            SmoothMixedArtworkCollage(
+                                urls = collageArtworkUrls,
+                                size = artworkSize,
+                                shape = artworkShape,
+                                modifier = coverModifier,
+                            )
+                        } else {
+                            ArtworkThumbnail(
+                                imageUrl = artworkUrl,
+                                contentDescription = title,
+                                size = artworkSize,
+                                shape = artworkShape,
+                                modifier = coverModifier,
+                            )
+                        }
+                        Spacer(Modifier.height(SonoraSpacing.md))
                         Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = title,
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.3).sp,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = SonoraSpacing.lg, vertical = 4.dp),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .padding(horizontal = SonoraSpacing.lg)
+                                .sharedTitle(sharedKey),
                         )
+                        if (!subtitle.isNullOrBlank()) {
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = SonoraSpacing.lg, vertical = 4.dp),
+                            )
+                        }
                     }
                     Spacer(Modifier.height(SonoraSpacing.sm))
                     Box(modifier = Modifier.padding(horizontal = SonoraSpacing.sm)) { actionsContent() }

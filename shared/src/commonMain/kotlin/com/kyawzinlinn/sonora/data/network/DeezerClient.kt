@@ -1,5 +1,6 @@
 package com.kyawzinlinn.sonora.data.network
 
+import com.kyawzinlinn.sonora.common.SimpleLock
 import com.kyawzinlinn.sonora.common.runCatchingCancellable
 import com.kyawzinlinn.sonora.data.importexport.CsvTrackRow
 import com.kyawzinlinn.sonora.domain.model.AppError
@@ -13,6 +14,7 @@ class DeezerClient(
     private val httpTransport: HttpTransport? = null,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+    private val cacheLock = SimpleLock()
     private val artworkCache = mutableMapOf<String, String?>()
 
     fun isDeezerUrl(input: String): Boolean {
@@ -100,9 +102,10 @@ class DeezerClient(
         if (cleanTitle.isBlank()) return null
 
         val cacheKey = "${cleanTitle.lowercase()}|${cleanArtist.lowercase()}"
-        if (artworkCache.containsKey(cacheKey)) {
-            return artworkCache[cacheKey]
+        val cached = cacheLock.withLock {
+            if (artworkCache.containsKey(cacheKey)) true to artworkCache[cacheKey] else null
         }
+        if (cached != null) return cached.second
 
         val query = listOf(cleanTitle, cleanArtist).filter { it.isNotBlank() }.joinToString(" ")
         val url = "https://api.deezer.com/search?q=${encodeQueryComponent(query)}&limit=5"
@@ -143,10 +146,12 @@ class DeezerClient(
             }.getOrNull()?.takeIf { it.isNotBlank() }
         }
 
-        if (artworkCache.size >= MAX_CACHE_SIZE) {
-            artworkCache.clear()
+        cacheLock.withLock {
+            if (artworkCache.size >= MAX_CACHE_SIZE) {
+                artworkCache.clear()
+            }
+            artworkCache[cacheKey] = bestCover
         }
-        artworkCache[cacheKey] = bestCover
         return bestCover
     }
 

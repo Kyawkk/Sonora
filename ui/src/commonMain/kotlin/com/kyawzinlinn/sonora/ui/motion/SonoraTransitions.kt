@@ -30,9 +30,9 @@ object SonoraTransitions {
 
     // Shared-axis timing: 280 ms continuous motion with immediate overlapping fades so there is
     // never a blank flash between screens; pages are opaque (see ProvideNavAnimatedScope).
-    private const val AXIS_MS = 280
-    private const val ENTER_FADE_MS = 220
-    private const val EXIT_FADE_MS = 180
+    private const val AXIS_MS = 320
+    private const val ENTER_FADE_MS = 260
+    private const val EXIT_FADE_MS = 210
     private const val SLIDE_FRACTION = 12 // subtle 1/12 width travel for calm, GPU-cheap motion
 
     // --- Push / pop between screens (shared axis X) ---------------------------------------

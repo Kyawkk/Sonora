@@ -34,8 +34,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.SurroundSound
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -46,9 +48,20 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import com.kyawzinlinn.sonora.ui.components.sonoraTopBarGlass
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -86,6 +99,8 @@ import com.kyawzinlinn.sonora.playback.equalizer.EqualizerBandUi
 import com.kyawzinlinn.sonora.playback.equalizer.EqualizerPreset
 import com.kyawzinlinn.sonora.playback.equalizer.EqualizerState
 import com.kyawzinlinn.sonora.playback.equalizer.SonoraEqualizerManager
+import com.kyawzinlinn.sonora.playback.model.AudioDspSettings
+import com.kyawzinlinn.sonora.playback.model.AudioSignalHolder
 import com.kyawzinlinn.sonora.ui.components.LocalMiniPlayerBottomPadding
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.StateFlow
@@ -159,9 +174,37 @@ fun EqualizerScreen(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    val haze = rememberHazeState()
+    val scrollState = rememberScrollState()
+    val density = LocalDensity.current
+    val glassAfterPx = with(density) { 40.dp.toPx() }
+    var headerHeight by remember { mutableStateOf(64.dp) }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        EqualizerContent(
+            state = state,
+            onPresetClick = viewModel::applyPreset,
+            onBandChange = viewModel::setBandLevel,
+            onBassBoostChange = viewModel::setBassBoost,
+            onVirtualizerChange = viewModel::setVirtualizer,
+            onLoudnessChange = viewModel::setLoudnessGainDb,
+            onSpatialModeChange = viewModel::setSpatialModeEnabled,
+            onResetClick = viewModel::reset,
+            onOpenSystemAudioEffects = openSystemAudioEffects,
+            scrollState = scrollState,
+            topPadding = headerHeight,
+            modifier = Modifier.hazeSource(haze),
+        )
         TopAppBar(
             title = { Text(stringResource(R.string.equalizer_title)) },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .sonoraTopBarGlass(
+                    hazeState = haze,
+                    scrollProgressProvider = { scrollState.value / glassAfterPx },
+                )
+                .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
             navigationIcon = {
                 IconButton(onClick = onBackClick) {
                     Icon(
@@ -186,16 +229,6 @@ fun EqualizerScreen(
                 }
             },
         )
-        EqualizerContent(
-            state = state,
-            onPresetClick = viewModel::applyPreset,
-            onBandChange = viewModel::setBandLevel,
-            onBassBoostChange = viewModel::setBassBoost,
-            onVirtualizerChange = viewModel::setVirtualizer,
-            onLoudnessChange = viewModel::setLoudnessGainDb,
-            onSpatialModeChange = viewModel::setSpatialModeEnabled,
-            onOpenSystemAudioEffects = openSystemAudioEffects,
-        )
     }
 }
 
@@ -209,8 +242,15 @@ internal fun EqualizerContent(
     onLoudnessChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     onSpatialModeChange: (Boolean) -> Unit = {},
+    onResetClick: () -> Unit = {},
     onOpenSystemAudioEffects: () -> Unit = {},
+    scrollState: androidx.compose.foundation.ScrollState = rememberScrollState(),
+    topPadding: androidx.compose.ui.unit.Dp = SonoraSpacing.xs,
 ) {
+    val signalInfo by AudioSignalHolder.signalInfo.collectAsStateWithLifecycle()
+    val karaokeState by AudioDspSettings.karaokeState.collectAsStateWithLifecycle()
+    var channelBalance by remember { androidx.compose.runtime.mutableFloatStateOf(AudioDspSettings.channelBalance) }
+    var monoAudio by remember { androidx.compose.runtime.mutableStateOf(AudioDspSettings.monoAudio) }
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
@@ -229,10 +269,53 @@ internal fun EqualizerContent(
             modifier = Modifier
                 .widthIn(max = SonoraSpacing.contentMaxWidth)
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .navigationBarsPadding()
-                .padding(top = SonoraSpacing.xs, bottom = SonoraSpacing.lg + LocalMiniPlayerBottomPadding.current),
+                .padding(top = topPadding + SonoraSpacing.xs, bottom = SonoraSpacing.lg + LocalMiniPlayerBottomPadding.current),
         ) {
+            // Live Audiophile Signal Path status bar
+            val sig = signalInfo
+            val signalSummary = buildList {
+                sig?.codec?.let { add(it) }
+                sig?.bitrateKbps?.let { add("$it kbps") }
+                sig?.sampleRateHz?.let { hz ->
+                    val khz = (hz / 100f).roundToInt() / 10f
+                    add(if (khz % 1f == 0f) "${khz.toInt()} kHz" else "$khz kHz")
+                }
+                add(sig?.outputFormat ?: "32-bit Float PCM")
+            }.joinToString(" · ")
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SonoraSpacing.md),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.HighQuality,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = signalSummary,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(SonoraSpacing.sm))
+
             // Spatial Surround & System Dolby Atmos card
             Surface(
                 modifier = Modifier
@@ -352,11 +435,28 @@ internal fun EqualizerContent(
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        Text(
-                            text = "${formatDb(state.minLevelDb)} .. ${formatDb(state.maxLevelDb)}",
-                            style = MaterialTheme.typography.labelSmall.tabularNums(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
+                        ) {
+                            Text(
+                                text = "${formatDb(state.minLevelDb)} .. ${formatDb(state.maxLevelDb)}",
+                                style = MaterialTheme.typography.labelSmall.tabularNums(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Surface(
+                                onClick = onResetClick,
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ) {
+                                Text(
+                                    text = "Flat",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(SonoraSpacing.sm))
@@ -446,6 +546,97 @@ internal fun EqualizerContent(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(SonoraSpacing.md))
+
+            // Audiophile Stereo & Output DSP card
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SonoraSpacing.md),
+                shape = SonoraShapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+            ) {
+                val balPct = (channelBalance * 100f).roundToInt()
+                val balLabel = when {
+                    balPct == 0 -> "Center"
+                    balPct < 0 -> "L ${-balPct}%"
+                    else -> "R $balPct%"
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(SonoraSpacing.md),
+                    verticalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
+                ) {
+                    Text(
+                        text = "Audiophile Output & Balance",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    EffectSliderRow(
+                        icon = Icons.Rounded.Tune,
+                        title = "Channel Balance",
+                        valueLabel = balLabel,
+                        value = ((channelBalance + 1f) / 2f).coerceIn(0f, 1f),
+                        enabled = true,
+                        onValueChange = { norm ->
+                            val raw = norm * 2f - 1f
+                            val snapped = if (kotlin.math.abs(raw) < 0.04f) 0f else raw
+                            channelBalance = snapped
+                            AudioDspSettings.channelBalance = snapped
+                        },
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Mono Downmix",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Combine L/R channels before balance",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = monoAudio,
+                            onCheckedChange = { next ->
+                                monoAudio = next
+                                AudioDspSettings.monoAudio = next
+                            },
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Karaoke Vocal Cut",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Attenuate center vocals in real time",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = karaokeState.enabled,
+                            onCheckedChange = AudioDspSettings::setKaraokeEnabled,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -518,6 +709,7 @@ private fun EqualizerResponseCurve(
             style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round),
         )
         points.forEach { pt ->
+            drawCircle(color = accent.copy(alpha = 0.24f), radius = 8.dp.toPx(), center = pt)
             drawCircle(color = accent, radius = 4.dp.toPx(), center = pt)
         }
     }

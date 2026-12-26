@@ -235,7 +235,6 @@ fun RadioStationTile(
         label = "radioTilePress",
     )
 
-    val cardHaze = rememberHazeState()
     Column(
         modifier = modifier
             .graphicsLayer {
@@ -250,8 +249,7 @@ fun RadioStationTile(
                 isPlaying = isPlaying,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .hazeSource(state = cardHaze),
+                    .aspectRatio(1f),
             )
             // Top-start: LIVE (pulsing red when it's the one playing).
             Box(
@@ -300,11 +298,7 @@ fun RadioStationTile(
                         .padding(14.dp)
                         .size(32.dp)
                         .clip(CircleShape)
-                        .hazeEffect(
-                            state = cardHaze,
-                            style = HazeMaterials.thin(),
-                        )
-                        .background(Color.Black.copy(alpha = 0.20f)),
+                        .background(Color.Black.copy(alpha = 0.42f)),
                 ) {
                     Icon(
                         imageVector = if (station.isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,

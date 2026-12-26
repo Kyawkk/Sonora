@@ -158,6 +158,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun onFullBleedNowPlayingChanged(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setFullBleedNowPlaying(enabled)
+        }
+    }
+
     fun onOfflineModeChanged(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setOfflineMode(enabled)
@@ -187,6 +193,18 @@ class SettingsViewModel @Inject constructor(
     fun onNormalizeVolumeChanged(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setNormalizeVolume(enabled)
+        }
+    }
+
+    fun onChannelBalanceChanged(balance: Float) {
+        viewModelScope.launch {
+            preferencesRepository.setChannelBalance(balance)
+        }
+    }
+
+    fun onMonoAudioChanged(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setMonoAudio(enabled)
         }
     }
 

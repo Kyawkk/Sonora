@@ -24,7 +24,7 @@ fun Modifier.sonoraPressScale(
     pressedScale: Float = 0.96f,
 ): Modifier {
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (isPressed) pressedScale else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -33,8 +33,9 @@ fun Modifier.sonoraPressScale(
         label = "sonoraPressScale",
     )
     return this.graphicsLayer {
-        scaleX = scale
-        scaleY = scale
+        val s = scaleState.value
+        scaleX = s
+        scaleY = s
     }
 }
 

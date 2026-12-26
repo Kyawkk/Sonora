@@ -127,7 +127,8 @@ class SharedDownloadRepository(
     }
 
     private fun start(song: SongItem, unmeteredOnly: Boolean) {
-        val job = scope.launch {
+        var job: Job? = null
+        job = scope.launch {
             try {
                 slots.withPermit { download(song, unmeteredOnly) }
             } catch (e: CancellationException) {
@@ -136,7 +137,9 @@ class SharedDownloadRepository(
                 logWarn("Sonora.Download", "Download failed for ${song.id}", e)
                 markFailed(song)
             } finally {
-                lock.withLock { jobs.remove(song.id) }
+                lock.withLock {
+                    if (jobs[song.id] === job) jobs.remove(song.id)
+                }
             }
         }
         lock.withLock { jobs.put(song.id, job) }?.cancel()
@@ -187,6 +190,9 @@ class SharedDownloadRepository(
                     header("Range", "bytes=$done-$last")
                 }
                 val status = response.status.value
+                if (status == 403 || status == 410) {
+                    discovery.invalidateStream(song.id)
+                }
                 check(status == 200 || status == 206) { "HTTP $status" }
                 val bytes = response.bodyAsBytes()
                 check(bytes.isNotEmpty()) { "Empty chunk" }

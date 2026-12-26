@@ -200,6 +200,7 @@ fun CategoryDetailScreen(
                         onBackClick = onBackClick,
                         isRefreshing = isRefreshing,
                         onRefresh = viewModel::refresh,
+                        heroStyle = collageUrls.size >= 4 || !backdropArtwork.isNullOrBlank(),
                         // Play all / Shuffle / Download only make sense when the page has songs;
                         // pages made only of playlists (e.g. "Party") show no buttons at all.
                         hasActions = state.songs.isNotEmpty(),

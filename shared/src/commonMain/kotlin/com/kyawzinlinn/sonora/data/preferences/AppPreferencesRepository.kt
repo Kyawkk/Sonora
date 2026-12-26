@@ -5,11 +5,13 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.kyawzinlinn.sonora.core.designsystem.theme.ThemeModeConfig
 import com.kyawzinlinn.sonora.domain.model.AudioQualityConfig
+import com.kyawzinlinn.sonora.playback.model.AudioDspSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
@@ -20,10 +22,19 @@ data class AppPreferences(
     val useDynamicColor: Boolean = false,
     val usePureBlack: Boolean = false,
     val animatedAlbumArt: Boolean = true,
+    val fullBleedNowPlaying: Boolean = false,
     val offlineMode: Boolean = false,
     val sponsorBlockEnabled: Boolean = false,
     val crossfadeSeconds: Int = 0,
     val normalizeVolume: Boolean = false,
+    /** Stereo left/right balance (-1f = full left, 0f = center, +1f = full right). */
+    val channelBalance: Float = 0f,
+    /** Downmix stereo playback to mono before channel balance. */
+    val monoAudio: Boolean = false,
+    /** Headphone crossfeed amount (0f = off, 0.18f = subtle, 0.28f = natural, 0.40f = wide). */
+    val crossfeedAmount: Float = 0f,
+    /** Soft-knee true-peak limiter above -0.7 dBFS to prevent clipping. */
+    val peakLimiterEnabled: Boolean = true,
     val desktopEqPreset: com.kyawzinlinn.sonora.playback.DesktopEqPreset = com.kyawzinlinn.sonora.playback.DesktopEqPreset.FLAT,
     val audioQuality: AudioQualityConfig = AudioQualityConfig.HIGH,
     val showAudioQualityBadge: Boolean = false,
@@ -72,10 +83,15 @@ interface UserPreferencesRepository {
     suspend fun setUseDynamicColor(enabled: Boolean)
     suspend fun setUsePureBlack(enabled: Boolean)
     suspend fun setAnimatedAlbumArt(enabled: Boolean) {}
+    suspend fun setFullBleedNowPlaying(enabled: Boolean) {}
     suspend fun setOfflineMode(enabled: Boolean)
     suspend fun setSponsorBlockEnabled(enabled: Boolean)
     suspend fun setCrossfadeSeconds(seconds: Int)
     suspend fun setNormalizeVolume(enabled: Boolean)
+    suspend fun setChannelBalance(balance: Float) {}
+    suspend fun setMonoAudio(enabled: Boolean) {}
+    suspend fun setCrossfeedAmount(amount: Float) {}
+    suspend fun setPeakLimiterEnabled(enabled: Boolean) {}
     suspend fun setDesktopEqPreset(preset: com.kyawzinlinn.sonora.playback.DesktopEqPreset) {}
     suspend fun setAudioQuality(quality: AudioQualityConfig)
     suspend fun setShowAudioQualityBadge(enabled: Boolean)
@@ -106,10 +122,15 @@ class AppPreferencesRepository(
         val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
         val USE_PURE_BLACK = booleanPreferencesKey("use_pure_black")
         val ANIMATED_ALBUM_ART = booleanPreferencesKey("animated_album_art")
+        val FULL_BLEED_NOW_PLAYING = booleanPreferencesKey("full_bleed_now_playing")
         val OFFLINE_MODE = booleanPreferencesKey("offline_mode")
         val SPONSOR_BLOCK = booleanPreferencesKey("sponsor_block_enabled")
         val CROSSFADE_SECONDS = intPreferencesKey("crossfade_seconds")
         val NORMALIZE_VOLUME = booleanPreferencesKey("normalize_volume")
+        val CHANNEL_BALANCE = floatPreferencesKey("channel_balance")
+        val MONO_AUDIO = booleanPreferencesKey("mono_audio")
+        val CROSSFEED_AMOUNT = floatPreferencesKey("crossfeed_amount")
+        val PEAK_LIMITER_ENABLED = booleanPreferencesKey("peak_limiter_enabled")
         val DESKTOP_EQ_PRESET = stringPreferencesKey("desktop_eq_preset")
         val AUDIO_QUALITY = stringPreferencesKey("audio_quality")
         val SHOW_AUDIO_QUALITY_BADGE = booleanPreferencesKey("show_audio_quality_badge")
@@ -140,15 +161,31 @@ class AppPreferencesRepository(
             runCatchingCancellable { AudioQualityConfig.valueOf(raw) }.getOrNull()
         } ?: AudioQualityConfig.HIGH
 
+        val channelBalance = (prefs[Keys.CHANNEL_BALANCE] ?: 0f).coerceIn(-1f, 1f)
+        val monoAudio = prefs[Keys.MONO_AUDIO] ?: false
+        val normalizeVolume = prefs[Keys.NORMALIZE_VOLUME] ?: false
+        val crossfeedAmount = (prefs[Keys.CROSSFEED_AMOUNT] ?: 0f).coerceIn(0f, 0.5f)
+        val peakLimiterEnabled = prefs[Keys.PEAK_LIMITER_ENABLED] ?: true
+        AudioDspSettings.channelBalance = channelBalance
+        AudioDspSettings.monoAudio = monoAudio
+        AudioDspSettings.normalizeVolume = normalizeVolume
+        AudioDspSettings.crossfeedAmount = crossfeedAmount
+        AudioDspSettings.peakLimiterEnabled = peakLimiterEnabled
+
         AppPreferences(
             themeMode = mode,
             useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: false,
             usePureBlack = prefs[Keys.USE_PURE_BLACK] ?: false,
             animatedAlbumArt = prefs[Keys.ANIMATED_ALBUM_ART] ?: true,
+            fullBleedNowPlaying = prefs[Keys.FULL_BLEED_NOW_PLAYING] ?: false,
             offlineMode = prefs[Keys.OFFLINE_MODE] ?: false,
             sponsorBlockEnabled = prefs[Keys.SPONSOR_BLOCK] ?: false,
             crossfadeSeconds = (prefs[Keys.CROSSFADE_SECONDS] ?: 0).coerceIn(0, 12),
-            normalizeVolume = prefs[Keys.NORMALIZE_VOLUME] ?: false,
+            normalizeVolume = normalizeVolume,
+            channelBalance = channelBalance,
+            monoAudio = monoAudio,
+            crossfeedAmount = crossfeedAmount,
+            peakLimiterEnabled = peakLimiterEnabled,
             desktopEqPreset = prefs[Keys.DESKTOP_EQ_PRESET]?.let { raw ->
                 runCatchingCancellable { com.kyawzinlinn.sonora.playback.DesktopEqPreset.valueOf(raw) }.getOrNull()
             } ?: com.kyawzinlinn.sonora.playback.DesktopEqPreset.FLAT,
@@ -191,6 +228,10 @@ class AppPreferencesRepository(
         dataStore.edit { it[Keys.ANIMATED_ALBUM_ART] = enabled }
     }
 
+    override suspend fun setFullBleedNowPlaying(enabled: Boolean) {
+        dataStore.edit { it[Keys.FULL_BLEED_NOW_PLAYING] = enabled }
+    }
+
     override suspend fun setOfflineMode(enabled: Boolean) {
         dataStore.edit { it[Keys.OFFLINE_MODE] = enabled }
     }
@@ -204,7 +245,30 @@ class AppPreferencesRepository(
     }
 
     override suspend fun setNormalizeVolume(enabled: Boolean) {
+        AudioDspSettings.normalizeVolume = enabled
         dataStore.edit { it[Keys.NORMALIZE_VOLUME] = enabled }
+    }
+
+    override suspend fun setChannelBalance(balance: Float) {
+        val clamped = balance.coerceIn(-1f, 1f)
+        AudioDspSettings.channelBalance = clamped
+        dataStore.edit { it[Keys.CHANNEL_BALANCE] = clamped }
+    }
+
+    override suspend fun setMonoAudio(enabled: Boolean) {
+        AudioDspSettings.monoAudio = enabled
+        dataStore.edit { it[Keys.MONO_AUDIO] = enabled }
+    }
+
+    override suspend fun setCrossfeedAmount(amount: Float) {
+        val clamped = amount.coerceIn(0f, 0.5f)
+        AudioDspSettings.crossfeedAmount = clamped
+        dataStore.edit { it[Keys.CROSSFEED_AMOUNT] = clamped }
+    }
+
+    override suspend fun setPeakLimiterEnabled(enabled: Boolean) {
+        AudioDspSettings.peakLimiterEnabled = enabled
+        dataStore.edit { it[Keys.PEAK_LIMITER_ENABLED] = enabled }
     }
 
     override suspend fun setDesktopEqPreset(preset: com.kyawzinlinn.sonora.playback.DesktopEqPreset) {

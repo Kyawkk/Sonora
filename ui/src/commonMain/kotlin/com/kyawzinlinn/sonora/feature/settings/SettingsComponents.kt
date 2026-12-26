@@ -106,6 +106,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraAnimatedListItem
 import com.kyawzinlinn.sonora.core.designsystem.component.SonoraPillTab
+import com.kyawzinlinn.sonora.core.designsystem.component.SonoraSegment
+import com.kyawzinlinn.sonora.core.designsystem.component.SonoraSegmentedControl
 import com.kyawzinlinn.sonora.core.designsystem.resources.Res
 import com.kyawzinlinn.sonora.core.designsystem.resources.action_back
 import com.kyawzinlinn.sonora.core.designsystem.resources.action_cancel
@@ -232,8 +234,8 @@ fun SettingsSubPage(
 fun SettingsGroupCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
         shape = SonoraShapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.68f),
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
@@ -396,18 +398,22 @@ fun <T> ChoiceRow(
             )
         }
         Spacer(modifier = Modifier.height(SonoraSpacing.xs))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
-        ) {
-            options.forEach { (value, label) ->
-                SonoraPillTab(
-                    label = label,
-                    selected = value == selected,
-                    onClick = { onSelect(value) },
-                )
-            }
+        val segments = remember(options) {
+            options.map { (value, label) -> SonoraSegment(value, label) }
         }
+        SonoraSegmentedControl(
+            segments = segments,
+            selectedValue = selected,
+            onSelect = onSelect,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+            selectedContentColor = MaterialTheme.colorScheme.onSurface,
+            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            equalWidth = true,
+            segmentHeight = 36.dp,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

@@ -3,6 +3,7 @@ package com.kyawzinlinn.sonora.feature.settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -91,6 +92,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
@@ -171,6 +173,7 @@ class SettingsActions(
     val onDynamicColorChanged: (Boolean) -> Unit = {},
     val onPureBlackChanged: (Boolean) -> Unit = {},
     val onAnimatedAlbumArtChanged: (Boolean) -> Unit = {},
+    val onFullBleedNowPlayingChanged: (Boolean) -> Unit = {},
     val onOfflineModeChanged: (Boolean) -> Unit = {},
     val onSponsorBlockChanged: (Boolean) -> Unit = {},
     val onCrossfadeSecondsSelected: (Int) -> Unit = {},
@@ -178,6 +181,8 @@ class SettingsActions(
     val onLyricsOverlayChanged: (Boolean) -> Unit = {},
     val onGeniusLyricsChanged: (Boolean) -> Unit = {},
     val onNormalizeVolumeChanged: (Boolean) -> Unit = {},
+    val onChannelBalanceChanged: (Float) -> Unit = {},
+    val onMonoAudioChanged: (Boolean) -> Unit = {},
     val onDesktopEqPresetSelected: (com.kyawzinlinn.sonora.playback.DesktopEqPreset) -> Unit = {},
     val onAutoplayRadioChanged: (Boolean) -> Unit = {},
     val onResumeLastSessionChanged: (Boolean) -> Unit = {},
@@ -257,12 +262,16 @@ fun SettingsContent(
                     thickness = 0.5.dp,
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                 )
-                Box(modifier = Modifier.weight(0.58f).fillMaxHeight()) {
+                Box(modifier = Modifier.weight(0.58f).fillMaxHeight().clipToBounds()) {
                     AnimatedContent(
                         targetState = activeDetail,
                         transitionSpec = {
-                            fadeIn(tween(SonoraMotion.FAST_DURATION_MS)) togetherWith
-                                fadeOut(tween(SonoraMotion.FAST_DURATION_MS))
+                            val duration = SonoraMotion.MEDIUM_DURATION_MS
+                            val enter = slideInHorizontally(
+                                tween(duration, easing = SonoraMotion.EmphasizedDecelerateEasing),
+                            ) { it / 10 } + fadeIn(tween(duration))
+                            val exit = fadeOut(tween(SonoraMotion.FAST_DURATION_MS))
+                            (enter togetherWith exit) using SizeTransform(clip = false)
                         },
                         label = "settingsDetailPane",
                         modifier = Modifier.fillMaxSize(),
@@ -291,13 +300,13 @@ fun SettingsContent(
                 transitionSpec = {
                     val forward = targetState != SettingsPage.ROOT
                     val duration = SonoraMotion.MEDIUM_DURATION_MS
-                    val enter = slideInHorizontally(tween(duration, easing = SonoraMotion.StandardEasing)) { w ->
-                        if (forward) w / 4 else -w / 4
-                    } + fadeIn(tween(duration / 2, delayMillis = duration / 4))
-                    val exit = slideOutHorizontally(tween(duration, easing = SonoraMotion.StandardEasing)) { w ->
-                        if (forward) -w / 4 else w / 4
-                    } + fadeOut(tween(duration / 3))
-                    enter togetherWith exit
+                    val enter = slideInHorizontally(
+                        tween(duration, easing = SonoraMotion.EmphasizedDecelerateEasing),
+                    ) { w -> if (forward) w / 4 else -w / 4 } + fadeIn(tween(duration))
+                    val exit = slideOutHorizontally(
+                        tween(duration, easing = SonoraMotion.StandardEasing),
+                    ) { w -> if (forward) -w / 4 else w / 4 } + fadeOut(tween(SonoraMotion.FAST_DURATION_MS))
+                    (enter togetherWith exit) using SizeTransform(clip = false)
                 },
                 label = "settingsPage",
                 modifier = Modifier.fillMaxSize(),

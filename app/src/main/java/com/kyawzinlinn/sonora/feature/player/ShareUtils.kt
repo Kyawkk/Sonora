@@ -283,8 +283,13 @@ object ShareUtils {
                 .obtain(body, 0, body.length, quotePaint, contentWidth)
                 .setAlignment(Layout.Alignment.ALIGN_NORMAL)
                 .setLineSpacing(size * 0.16f, 1.0f)
-                // Same value as Layout.BREAK_STRATEGY_BALANCED; newer SDKs require the LineBreaker constant.
-                .setBreakStrategy(android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED)
+                .setBreakStrategy(
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                        android.graphics.text.LineBreaker.BREAK_STRATEGY_BALANCED
+                    } else {
+                        Layout.BREAK_STRATEGY_BALANCED
+                    },
+                )
                 .build()
             if (layout.height <= maxBodyHeight || size <= 34f) break
             size -= 2f

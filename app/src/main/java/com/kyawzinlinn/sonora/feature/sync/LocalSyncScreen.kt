@@ -101,6 +101,9 @@ fun LocalSyncScreen(
     Column(modifier = modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(stringResource(R.string.sync_title)) },
+            colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+                containerColor = androidx.compose.ui.graphics.Color.Transparent,
+            ),
             navigationIcon = {
                 IconButton(onClick = onBackClick) {
                     Icon(

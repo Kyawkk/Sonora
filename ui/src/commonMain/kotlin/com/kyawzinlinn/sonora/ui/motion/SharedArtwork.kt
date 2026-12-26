@@ -98,8 +98,16 @@ fun ProvideNavAnimatedScope(
 
 private val ArtworkBoundsTransform = BoundsTransform { _, _ ->
     spring(
-        dampingRatio = 0.88f,
-        stiffness = 520f,
+        dampingRatio = 0.92f,
+        stiffness = 320f,
+        visibilityThreshold = Rect.VisibilityThreshold,
+    )
+}
+
+private val TitleBoundsTransform = BoundsTransform { _, _ ->
+    spring(
+        dampingRatio = 0.94f,
+        stiffness = 340f,
         visibilityThreshold = Rect.VisibilityThreshold,
     )
 }
@@ -144,6 +152,26 @@ fun Modifier.sharedArtwork(key: String?, shape: Shape): Modifier {
             boundsTransform = ArtworkBoundsTransform,
             clipInOverlayDuringTransition = OverlayClip(shape),
             zIndexInOverlay = 1f,
+        )
+    }
+}
+
+/**
+ * Marks a card or header title as shared under `"title:$key"` using [SharedTransitionScope.sharedBounds]
+ * so the title glides smoothly between cards/rows and detail headers.
+ */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.sharedTitle(key: String?): Modifier {
+    val transitionScope = LocalSharedTransitionScope.current
+    val navScope = LocalNavAnimatedScope.current
+    if (key == null || transitionScope == null || navScope == null) return this
+    return with(transitionScope) {
+        this@sharedTitle.sharedBounds(
+            sharedContentState = rememberSharedContentState(key = "title:$key"),
+            animatedVisibilityScope = navScope,
+            boundsTransform = TitleBoundsTransform,
+            zIndexInOverlay = 2f,
         )
     }
 }

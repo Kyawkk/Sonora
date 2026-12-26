@@ -18,6 +18,7 @@ import com.kyawzinlinn.sonora.core.designsystem.resources.action_copy_link
 import com.kyawzinlinn.sonora.core.designsystem.resources.action_download
 import com.kyawzinlinn.sonora.core.designsystem.resources.action_go_to_artist
 import com.kyawzinlinn.sonora.core.designsystem.resources.action_share
+import com.kyawzinlinn.sonora.core.designsystem.resources.action_song_details
 import com.kyawzinlinn.sonora.core.designsystem.resources.action_start_radio
 import com.kyawzinlinn.sonora.core.designsystem.resources.download_status_completed
 import com.kyawzinlinn.sonora.core.designsystem.resources.download_status_downloading
@@ -35,7 +36,16 @@ import com.kyawzinlinn.sonora.core.designsystem.resources.player_sleep_timer_off
 import com.kyawzinlinn.sonora.core.designsystem.resources.track_action_added_to_playlist
 import com.kyawzinlinn.sonora.core.designsystem.resources.track_action_playing_next
 import com.kyawzinlinn.sonora.core.designsystem.resources.track_action_radio_started
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -43,11 +53,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import com.kyawzinlinn.sonora.core.designsystem.component.SonoraSegment
+import com.kyawzinlinn.sonora.core.designsystem.component.SonoraSegmentedControl
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Radio
@@ -66,6 +82,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraShapes
 import com.kyawzinlinn.sonora.domain.model.SongItem
 import com.kyawzinlinn.sonora.ui.components.PlaylistPickerPage
+import com.kyawzinlinn.sonora.ui.components.SongDetailsPage
 import com.kyawzinlinn.sonora.ui.components.SongHeader
 import com.kyawzinlinn.sonora.ui.components.TrackActionEvent
 import com.kyawzinlinn.sonora.ui.components.TrackActionsViewModel
@@ -84,6 +101,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -116,7 +134,7 @@ private val SpeedPresets = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 private val SleepPresetMinutes = listOf(5, 15, 30, 45, 60)
 private const val FIVE_MINUTES_MS = 5 * 60_000L
 
-private enum class OptionsPage { Options, Playlists }
+private enum class OptionsPage { Options, Playlists, Details }
 
 /**
  * Everything for the current song in one frosted-glass sheet: the song, quick actions (cast,
@@ -185,48 +203,55 @@ fun DefaultPlaybackOptionsSheet(
     SonoraGlassSheet(onDismiss = onDismiss, sheetState = sheetState) {
         SongHeader(song)
 
-        if (page == OptionsPage.Playlists && actions != null) {
-            PlatformBackHandler { page = OptionsPage.Options }
-            val playlists by actions.customPlaylists.collectAsStateWithLifecycle()
-            PlaylistPickerPage(
-                playlists = playlists,
-                onBack = { page = OptionsPage.Options },
-                onPlaylistSelected = { playlist -> closeThen { actions.addToPlaylist(playlist, song, onResult) } },
-                onCreatePlaylist = { name -> closeThen { actions.createPlaylistWithSong(name, song, onResult) } },
-            )
-            return@SonoraGlassSheet
-        }
-
-        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-            // ---- Quick actions ----
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = {
+                val forward = targetState != OptionsPage.Options
+                val duration = SonoraMotion.MEDIUM_DURATION_MS
+                val enter = slideInHorizontally(
+                    tween(duration, easing = SonoraMotion.EmphasizedDecelerateEasing),
+                ) { if (forward) it / 4 else -it / 4 } + fadeIn(tween(duration))
+                val exit = slideOutHorizontally(
+                    tween(duration, easing = SonoraMotion.StandardEasing),
+                ) { if (forward) -it / 4 else it / 4 } + fadeOut(tween(SonoraMotion.FAST_DURATION_MS))
+                (enter togetherWith exit) using SizeTransform(clip = false)
+            },
+            label = "playbackOptionsPage",
+        ) { currentPage ->
+            when (currentPage) {
+                OptionsPage.Playlists -> if (actions != null) {
+                    PlatformBackHandler { page = OptionsPage.Options }
+                    val playlists by actions.customPlaylists.collectAsStateWithLifecycle()
+                    PlaylistPickerPage(
+                        playlists = playlists,
+                        onBack = { page = OptionsPage.Options },
+                        onPlaylistSelected = { playlist -> closeThen { actions.addToPlaylist(playlist, song, onResult) } },
+                        onCreatePlaylist = { name -> closeThen { actions.createPlaylistWithSong(name, song, onResult) } },
+                    )
+                }
+                OptionsPage.Details -> {
+                    PlatformBackHandler { page = OptionsPage.Options }
+                    SongDetailsPage(
+                        song = song,
+                        isLocal = isLocal,
+                        isDownloaded = downloadItem?.status == DownloadStatus.COMPLETED,
+                        onBack = { page = OptionsPage.Options },
+                    )
+                }
+                OptionsPage.Options -> Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            // ---- Primary quick actions (clean 4-up row) ----
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = SonoraSpacing.sm, vertical = SonoraSpacing.xs),
-                horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xxs),
+                    .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
             ) {
-                if (platform.castSupported) {
-                    OptionTile(Icons.Rounded.Cast, stringResource(Res.string.player_cast_output)) { closeThen(onCast) }
-                }
-                if (!song.id.startsWith("local:")) {
-                    OptionTile(Icons.Rounded.Devices, "Play on device") { closeThen(onHandoff) }
-                }
-                if (canShare) {
-                    OptionTile(Icons.Rounded.Share, stringResource(Res.string.action_share)) {
-                        closeThen { platform.shareTrack(song.id, song.title, song.artist) }
-                    }
-                }
-                if (!song.isLive) {
-                    OptionTile(Icons.Rounded.AutoAwesome, "Story Card") {
-                        showStoryCard = true
-                    }
-                }
-                if (platform.equalizerSupported) {
-                    OptionTile(Icons.Rounded.GraphicEq, stringResource(Res.string.equalizer_title)) { closeThen(onOpenEqualizer) }
-                }
                 if (!song.isLive && actions != null) {
-                    OptionTile(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(Res.string.action_add_to_playlist)) {
+                    OptionTile(
+                        Icons.AutoMirrored.Rounded.PlaylistAdd,
+                        "Playlist",
+                        modifier = Modifier.weight(1f),
+                    ) {
                         page = OptionsPage.Playlists
                     }
                 }
@@ -238,37 +263,89 @@ fun DefaultPlaybackOptionsSheet(
                         icon = if (done) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
                         label = when {
                             done -> stringResource(Res.string.download_status_completed)
-                            busy -> stringResource(
-                                Res.string.download_status_downloading,
-                                (downloadItem?.progressPercent ?: 0).coerceIn(0, 100),
-                            )
+                            busy -> "${(downloadItem?.progressPercent ?: 0).coerceIn(0, 100)}%"
                             else -> stringResource(Res.string.action_download)
                         },
                         enabled = !busy && !done,
+                        modifier = Modifier.weight(1f),
                     ) { closeThen(onDownload) }
                 }
-                if (!song.isLive && !isLocal && actions != null) {
-                    OptionTile(Icons.Rounded.Radio, stringResource(Res.string.action_start_radio)) {
-                        closeThen { actions.startRadio(song, onResult) }
+                if (canShare) {
+                    OptionTile(
+                        Icons.Rounded.Share,
+                        stringResource(Res.string.action_share),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        closeThen { platform.shareTrack(song.id, song.title, song.artist) }
                     }
                 }
+                if (platform.equalizerSupported) {
+                    OptionTile(
+                        Icons.Rounded.GraphicEq,
+                        stringResource(Res.string.equalizer_title),
+                        modifier = Modifier.weight(1f),
+                    ) { closeThen(onOpenEqualizer) }
+                }
+            }
+
+            // ---- Grouped secondary actions ----
+            val secondaryRows = buildList<Triple<ImageVector, String, () -> Unit>> {
+                if (!song.isLive && !isLocal && actions != null) {
+                    add(Triple(Icons.Rounded.Radio, stringResource(Res.string.action_start_radio)) {
+                        closeThen { actions.startRadio(song, onResult) }
+                    })
+                }
                 if (onGoToArtist != null) {
-                    OptionTile(Icons.Rounded.Person, stringResource(Res.string.action_go_to_artist)) { closeThen(onGoToArtist) }
+                    add(Triple(Icons.Rounded.Person, stringResource(Res.string.action_go_to_artist)) {
+                        closeThen(onGoToArtist)
+                    })
+                }
+                if (!song.isLive) {
+                    add(Triple(Icons.Rounded.AutoAwesome, "Share Story Card") {
+                        showStoryCard = true
+                    })
+                }
+                add(Triple(Icons.Rounded.Info, stringResource(Res.string.action_song_details)) {
+                    page = OptionsPage.Details
+                })
+                if (!song.id.startsWith("local:")) {
+                    add(Triple(Icons.Rounded.Devices, "Play on another device") {
+                        closeThen(onHandoff)
+                    })
                 }
                 if (canShare) {
-                    OptionTile(Icons.Rounded.Link, stringResource(Res.string.action_copy_link)) {
+                    add(Triple(Icons.Rounded.Link, stringResource(Res.string.action_copy_link)) {
                         closeThen {
                             copyToClipboard(platform.trackLink(song.id))
                             toast(msgLinkCopied)
+                        }
+                    })
+                }
+            }
+            if (secondaryRows.isNotEmpty()) {
+                Surface(
+                    shape = SonoraShapes.large,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
+                ) {
+                    Column {
+                        secondaryRows.forEachIndexed { index, (icon, label, onClick) ->
+                            SheetActionRow(icon = icon, label = label, onClick = onClick)
+                            if (index < secondaryRows.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 48.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = SonoraSpacing.xs),
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-            )
+            Spacer(modifier = Modifier.height(SonoraSpacing.xs))
 
             // ---- Audio quality ----
             if (!song.isLive && !isLocal && availableAudioQualities.isNotEmpty()) {
@@ -278,71 +355,26 @@ fun DefaultPlaybackOptionsSheet(
                     title = "Audio quality",
                     value = activeQualityLabel,
                 )
-                FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = SonoraSpacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
-                ) {
-                    availableAudioQualities.forEach { option ->
-                        val isSelected = if (liveBitrateKbps != null) {
-                            option.bitrateKbps == liveBitrateKbps
-                        } else {
-                            audioQuality == option.quality
-                        }
-                        SonoraPillTab(
-                            label = "${option.bitrateKbps} kbps",
-                            selected = isSelected,
-                            onClick = { onSetAudioQuality(option.quality) },
-                        )
+                val qualitySegments = remember(availableAudioQualities) {
+                    availableAudioQualities.map { option ->
+                        SonoraSegment(option.quality, "${option.bitrateKbps} kbps")
                     }
                 }
-                Spacer(modifier = Modifier.height(SonoraSpacing.sm))
-            }
-
-            // ---- Audio path & output ----
-            run {
-                val sourceLabel = when {
-                    isLocal -> "Local audio file"
-                    song.isLive -> "Live radio stream"
-                    downloadItem?.status == DownloadStatus.COMPLETED -> "Offline downloaded track"
-                    else -> "YouTube Music adaptive stream"
+                val selectedQuality = if (liveBitrateKbps != null) {
+                    availableAudioQualities.firstOrNull { it.bitrateKbps == liveBitrateKbps }?.quality
+                } else {
+                    availableAudioQualities.firstOrNull { it.quality == audioQuality }?.quality
                 }
-                val bitrateLabel = when {
-                    isLocal -> "Original file quality"
-                    song.isLive -> "Live stream"
-                    liveBitrateKbps != null -> "$liveBitrateKbps kbps (${qualityLabel(audioQuality)})"
-                    else -> qualityLabel(audioQuality)
-                }
-                Surface(
-                    shape = SonoraShapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
+                SonoraSegmentedControl(
+                    segments = qualitySegments,
+                    selectedValue = selectedQuality,
+                    onSelect = onSetAudioQuality,
+                    equalWidth = true,
+                    segmentHeight = 34.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.sm),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            text = "Audio Path",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            text = "Source: $sourceLabel",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "Quality: $bitrateLabel • Speed: ${formatSpeed(playbackSpeed)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                        .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xxs),
+                )
                 Spacer(modifier = Modifier.height(SonoraSpacing.sm))
             }
 
@@ -353,34 +385,21 @@ fun DefaultPlaybackOptionsSheet(
                     title = stringResource(Res.string.player_playback_speed),
                     value = formatSpeed(playbackSpeed),
                 )
-                var sliderValue by remember(playbackSpeed) { mutableFloatStateOf(playbackSpeed) }
-                Slider(
-                    value = sliderValue,
-                    onValueChange = {
-                        val snapped = (it * 20f).roundToInt() / 20f
-                        sliderValue = snapped
-                        if (abs(snapped - playbackSpeed) > 0.001f) onSetPlaybackSpeed(snapped)
-                    },
-                    valueRange = 0.5f..2f,
-                    steps = 29,
-                    modifier = Modifier.padding(horizontal = SonoraSpacing.md),
-                )
-                FlowRow(
+                val speedSegments = remember {
+                    SpeedPresets.map { speed -> SonoraSegment(speed, formatSpeed(speed)) }
+                }
+                val selectedSpeed = SpeedPresets.firstOrNull { abs(playbackSpeed - it) < 0.01f }
+                SonoraSegmentedControl(
+                    segments = speedSegments,
+                    selectedValue = selectedSpeed,
+                    onSelect = onSetPlaybackSpeed,
+                    equalWidth = true,
+                    segmentHeight = 34.dp,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = SonoraSpacing.md),
-                    horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
-                ) {
-                    SpeedPresets.forEach { speed ->
-                        SonoraPillTab(
-                            label = formatSpeed(speed),
-                            selected = abs(playbackSpeed - speed) < 0.01f,
-                            onClick = { onSetPlaybackSpeed(speed) },
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(SonoraSpacing.md))
+                        .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xxs),
+                )
+                Spacer(modifier = Modifier.height(SonoraSpacing.sm))
             }
 
             // ---- Sleep timer ----
@@ -422,12 +441,13 @@ fun DefaultPlaybackOptionsSheet(
                     }
                 }
             }
-            FlowRow(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xxs),
                 horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
-                verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 SleepPresetMinutes.forEach { minutes ->
                     SonoraPillTab(
@@ -443,6 +463,8 @@ fun DefaultPlaybackOptionsSheet(
                 )
             }
             Spacer(modifier = Modifier.height(SonoraSpacing.sm))
+                }
+            }
         }
     }
     if (showStoryCard) {
@@ -462,10 +484,15 @@ fun DefaultPlaybackOptionsSheet(
 
 /** Round icon tile with a two-line label, used for the sheet's quick actions. */
 @Composable
-private fun OptionTile(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+private fun OptionTile(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
     Column(
-        modifier = Modifier
-            .width(80.dp)
+        modifier = modifier
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
             .clip(SonoraShapes.medium)
             .sonoraClickable(enabled = enabled, pressedScale = 0.94f, onClick = onClick)
@@ -486,8 +513,43 @@ private fun OptionTile(icon: ImageVector, label: String, enabled: Boolean = true
             text = label,
             style = MaterialTheme.typography.labelSmall,
             textAlign = TextAlign.Center,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun SheetActionRow(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .sonoraClickable(onClick = onClick)
+            .padding(horizontal = SonoraSpacing.md, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            modifier = Modifier.size(18.dp),
         )
     }
 }

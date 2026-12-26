@@ -64,7 +64,11 @@ fun SharedRecapScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(start = com.kyawzinlinn.sonora.ui.components.LocalNavRailStartPadding.current),
+    ) {
         TopAppBar(
             title = { Text(stringResource(Res.string.recap_title), fontWeight = FontWeight.SemiBold) },
             navigationIcon = {

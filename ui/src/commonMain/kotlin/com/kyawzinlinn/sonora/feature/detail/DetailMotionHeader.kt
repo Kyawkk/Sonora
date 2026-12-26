@@ -118,9 +118,11 @@ import com.kyawzinlinn.sonora.ui.motion.sharedArtwork
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
 import com.kyawzinlinn.sonora.core.designsystem.component.ShimmerBox
 import com.kyawzinlinn.sonora.core.designsystem.component.rememberShimmerProgress
@@ -188,6 +190,7 @@ fun DetailMotionScaffold(
     onRefresh: (() -> Unit)? = null,
     isRefreshing: Boolean = false,
     collageArtworkUrls: List<String> = emptyList(),
+    heroStyle: Boolean = false,
     listContent: LazyListScope.() -> Unit,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -217,6 +220,7 @@ fun DetailMotionScaffold(
                     listState = listState,
                     actionsContent = actionsContent,
                     collageArtworkUrls = collageArtworkUrls,
+                    heroStyle = heroStyle,
                     listContent = listContent,
                 )
             }
@@ -243,6 +247,7 @@ private fun DetailMotionScaffoldContent(
     listState: LazyListState,
     actionsContent: @Composable (progress: Float) -> Unit,
     collageArtworkUrls: List<String> = emptyList(),
+    heroStyle: Boolean = false,
     listContent: LazyListScope.() -> Unit,
 ) {
     val density = LocalDensity.current
@@ -405,13 +410,13 @@ private fun DetailMotionScaffoldContent(
             onBackClick = onBackClick,
             actionsContent = actionsContent,
             collageArtworkUrls = collageArtworkUrls,
+            heroStyle = heroStyle,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .sonoraTopBarGlass(
                     hazeState = headerHazeState,
                     scrollProgressProvider = progressProvider,
                 )
-                .padding(bottom = 12.dp)
                 .draggable(
                     state = headerDragState,
                     orientation = Orientation.Vertical,
@@ -435,6 +440,7 @@ private fun DetailMotionHeader(
     onBackClick: () -> Unit,
     actionsContent: @Composable (progress: Float) -> Unit,
     collageArtworkUrls: List<String> = emptyList(),
+    heroStyle: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val progress = progressProvider()
@@ -444,88 +450,190 @@ private fun DetailMotionHeader(
     val accent = LocalDetailAccentColor.current.takeOrElse { MaterialTheme.colorScheme.primary }
     val titleSize = lerp(28.sp, 17.sp, progress)
     val subtitleAlpha = (1f - progress * 2.4f).coerceIn(0f, 1f)
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
-    DetailHeaderLayout(
-        progress = progress,
-        hasSubtitle = hasSubtitle,
-        artworkSize = artworkSize,
-        modifier = modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .height(headerHeight),
-    ) {
-        IconButton(
-            onClick = onBackClick,
-            modifier = Modifier.layoutId("back_btn"),
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = stringResource(Res.string.action_back),
-            )
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        if (heroStyle) {
+            val isWide = maxWidth >= 600.dp
+            val heroAlpha = (1f - progress * 1.45f).coerceIn(0f, 1f)
+            if (heroAlpha > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(headerHeight + statusBarTop)
+                        .graphicsLayer {
+                            alpha = heroAlpha
+                            translationY = -progress * 44.dp.toPx()
+                        },
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    val coverModifier = Modifier
+                        .then(if (isWide) Modifier.widthIn(max = 820.dp).fillMaxWidth() else Modifier.fillMaxWidth())
+                        .fillMaxHeight()
+                        .sharedArtwork(sharedKey, RectangleShape)
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithCache {
+                            val vFade = Brush.verticalGradient(
+                                0.0f to Color.Black,
+                                0.45f to Color.Black,
+                                0.78f to Color.Black.copy(alpha = 0.36f),
+                                0.96f to Color.Transparent,
+                                1.0f to Color.Transparent,
+                            )
+                            val hFade = if (isWide) {
+                                Brush.horizontalGradient(
+                                    0.0f to Color.Transparent,
+                                    0.14f to Color.Black,
+                                    0.86f to Color.Black,
+                                    1.0f to Color.Transparent,
+                                )
+                            } else {
+                                null
+                            }
+                            onDrawWithContent {
+                                drawContent()
+                                drawRect(brush = vFade, blendMode = BlendMode.DstIn)
+                                if (hFade != null) {
+                                    drawRect(brush = hFade, blendMode = BlendMode.DstIn)
+                                }
+                            }
+                        }
+                    if (artworkUrl.isNullOrBlank() && collageArtworkUrls.size >= 4) {
+                        SmoothMixedArtworkCollage(
+                            urls = collageArtworkUrls,
+                            size = 520.dp,
+                            shape = RectangleShape,
+                            fillContainer = true,
+                            modifier = coverModifier,
+                        )
+                    } else {
+                        ArtworkThumbnail(
+                            imageUrl = artworkUrl,
+                            contentDescription = title,
+                            size = 520.dp,
+                            shape = RectangleShape,
+                            alignment = androidx.compose.ui.BiasAlignment(0f, -0.25f),
+                            fillContainer = true,
+                            modifier = coverModifier,
+                        )
+                    }
+                    // Subtle top scrim so status bar icons and the back button stay legible.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(statusBarTop + 72.dp)
+                            .align(Alignment.TopCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to Color.Black.copy(alpha = 0.42f),
+                                    1f to Color.Transparent,
+                                ),
+                            ),
+                    )
+                }
+            }
         }
 
-        val avatarModifier = Modifier
-            .layoutId("avatar")
-            .sharedArtwork(sharedKey, artworkShape)
-            .shadow(
-                elevation = lerp(28.dp, 2.dp, progress),
-                shape = artworkShape,
-                ambientColor = accent,
-                spotColor = accent,
-            )
-        if (artworkUrl.isNullOrBlank() && collageArtworkUrls.size >= 4) {
-            SmoothMixedArtworkCollage(
-                urls = collageArtworkUrls,
-                size = artworkSize,
-                shape = artworkShape,
-                modifier = avatarModifier,
-            )
-        } else {
-            ArtworkThumbnail(
-                imageUrl = artworkUrl,
-                contentDescription = title,
-                size = artworkSize,
-                shape = artworkShape,
-                modifier = avatarModifier,
-            )
-        }
-
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineMedium.copy(
-                fontSize = titleSize,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.3).sp,
-            ),
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = if (progress < 0.5f) TextAlign.Center else TextAlign.Start,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.layoutId("detail_title"),
-        )
-
-        Text(
-            text = subtitle.orEmpty(),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        DetailHeaderLayout(
+            progress = progress,
+            hasSubtitle = hasSubtitle,
+            artworkSize = artworkSize,
             modifier = Modifier
-                .layoutId("detail_subtitle")
-                .graphicsLayer { alpha = if (hasSubtitle) subtitleAlpha else 0f },
-        )
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .height(headerHeight),
+        ) {
+            IconButton(
+                onClick = onBackClick,
+                modifier = Modifier.layoutId("back_btn"),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = stringResource(Res.string.action_back),
+                )
+            }
 
-        Box(modifier = Modifier.layoutId("detail_actions")) {
-            AnimatedContent(
-                targetState = isCollapsed,
-                transitionSpec = {
-                    (fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.92f)) togetherWith
-                        (fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.92f))
-                },
-                label = "detailActionsMorph",
-            ) { collapsed ->
-                actionsContent(if (collapsed) 1f else 0f)
+            val avatarAlpha = if (heroStyle) ((progress - 0.55f) / 0.45f).coerceIn(0f, 1f) else 1f
+            val avatarModifier = Modifier
+                .layoutId("avatar")
+                .then(if (heroStyle) Modifier else Modifier.sharedArtwork(sharedKey, artworkShape))
+                .graphicsLayer { alpha = avatarAlpha }
+                .then(
+                    if (heroStyle && progress < 0.55f) {
+                        Modifier
+                    } else {
+                        Modifier.shadow(
+                            elevation = lerp(28.dp, 2.dp, progress),
+                            shape = artworkShape,
+                            ambientColor = accent,
+                            spotColor = accent,
+                        )
+                    },
+                )
+            if (artworkUrl.isNullOrBlank() && collageArtworkUrls.size >= 4) {
+                SmoothMixedArtworkCollage(
+                    urls = collageArtworkUrls,
+                    size = artworkSize,
+                    shape = artworkShape,
+                    modifier = avatarModifier,
+                )
+            } else {
+                ArtworkThumbnail(
+                    imageUrl = artworkUrl,
+                    contentDescription = title,
+                    size = artworkSize,
+                    shape = artworkShape,
+                    modifier = avatarModifier,
+                )
+            }
+
+            val titleShadow = if (heroStyle && progress < 0.6f) {
+                androidx.compose.ui.graphics.Shadow(
+                    color = Color.Black.copy(alpha = 0.55f * (1f - progress / 0.6f)),
+                    offset = Offset(0f, 2f),
+                    blurRadius = 10f,
+                )
+            } else {
+                null
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontSize = titleSize,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.3).sp,
+                    shadow = titleShadow,
+                ),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = if (progress < 0.5f) TextAlign.Center else TextAlign.Start,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.layoutId("detail_title"),
+            )
+
+            Text(
+                text = subtitle.orEmpty(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .layoutId("detail_subtitle")
+                    .graphicsLayer { alpha = if (hasSubtitle) subtitleAlpha else 0f },
+            )
+
+            Box(modifier = Modifier.layoutId("detail_actions")) {
+                AnimatedContent(
+                    targetState = isCollapsed,
+                    transitionSpec = {
+                        (fadeIn(tween(150)) + scaleIn(tween(150), initialScale = 0.92f)) togetherWith
+                            (fadeOut(tween(110)) + scaleOut(tween(110), targetScale = 0.92f))
+                    },
+                    label = "detailActionsMorph",
+                ) { collapsed ->
+                    actionsContent(if (collapsed) 1f else 0f)
+                }
             }
         }
     }
@@ -580,6 +688,8 @@ fun DetailHandoffLoading(
     artworkShape: Shape,
     artworkSize: Dp,
     onBackClick: () -> Unit,
+    useTwoPane: Boolean = false,
+    heroStyle: Boolean = false,
 ) {
     DetailMotionScaffold(
         title = handoff.title,
@@ -589,6 +699,7 @@ fun DetailHandoffLoading(
         artworkSize = artworkSize,
         hasActions = false,
         sharedKey = handoff.key,
+        heroStyle = heroStyle,
         actionsContent = {},
     ) {
         item(key = "handoff_shimmer_grid") {
@@ -721,8 +832,8 @@ private fun DetailHeaderLayout(
 }
 
 /**
- * Blends 4 artworks together smoothly using overlapping radial-faded quadrants over a blurred
- * ambient artwork base, eliminating hard grid seams.
+ * Clean, GPU-efficient artwork mosaic for playlists without dedicated cover art.
+ * Uses a single clipped layout (1, 2, 3, or 4 tiles) with zero offscreen render passes or blurs.
  */
 @Composable
 fun SmoothMixedArtworkCollage(
@@ -730,73 +841,146 @@ fun SmoothMixedArtworkCollage(
     size: Dp,
     shape: Shape,
     modifier: Modifier = Modifier,
+    fillContainer: Boolean = false,
 ) {
-    val tileSize = size * 0.64f
-    val alignments = remember {
-        listOf(
-            Alignment.TopStart,
-            Alignment.TopEnd,
-            Alignment.BottomStart,
-            Alignment.BottomEnd,
-        )
-    }
+    val distinctUrls = remember(urls) { urls.filter { it.isNotBlank() }.distinct().take(4) }
+    val isFullBleedHero = shape == RectangleShape
+    val tileGap = if (isFullBleedHero) 0.dp else 2.dp
+    val tileShape = if (isFullBleedHero) RectangleShape else androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
+    val tileSize = if (fillContainer) size else (size / 2).coerceAtLeast(48.dp)
+
     Box(
         modifier = modifier
-            .size(size)
-            .graphicsLayer {
-                clip = true
-                this.shape = shape
-            },
+            .then(if (fillContainer) Modifier.fillMaxSize() else Modifier.size(size))
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
     ) {
-        // Lightweight blurred ambient base from the primary cover so edges melt without gaps.
-        ArtworkThumbnail(
-            imageUrl = urls.firstOrNull(),
-            contentDescription = null,
-            size = size,
-            shape = RectangleShape,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = 1.18f
-                    scaleY = 1.18f
-                }
-                .blur(24.dp),
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.14f)),
-        )
-        urls.take(4).forEachIndexed { index, url ->
-            ArtworkThumbnail(
-                imageUrl = url,
+        when (distinctUrls.size) {
+            0 -> ArtworkThumbnail(
+                imageUrl = null,
                 contentDescription = null,
-                size = tileSize,
+                size = size,
                 shape = RectangleShape,
+                fillContainer = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+            1 -> ArtworkThumbnail(
+                imageUrl = distinctUrls[0],
+                contentDescription = null,
+                size = size,
+                shape = RectangleShape,
+                fillContainer = true,
+                modifier = Modifier.fillMaxSize(),
+            )
+            2 -> Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(tileGap),
+            ) {
+                distinctUrls.forEach { url ->
+                    ArtworkThumbnail(
+                        imageUrl = url,
+                        contentDescription = null,
+                        size = tileSize,
+                        shape = tileShape,
+                        fillContainer = true,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+            }
+            3 -> Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.spacedBy(tileGap),
+            ) {
+                ArtworkThumbnail(
+                    imageUrl = distinctUrls[0],
+                    contentDescription = null,
+                    size = tileSize,
+                    shape = tileShape,
+                    fillContainer = true,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(tileGap),
+                ) {
+                    ArtworkThumbnail(
+                        imageUrl = distinctUrls[1],
+                        contentDescription = null,
+                        size = tileSize,
+                        shape = tileShape,
+                        fillContainer = true,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+                    ArtworkThumbnail(
+                        imageUrl = distinctUrls[2],
+                        contentDescription = null,
+                        size = tileSize,
+                        shape = tileShape,
+                        fillContainer = true,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+                }
+            }
+            else -> Column(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(tileGap),
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(tileGap),
+                ) {
+                    ArtworkThumbnail(
+                        imageUrl = distinctUrls[0],
+                        contentDescription = null,
+                        size = tileSize,
+                        shape = tileShape,
+                        fillContainer = true,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                    ArtworkThumbnail(
+                        imageUrl = distinctUrls[1],
+                        contentDescription = null,
+                        size = tileSize,
+                        shape = tileShape,
+                        fillContainer = true,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+                Row(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(tileGap),
+                ) {
+                    ArtworkThumbnail(
+                        imageUrl = distinctUrls[2],
+                        contentDescription = null,
+                        size = tileSize,
+                        shape = tileShape,
+                        fillContainer = true,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                    ArtworkThumbnail(
+                        imageUrl = distinctUrls[3],
+                        contentDescription = null,
+                        size = tileSize,
+                        shape = tileShape,
+                        fillContainer = true,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                    )
+                }
+            }
+        }
+        if (isFullBleedHero) {
+            Box(
                 modifier = Modifier
-                    .align(alignments[index])
-                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                    .drawWithCache {
-                        val featherBrush = Brush.radialGradient(
-                            0.0f to Color.Black,
-                            0.38f to Color.Black,
-                            0.74f to Color.Black.copy(alpha = 0.45f),
-                            1.0f to Color.Transparent,
-                            center = Offset(this.size.width / 2f, this.size.height / 2f),
-                            radius = this.size.minDimension * 0.49f,
-                        )
-                        onDrawWithContent {
-                            drawContent()
-                            drawRect(brush = featherBrush, blendMode = BlendMode.DstIn)
-                        }
-                    },
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.14f)),
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(0.5.dp, Color.White.copy(alpha = 0.14f), shape),
             )
         }
-        // Subtle specular glass rim for an Apple Music-style finish.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .border(0.5.dp, Color.White.copy(alpha = 0.18f), shape),
-        )
     }
 }

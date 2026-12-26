@@ -76,6 +76,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.ResolvedTextDirection
@@ -112,7 +113,7 @@ private const val MAX_EXTRAPOLATION_MS = 450L
 private const val FILL_LEAD_MS = 120L
 /** Shift active-line highlight slightly ahead so the scroll & scale land on the vocal downbeat. */
 private const val ACTIVE_LINE_LEAD_MS = 65L
-private const val GLIDE_MS = 460
+private const val GLIDE_MS = 500
 private val AppleEaseOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 /** 0..1 entrance of a line [rank] steps from the current one, given the list-wide [reveal] 0..1. */
@@ -141,7 +142,7 @@ private class LyricsClock {
         val nowWall = uptimeMillis()
         val delta = positionMs - anchorPos
         val wall = nowWall - anchorAt
-        val isSeek = delta < -100L || delta > 2_500L
+        val isSeek = delta < -100L || delta > 1_200L
         if (isSeek) {
             // Keep advancing state on seeks while playing so lyrics don't stall for 300 ms.
             anchorPos = positionMs
@@ -150,14 +151,17 @@ private class LyricsClock {
             seekEvents.trySend(Unit)
             return
         }
-        advancing = delta in 1L..2_500L
+        advancing = delta in 1L..1_200L
         if (advancing && wall in 60L..1_500L) {
             val sample = (delta.toFloat() / wall).coerceIn(0.4f, 2.6f)
             rate = rate * 0.6f + sample * 0.4f
         }
         anchorPos = positionMs
         anchorAt = nowWall
-        if (!advancing) lastNow = positionMs
+        if (!advancing) {
+            lastNow = positionMs
+            if (delta != 0L) seekEvents.trySend(Unit)
+        }
     }
 
     fun notifySeek(targetMs: Long) {
@@ -431,39 +435,60 @@ private fun LyricLineItem(
     onLongClick: (() -> Unit)?,
     onShare: (() -> Unit)?,
 ) {
-    // Depth by distance from the current line. All read inside graphicsLayer: animating them only
-    // redraws the layer, never recomposes.
-    val alpha by animateFloatAsState(
+    // Depth by distance from the current line. Held as State<Float> and read strictly inside
+    // graphicsLayer so animating them only redraws the layer, never recomposes the row.
+    val alphaState = animateFloatAsState(
         targetValue = when {
             isActive -> 1f
-            signedDistance == 1 -> 0.50f
-            signedDistance == -1 -> 0.36f
-            distance == 2 -> 0.28f
-            else -> 0.18f
+            signedDistance == 1 -> 0.56f
+            signedDistance == -1 -> 0.38f
+            distance == 2 -> 0.26f
+            else -> 0.16f
         },
-        animationSpec = tween(420),
+        animationSpec = tween(GLIDE_MS, easing = AppleEaseOut),
         label = "lyricAlpha",
     )
-    val scale by animateFloatAsState(
-        targetValue = if (isActive) 1.025f else 0.955f,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 260f),
+    val scaleState = animateFloatAsState(
+        targetValue = when {
+            isActive -> 1.03f
+            distance == 1 -> 0.965f
+            distance == 2 -> 0.945f
+            else -> 0.93f
+        },
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = 240f),
         label = "lyricScale",
     )
-    val activeLiftDp by animateFloatAsState(
+    val activeLiftDpState = animateFloatAsState(
         targetValue = if (isActive) -2f else 0f,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 260f),
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = 240f),
         label = "lyricLift",
     )
-    val blurDp by animateFloatAsState(
+    val blurDpState = animateFloatAsState(
         targetValue = when {
             !blur || isActive -> 0f
-            distance == 1 -> 1.2f
-            distance == 2 -> 2.4f
+            distance == 1 -> 1.1f
+            distance == 2 -> 2.3f
             else -> 3.6f
         },
-        animationSpec = tween(420),
+        animationSpec = tween(GLIDE_MS, easing = AppleEaseOut),
         label = "lyricBlur",
     )
+    val shareAlphaState = animateFloatAsState(
+        targetValue = if (isActive && onShare != null) 1f else 0f,
+        animationSpec = tween(220),
+        label = "lyricShareAlpha",
+    )
+    val density = LocalDensity.current
+    val blurEffects = remember(density) {
+        with(density) {
+            listOf(
+                null,
+                BlurEffect(1.1.dp.toPx(), 1.1.dp.toPx(), TileMode.Decal),
+                BlurEffect(2.3.dp.toPx(), 2.3.dp.toPx(), TileMode.Decal),
+                BlurEffect(3.6.dp.toPx(), 3.6.dp.toPx(), TileMode.Decal),
+            )
+        }
+    }
 
     // The active line asks for frames only while it is filling and the song is playing.
     var frameTick by remember { mutableLongStateOf(0L) }
@@ -490,7 +515,7 @@ private fun LyricLineItem(
         fontSize = base.fontSize * textScale,
         lineHeight = base.lineHeight * textScale,
     )
-    val unfilled = textColor.copy(alpha = 0.44f)
+    val unfilled = textColor.copy(alpha = 0.40f)
 
     Row(
         modifier = Modifier
@@ -500,20 +525,25 @@ private fun LyricLineItem(
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .graphicsLayer {
                 val entrance = revealProgress(reveal(), distance)
-                scaleX = scale
-                scaleY = scale
-                this.alpha = alpha * entrance
-                translationY = (1f - entrance) * 22.dp.toPx() + activeLiftDp.dp.toPx()
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
+                this.alpha = alphaState.value * entrance
+                translationY = (1f - entrance) * 22.dp.toPx() + activeLiftDpState.value.dp.toPx()
                 transformOrigin = TransformOrigin(0f, 0.5f)
-                renderEffect = if (blurDp > 0.05f && platformSupportsLineBlur()) {
-                    val radius = blurDp.dp.toPx()
-                    BlurEffect(radius, radius, TileMode.Decal)
+                val b = blurDpState.value
+                renderEffect = if (b > 0.05f && platformSupportsLineBlur()) {
+                    when {
+                        b < 1.7f -> blurEffects[1]
+                        b < 2.95f -> blurEffects[2]
+                        else -> blurEffects[3]
+                    }
                 } else {
                     null
                 }
             }
             // Inner padding gives the blur room inside the layer so its edges don't clip.
-            .padding(vertical = SonoraSpacing.xs, horizontal = SonoraSpacing.xs),
+            .padding(vertical = 6.dp, horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -532,15 +562,21 @@ private fun LyricLineItem(
                         if (frameTick < 0L) return@drawWithContent // read so each requested frame redraws
                         val result = layout ?: return@drawWithContent
                         val progress = ((clock.now() + FILL_LEAD_MS - startMs).toFloat() / sungMs).coerceIn(0f, 1f)
-                        drawLyricFill(result, progress, textColor, unfilled, softEdgePx = 28.dp.toPx())
+                        drawLyricFill(result, progress, textColor, unfilled, softEdgePx = 38.dp.toPx())
                     }
                 },
         )
-        AnimatedVisibility(visible = isActive && onShare != null, enter = fadeIn(), exit = fadeOut()) {
-            IconButton(onClick = { onShare?.invoke() }, modifier = Modifier.size(32.dp)) {
+        if (onShare != null) {
+            IconButton(
+                onClick = { if (isActive) onShare() },
+                enabled = isActive,
+                modifier = Modifier
+                    .size(32.dp)
+                    .graphicsLayer { alpha = shareAlphaState.value },
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.Share,
-                    contentDescription = stringResource(Res.string.action_share),
+                    contentDescription = if (isActive) stringResource(Res.string.action_share) else null,
                     tint = textColor,
                     modifier = Modifier.size(18.dp),
                 )
@@ -666,14 +702,16 @@ private suspend fun LazyListState.glideToItem(target: Int, anchorFraction: Float
     }
     if (layoutInfo.visibleItemsInfo.none { it.index == target }) {
         if (animate) {
-            // Jump only near the target so returning from manual scroll still glides smoothly in.
+            // Jump one item shy of the target so it stays inside small viewports while still gliding in.
             val firstVisible = layoutInfo.visibleItemsInfo.firstOrNull()?.index ?: target
-            val approach = if (target > firstVisible) (target - 4).coerceAtLeast(0) else target + 4
+            val approach = if (target > firstVisible) (target - 1).coerceAtLeast(0) else target + 1
             scrollToItem(approach)
-        } else {
-            scrollToItem(target)
+            withFrameMillis { }
         }
-        withFrameMillis { }
+        if (layoutInfo.visibleItemsInfo.none { it.index == target }) {
+            scrollToItem(target)
+            withFrameMillis { }
+        }
     }
     fun remainingDelta(): Float? {
         val info = layoutInfo

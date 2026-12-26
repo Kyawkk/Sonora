@@ -24,12 +24,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Surface
-import com.kyawzinlinn.sonora.core.designsystem.icon.SonoraIcons
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import com.kyawzinlinn.sonora.core.designsystem.icon.SonoraIcons
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -125,6 +127,8 @@ private fun SonoraNavIconBadge(
 }
 
 /** Frosted bottom bar (60 dp, hairline divider, icon + label) shared across all platforms. */
+val SONORA_BOTTOM_BAR_HEIGHT = 64.dp
+
 @Composable
 fun SonoraBottomBar(
     items: List<SonoraNavItem>,
@@ -141,7 +145,7 @@ fun SonoraBottomBar(
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
             )
             Row(
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp),
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().height(SONORA_BOTTOM_BAR_HEIGHT),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -154,6 +158,10 @@ fun SonoraBottomBar(
                     Column(
                         modifier = Modifier
                             .weight(1f)
+                            .semantics {
+                                role = Role.Tab
+                                selected = item.selected
+                            }
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -204,49 +212,66 @@ fun SonoraNavRail(
     hazeState: HazeState?,
     modifier: Modifier = Modifier,
 ) {
-    val hairline = MaterialTheme.colorScheme.outlineVariant
-    NavigationRail(
-        containerColor = Color.Transparent,
+    Surface(
+        color = Color.Transparent,
         modifier = modifier
             .width(80.dp)
             .fillMaxHeight()
-            .sonoraFrostedGlass(hazeState = hazeState, style = SonoraGlassStyle.UltraThin)
-            .drawBehind {
-                drawLine(
-                    color = hairline.copy(alpha = 0.12f),
-                    start = Offset(size.width - 0.5f, 0f),
-                    end = Offset(size.width - 0.5f, size.height),
-                    strokeWidth = 1.dp.toPx(),
-                )
-            }
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .sonoraFrostedGlass(hazeState = hazeState),
     ) {
-        items.forEach { item ->
-            NavigationRailItem(
-                selected = item.selected,
-                onClick = item.onClick,
-                colors = NavigationRailItemDefaults.colors(
-                    indicatorColor = Color.Transparent,
-                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ),
-                icon = {
-                    SonoraNavIconBadge(
-                        item = item,
-                        badgeWidth = 44.dp,
-                        badgeHeight = 36.dp,
-                        iconSize = 21.dp,
-                    )
-                },
-                label = {
-                    Text(
-                        text = item.label,
-                        fontWeight = if (item.selected) FontWeight.SemiBold else FontWeight.Medium,
-                    )
-                },
+        Row(modifier = Modifier.fillMaxHeight()) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items.forEach { item ->
+                    val labelColor = if (item.selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics {
+                                role = Role.Tab
+                                selected = item.selected
+                            }
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = item.onClick,
+                            )
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        SonoraNavIconBadge(
+                            item = item,
+                            badgeWidth = 48.dp,
+                            badgeHeight = 36.dp,
+                            iconSize = 21.dp,
+                        )
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (item.selected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            color = labelColor,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            VerticalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
             )
         }
     }

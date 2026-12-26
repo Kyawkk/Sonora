@@ -26,6 +26,8 @@ import com.kyawzinlinn.sonora.playback.model.RepeatModeConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -285,48 +287,87 @@ class TrackPlaybackLauncher(
     private suspend fun ensureLookaheadQueue(snapshot: PlaybackSnapshot) {
         val currentTrack = snapshot.currentTrack ?: return
         if (currentTrack.isLiveStream) return
-        queueMutex.withLock {
-            val latestSnapshot = playbackController.snapshot.value
-            val latestTrack = latestSnapshot.currentTrack ?: return
-            var remainingAhead = (latestSnapshot.queue.size - 1 - latestSnapshot.currentIndex).coerceAtLeast(0)
-            val queuedIds = latestSnapshot.queue.map { it.id }.toMutableSet()
 
-            suspend fun loadWaitingSongs() {
-                while (remainingAhead < 3 && nextPendingIndex < pendingSourceQueue.size) {
-                    val candidate = pendingSourceQueue[nextPendingIndex++]
-                    publishUpcoming()
-                    if (candidate.id in queuedIds) continue
-                    val nextRes = resolveTrackOfflineFirst(candidate, activeQuality)
-                    if (nextRes is AppResult.Success) {
-                        playbackController.addToQueue(nextRes.data)
-                        queuedIds.add(candidate.id)
-                        remainingAhead++
+        // Snapshot candidates under the lock without holding it during network calls.
+        val (candidates, quality, shouldFetchRadio, seedTrackId, excludeIds) = queueMutex.withLock {
+            val latestSnapshot = playbackController.snapshot.value
+            val latestTrack = latestSnapshot.currentTrack ?: return@withLock null
+            val remainingAhead = (latestSnapshot.queue.size - 1 - latestSnapshot.currentIndex).coerceAtLeast(0)
+            val needed = (3 - remainingAhead).coerceAtLeast(0)
+            val queuedIds = latestSnapshot.queue.map { it.id }.toSet()
+            val picked = mutableListOf<SongItem>()
+            while (picked.size < needed && nextPendingIndex < pendingSourceQueue.size) {
+                val candidate = pendingSourceQueue[nextPendingIndex++]
+                if (candidate.id !in queuedIds && picked.none { it.id == candidate.id }) {
+                    picked.add(candidate)
+                }
+            }
+            if (picked.isNotEmpty()) publishUpcoming()
+            val shouldFetchUpNext = (autoplayRadio || (authManager?.isSignedIn == true)) &&
+                remainingAhead == 0 &&
+                picked.isEmpty() &&
+                nextPendingIndex >= pendingSourceQueue.size &&
+                lastAutoRadioSeedId != latestTrack.id
+            if (shouldFetchUpNext) {
+                lastAutoRadioSeedId = latestTrack.id
+            }
+            val knownIds = (pendingSourceQueue.map { it.id } + queuedIds).toSet()
+            LookaheadPlan(picked, activeQuality, shouldFetchUpNext, latestTrack.id, knownIds)
+        } ?: return
+
+        val resolvedTracks = if (candidates.isNotEmpty()) {
+            kotlinx.coroutines.coroutineScope {
+                candidates.map { candidate ->
+                    async { (resolveTrackOfflineFirst(candidate, quality) as? AppResult.Success)?.data }
+                }.awaitAll().filterNotNull()
+            }
+        } else {
+            emptyList()
+        }
+
+        var radioTracksToEnqueue: List<PlaybackTrack> = emptyList()
+        if (shouldFetchRadio) {
+            val upNext = (discoveryRepository.getRadio(seedTrackId) as? AppResult.Success)?.data.orEmpty()
+            val fresh = upNext.filter { it.id !in excludeIds }
+            if (fresh.isNotEmpty()) {
+                val firstBatch = fresh.take(3)
+                radioTracksToEnqueue = kotlinx.coroutines.coroutineScope {
+                    firstBatch.map { candidate ->
+                        async { (resolveTrackOfflineFirst(candidate, quality) as? AppResult.Success)?.data }
+                    }.awaitAll().filterNotNull()
+                }
+                queueMutex.withLock {
+                    val alreadyKnown = (pendingSourceQueue.map { it.id } +
+                        playbackController.snapshot.value.queue.map { it.id }).toSet()
+                    val dedupedFresh = fresh.filter { it.id !in alreadyKnown }
+                    if (dedupedFresh.isNotEmpty()) {
+                        pendingSourceQueue = pendingSourceQueue + dedupedFresh
+                        nextPendingIndex = (nextPendingIndex + firstBatch.size).coerceAtMost(pendingSourceQueue.size)
+                        publishUpcoming()
                     }
                 }
             }
-            loadWaitingSongs()
+        }
 
-            // Nothing left to play: continue with YouTube Music's real "Up next" list for this song
-            // (the same list the YouTube Music app shows). The whole list goes into Up next at once,
-            // so the queue screen shows it right away; songs get their stream URLs as they come up.
-            val shouldFetchUpNext = autoplayRadio || (authManager?.isSignedIn == true)
-            if (shouldFetchUpNext &&
-                remainingAhead == 0 &&
-                nextPendingIndex >= pendingSourceQueue.size &&
-                lastAutoRadioSeedId != latestTrack.id
-            ) {
-                lastAutoRadioSeedId = latestTrack.id
-                val upNext = (discoveryRepository.getRadio(latestTrack.id) as? AppResult.Success)?.data.orEmpty()
-                val known = (pendingSourceQueue.map { it.id } + queuedIds).toSet()
-                val fresh = upNext.filter { it.id !in known }
-                if (fresh.isNotEmpty()) {
-                    pendingSourceQueue = pendingSourceQueue + fresh
-                    publishUpcoming()
-                    loadWaitingSongs()
+        if (resolvedTracks.isNotEmpty() || radioTracksToEnqueue.isNotEmpty()) {
+            queueMutex.withLock {
+                val queuedIds = playbackController.snapshot.value.queue.map { it.id }.toMutableSet()
+                for (track in resolvedTracks + radioTracksToEnqueue) {
+                    if (queuedIds.add(track.id)) {
+                        playbackController.addToQueue(track)
+                    }
                 }
             }
         }
     }
+
+    private data class LookaheadPlan(
+        val candidates: List<SongItem>,
+        val quality: AudioQualityConfig,
+        val shouldFetchRadio: Boolean,
+        val seedTrackId: String,
+        val excludeIds: Set<String>,
+    )
 
     suspend fun addToQueue(
         song: SongItem,

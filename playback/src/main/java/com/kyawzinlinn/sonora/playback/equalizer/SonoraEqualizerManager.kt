@@ -9,6 +9,7 @@ import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.Virtualizer
 import android.os.Build
 import com.kyawzinlinn.sonora.playback.AudioSessionHolder
+import com.kyawzinlinn.sonora.playback.model.AudioDspSettings
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,9 @@ import kotlin.math.roundToInt
 
 enum class EqualizerPreset(val id: String, val label: String) {
     BALANCED("balanced", "Balanced"),
+    FLAT("flat", "Flat Reference"),
+    HARMAN("harman", "Harman Target"),
+    IEM_CLARITY("iemClarity", "IEM Clarity"),
     BASS_BOOST("bassBoost", "Bass Boost"),
     TREBLE_BOOST("trebleBoost", "Treble Boost"),
     VOCAL("vocal", "Vocal"),
@@ -127,6 +131,8 @@ class SonoraEqualizerManager @Inject constructor(
                     isSpatialModeEnabled = desiredSpatialMode,
                 )
             }
+            AudioDspSettings.equalizerEnabled = desiredEnabled
+            AudioDspSettings.preampDb = desiredLoudnessGainDb
         }
     }
 
@@ -258,6 +264,7 @@ class SonoraEqualizerManager @Inject constructor(
 
     fun setEnabled(enabled: Boolean) {
         desiredEnabled = enabled
+        AudioDspSettings.equalizerEnabled = enabled
         runCatching { equalizer?.enabled = enabled }
         runCatching { bassBoost?.enabled = enabled && desiredBassBoost > 0.01f }
         runCatching { virtualizer?.enabled = enabled && desiredVirtualizer > 0.01f }
@@ -319,6 +326,7 @@ class SonoraEqualizerManager @Inject constructor(
     fun setLoudnessGainDb(gainDb: Float) {
         val clamped = gainDb.coerceIn(0f, 10f)
         desiredLoudnessGainDb = clamped
+        AudioDspSettings.preampDb = clamped
         loudnessEnhancer?.let { applyLoudnessToEngine(it) }
         _state.update { it.copy(loudnessGainDb = clamped) }
         savePrefs()
@@ -458,6 +466,9 @@ class SonoraEqualizerManager @Inject constructor(
     internal fun presetGains(preset: EqualizerPreset, bandCount: Int): List<Float> {
         val template = when (preset) {
             EqualizerPreset.BALANCED -> listOf(0f, 0f, 0f, 0f, 0f)
+            EqualizerPreset.FLAT -> listOf(0f, 0f, 0f, 0f, 0f)
+            EqualizerPreset.HARMAN -> listOf(0.30f, 0.12f, -0.05f, 0.22f, 0.18f)
+            EqualizerPreset.IEM_CLARITY -> listOf(0.15f, -0.15f, 0.10f, 0.35f, 0.40f)
             EqualizerPreset.BASS_BOOST -> listOf(0.75f, 0.5f, 0.1f, -0.1f, -0.1f)
             EqualizerPreset.TREBLE_BOOST -> listOf(-0.1f, 0f, 0.2f, 0.55f, 0.75f)
             EqualizerPreset.VOCAL -> listOf(-0.2f, 0.1f, 0.6f, 0.5f, 0.1f)

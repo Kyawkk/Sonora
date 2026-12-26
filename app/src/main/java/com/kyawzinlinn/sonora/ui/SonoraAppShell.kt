@@ -43,8 +43,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import com.kyawzinlinn.sonora.ui.components.SonoraSnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
@@ -271,25 +271,31 @@ fun SonoraAppShell(
         }
     }
 
+    val hazeState = rememberHazeState()
+
     SharedTransitionLayout(modifier = modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxSize()) {
             Scaffold(
             modifier = Modifier.fillMaxSize(),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = {
+                if (!isNowPlayingOpen) {
+                    SonoraSnackbarHost(hostState = snackbarHostState, hazeState = hazeState)
+                }
+            },
         ) { innerPadding ->
             val isTopLevelDestination = currentDestination == null || destinations.any { destination ->
                 currentDestination.hierarchy.any { it.hasRoute(destination.route::class) }
             }
             val showNavRail = useNavRail && isTopLevelDestination
             val showBottomBar = !useNavRail && isTopLevelDestination
-            val hazeState = rememberHazeState()
             val miniScrollState = rememberMiniPlayerScrollState()
             LaunchedEffect(currentDestination?.route, playbackSnapshot.currentTrack?.id) {
                 miniScrollState.expand()
             }
             val navBarInsetsBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val bottomNavHeight by animateDpAsState(
-                targetValue = if (showBottomBar) 60.dp + navBarInsetsBottom else navBarInsetsBottom,
+                targetValue = if (showBottomBar) 64.dp + navBarInsetsBottom else navBarInsetsBottom,
                 animationSpec = tween(
                     durationMillis = SonoraMotion.MEDIUM_DURATION_MS,
                     easing = SonoraMotion.EmphasizedDecelerateEasing,
@@ -310,7 +316,7 @@ fun SonoraAppShell(
                 ),
                 label = "navRailProgress",
             )
-            val navRailStartPadding = 80.dp * railProgress.value
+            val navRailStartPadding = if (showNavRail) 80.dp else 0.dp
 
             Box(
                 modifier = Modifier
@@ -569,12 +575,15 @@ fun SonoraAppShell(
                 animatedVisibilityScope = this@AnimatedVisibility,
             )
             }
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding(),
-            )
+            if (isNowPlayingOpen) {
+                SonoraSnackbarHost(
+                    hostState = snackbarHostState,
+                    hazeState = null,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding(),
+                )
+            }
         }
         }
     }

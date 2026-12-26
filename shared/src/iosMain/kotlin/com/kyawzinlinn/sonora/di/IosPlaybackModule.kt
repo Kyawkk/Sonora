@@ -33,7 +33,7 @@ fun iosPlaybackModule(): Module = module {
         EnginePlaybackController(
             engine = get(),
             headers = get(),
-            secondaryEngine = AvPlayerAudioEngine(),
+            secondaryEngine = AvPlayerAudioEngine(isPrimary = false),
             refreshTrackUri = { track ->
                 discovery.invalidateStream(track.id)
                 val quality = runCatching { prefs.preferences.first().audioQuality }.getOrNull()

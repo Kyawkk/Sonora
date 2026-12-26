@@ -84,7 +84,15 @@ fun Modifier.verticalFadingEdge(
     topFadeStrength: () -> Float = { 1f },
     bottomFadeStrength: () -> Float = { 1f },
 ): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .graphicsLayer {
+        val topS = topFadeStrength().coerceIn(0f, 1f)
+        val bottomS = bottomFadeStrength().coerceIn(0f, 1f)
+        compositingStrategy = if (topS > 0.001f || bottomS > 0.001f) {
+            CompositingStrategy.Offscreen
+        } else {
+            CompositingStrategy.Auto
+        }
+    }
     .drawWithContent {
         drawContent()
         val height = size.height

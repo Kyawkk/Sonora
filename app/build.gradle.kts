@@ -68,7 +68,6 @@ android {
         }
         create("benchmark") {
             initWith(buildTypes.getByName("release"))
-            signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
             isDebuggable = false
         }
@@ -117,6 +116,7 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.compose.material3.window.size)
+    implementation(libs.androidx.profileinstaller)
     implementation(project(":ui"))
     implementation(platform(libs.koin.bom))
     implementation(libs.koin.android)
@@ -139,7 +139,6 @@ dependencies {
     implementation(libs.androidx.constraintlayout.compose)
     implementation(libs.haze)
     implementation(libs.haze.materials)
-    implementation(libs.androidx.profileinstaller)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

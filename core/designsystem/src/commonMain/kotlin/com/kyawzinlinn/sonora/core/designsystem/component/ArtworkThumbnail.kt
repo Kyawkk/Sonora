@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
@@ -67,6 +69,13 @@ private fun isLetterboxedYtimgFallback(url: String): Boolean =
     url.contains("ytimg.com/vi") &&
         (url.contains("/hqdefault.") || url.contains("/sddefault.") || url.contains("/default."))
 
+private fun normalizeArtworkBase(url: String): String =
+    when {
+        url.contains("googleusercontent.com") || url.contains("ggpht.com") ->
+            GOOGLE_ARTWORK_SIZE_REGEX.replace(url, "")
+        else -> YTIMG_VIDEO_ID_REGEX.find(url)?.groupValues?.getOrNull(1)?.let { "ytimg:$it" } ?: url
+    }
+
 @Composable
 fun ArtworkThumbnail(
     imageUrl: String?,
@@ -74,13 +83,15 @@ fun ArtworkThumbnail(
     modifier: Modifier = Modifier,
     size: Dp = SonoraIconSize.artworkMedium,
     shape: Shape = SonoraShapes.small,
+    alignment: Alignment = Alignment.Center,
+    fillContainer: Boolean = false,
 ) {
     val context = LocalPlatformContext.current
     val sizePx = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(1) }
 
     Box(
         modifier = modifier
-            .size(size)
+            .then(if (fillContainer) Modifier else Modifier.size(size))
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         contentAlignment = Alignment.Center,
@@ -95,18 +106,25 @@ fun ArtworkThumbnail(
                 FallbackArtworkIcon(size = size)
             } else {
                 val cropLetterbox = remember(activeUrl) { isLetterboxedYtimgFallback(activeUrl) }
-                val request = remember(activeUrl, sizePx) {
+                val placeholderKey = remember(activeUrl, sizePx) {
+                    val cache = SingletonImageLoader.get(context).memoryCache ?: return@remember null
+                    val exactKey = coil3.memory.MemoryCache.Key(activeUrl)
+                    if (cache[exactKey] != null) exactKey else null
+                }
+                val request = remember(activeUrl, sizePx, placeholderKey) {
                     ImageRequest.Builder(context)
                         .data(activeUrl)
                         .size(sizePx)
                         .scale(Scale.FILL)
-                        .crossfade(150)
+                        .placeholderMemoryCacheKey(placeholderKey)
+                        .crossfade(if (placeholderKey != null) 80 else 150)
                         .build()
                 }
                 AsyncImage(
                     model = request,
                     contentDescription = contentDescription,
                     contentScale = ContentScale.Crop,
+                    alignment = alignment,
                     onError = {
                         if (candidateIndex + 1 < candidates.size) {
                             candidateIndex += 1
@@ -128,6 +146,26 @@ fun ArtworkThumbnail(
                 )
             }
         }
+    }
+}
+
+/** Warms Coil's memory & disk cache for upcoming/previous queue artwork so track skips never pop in. */
+@Composable
+fun PrefetchArtwork(
+    imageUrl: String?,
+    size: Dp = 400.dp,
+) {
+    if (imageUrl.isNullOrBlank()) return
+    val context = LocalPlatformContext.current
+    val sizePx = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(1) }
+    androidx.compose.runtime.LaunchedEffect(imageUrl, sizePx) {
+        val url = buildArtworkCandidates(imageUrl, sizePx).firstOrNull() ?: return@LaunchedEffect
+        val request = ImageRequest.Builder(context)
+            .data(url)
+            .size(sizePx)
+            .scale(Scale.FILL)
+            .build()
+        SingletonImageLoader.get(context).enqueue(request)
     }
 }
 

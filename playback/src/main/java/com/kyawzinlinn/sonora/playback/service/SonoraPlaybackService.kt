@@ -2,8 +2,11 @@ package com.kyawzinlinn.sonora.playback.service
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.audiofx.AudioEffect
+import android.os.Build
 import android.net.Uri
 import android.os.Bundle
 import androidx.annotation.OptIn
@@ -12,6 +15,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -19,7 +23,11 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.session.CommandButton
@@ -36,7 +44,13 @@ import com.kyawzinlinn.sonora.playback.BrowseMediaNode
 import com.kyawzinlinn.sonora.playback.ChunkedRangeDataSource
 import com.kyawzinlinn.sonora.playback.MediaLibraryBrowseProvider
 import com.kyawzinlinn.sonora.playback.StreamHeadersHolder
+import com.kyawzinlinn.sonora.playback.audio.ChannelBalanceAudioProcessor
 import com.kyawzinlinn.sonora.playback.mapper.toMediaItem
+import com.kyawzinlinn.sonora.playback.model.AudioOutputDeviceUi
+import com.kyawzinlinn.sonora.playback.model.AudioOutputHolder
+import com.kyawzinlinn.sonora.playback.model.AudioOutputKind
+import com.kyawzinlinn.sonora.playback.model.AudioSignalHolder
+import com.kyawzinlinn.sonora.playback.model.AudioSignalInfo
 import dagger.hilt.android.AndroidEntryPoint
 import kotlin.math.PI
 import kotlin.math.cos
@@ -74,9 +88,12 @@ class SonoraPlaybackService : MediaLibraryService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaLibrarySession: MediaLibrarySession? = null
     private var tailPlayer: ExoPlayer? = null
+    private var audioManagerRef: AudioManager? = null
+    private var audioDeviceCallback: AudioDeviceCallback? = null
     private var crossfadeSeconds: Int = 0
     private var userVolume: Float = 1f
     private var preloadedTailMediaId: String? = null
+    private var preloadedHandoffPosMs: Long = 0L
     private var crossfadeMonitorJob: Job? = null
     private var crossfadeFadeJob: Job? = null
     private var isCrossfading: Boolean = false
@@ -178,11 +195,29 @@ class SonoraPlaybackService : MediaLibraryService() {
                 return super.getRetryDelayMsFor(loadErrorInfo)
             }
         }
-        val mediaSourceFactory = DefaultMediaSourceFactory(this, extractorsFactory)
-            .setDataSourceFactory(playbackDataSourceFactory)
+        val mediaSourceFactory = ProgressiveMediaSource.Factory(playbackDataSourceFactory, extractorsFactory)
             .setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
 
-        val player = ExoPlayer.Builder(this)
+        // Audio-only renderers so R8 can strip video, subtitle, image, and camera-motion renderers.
+        val renderersFactory = RenderersFactory { eventHandler, _, audioRendererEventListener, _, _ ->
+            val audioSink = DefaultAudioSink.Builder(this)
+                .setEnableFloatOutput(true)
+                .setEnableAudioTrackPlaybackParams(true)
+                .setAudioProcessors(arrayOf(ChannelBalanceAudioProcessor()))
+                .build()
+            arrayOf(
+                MediaCodecAudioRenderer(
+                    this,
+                    MediaCodecSelector.DEFAULT,
+                    /* enableDecoderFallback = */ false,
+                    eventHandler,
+                    audioRendererEventListener,
+                    audioSink,
+                ),
+            )
+        }
+
+        val player = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .setLoadControl(loadControl)
             .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ true)
@@ -190,14 +225,14 @@ class SonoraPlaybackService : MediaLibraryService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
 
-        val secondary = ExoPlayer.Builder(this)
+        val secondary = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .setLoadControl(loadControl)
             .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ false)
             .build()
         tailPlayer = secondary
 
-        fun effectiveCrossfadeMs(): Long = if (crossfadeSeconds > 0) crossfadeSeconds * 1_000L else 2_200L
+        fun effectiveCrossfadeMs(): Long = if (crossfadeSeconds > 0) crossfadeSeconds * 1_000L else 0L
 
         fun equalPowerGain(t: Float): Pair<Float, Float> {
             val clamped = t.coerceIn(0f, 1f)
@@ -211,6 +246,7 @@ class SonoraPlaybackService : MediaLibraryService() {
             crossfadeFadeJob = null
             isCrossfading = false
             preloadedTailMediaId = null
+            preloadedHandoffPosMs = 0L
             secondary.stop()
             secondary.clearMediaItems()
             player.volume = userVolume
@@ -218,23 +254,43 @@ class SonoraPlaybackService : MediaLibraryService() {
 
         fun ensureCrossfadeMonitor() {
             crossfadeMonitorJob?.cancel()
+            if (crossfadeSeconds <= 0) {
+                if (!isCrossfading) {
+                    preloadedTailMediaId = null
+                    preloadedHandoffPosMs = 0L
+                }
+                return
+            }
             crossfadeMonitorJob = serviceScope.launch {
                 while (isActive) {
-                    if (!isCrossfading && player.isPlaying && !player.isCurrentMediaItemLive && player.hasNextMediaItem()) {
+                    var pollDelayMs = 120L
+                    val crossfadeMs = effectiveCrossfadeMs()
+                    if (crossfadeMs > 0L &&
+                        !isCrossfading &&
+                        player.isPlaying &&
+                        !player.isCurrentMediaItemLive &&
+                        player.repeatMode != Player.REPEAT_MODE_ONE &&
+                        player.hasNextMediaItem()
+                    ) {
                         val duration = player.duration
                         val position = player.currentPosition
-                        val crossfadeMs = effectiveCrossfadeMs()
                         if (duration > crossfadeMs * 2 && position >= 0L) {
                             val remaining = duration - position
+                            if (remaining <= crossfadeMs + 800L) {
+                                pollDelayMs = 25L
+                            } else if (remaining > crossfadeMs + 12_000L) {
+                                pollDelayMs = minOf(2_000L, remaining - crossfadeMs - 10_500L)
+                            }
                             val outgoingItem = player.currentMediaItem
+                            val handoffPos = (duration - crossfadeMs).coerceAtLeast(0L)
                             if (outgoingItem != null &&
-                                remaining in (crossfadeMs + 1L)..(crossfadeMs + 9_000L) &&
+                                remaining in (crossfadeMs + 800L)..(crossfadeMs + 10_000L) &&
                                 preloadedTailMediaId != outgoingItem.mediaId
                             ) {
-                                val preloadPos = (duration - crossfadeMs - 250L).coerceAtLeast(0L)
                                 preloadedTailMediaId = outgoingItem.mediaId
+                                preloadedHandoffPosMs = handoffPos
                                 secondary.volume = 0f
-                                secondary.setMediaItem(outgoingItem, preloadPos)
+                                secondary.setMediaItem(outgoingItem, handoffPos)
                                 secondary.prepare()
                                 secondary.playWhenReady = false
                             }
@@ -242,13 +298,14 @@ class SonoraPlaybackService : MediaLibraryService() {
                                 isCrossfading = true
                                 val speed = player.playbackParameters.speed
                                 secondary.setPlaybackSpeed(speed)
-                                secondary.volume = userVolume
-                                if (preloadedTailMediaId == outgoingItem.mediaId) {
-                                    secondary.seekTo(position)
-                                } else {
+                                val preloadedReady = preloadedTailMediaId == outgoingItem.mediaId &&
+                                    secondary.playbackState == Player.STATE_READY &&
+                                    kotlin.math.abs(position - preloadedHandoffPosMs) <= 350L
+                                if (!preloadedReady) {
                                     secondary.setMediaItem(outgoingItem, position)
                                     secondary.prepare()
                                 }
+                                secondary.volume = userVolume
                                 secondary.play()
 
                                 player.volume = 0f
@@ -257,23 +314,29 @@ class SonoraPlaybackService : MediaLibraryService() {
 
                                 crossfadeFadeJob?.cancel()
                                 crossfadeFadeJob = serviceScope.launch {
-                                    val steps = (crossfadeMs / 30L).toInt().coerceIn(40, 280)
-                                    val stepDelay = (crossfadeMs / steps).coerceAtLeast(16L)
+                                    // Hold outgoing track at full volume while incoming stream buffers.
+                                    var waitedMs = 0L
+                                    val maxWaitMs = (crossfadeMs - 400L).coerceIn(300L, 2_500L)
+                                    while (isActive && isCrossfading &&
+                                        player.playbackState == Player.STATE_BUFFERING &&
+                                        waitedMs < maxWaitMs
+                                    ) {
+                                        delay(40L)
+                                        waitedMs += 40L
+                                    }
+                                    val secRemaining = (secondary.duration - secondary.currentPosition)
+                                        .takeIf { secondary.duration > 0L && it > 0L }
+                                        ?: (crossfadeMs - waitedMs)
+                                    val actualFadeMs = secRemaining.coerceIn(350L, crossfadeMs)
+                                    val steps = (actualFadeMs / 16L).toInt().coerceIn(24, 500)
+                                    val stepDelay = (actualFadeMs / steps).coerceAtLeast(16L)
                                     for (i in 1..steps) {
                                         if (!player.isPlaying) {
                                             secondary.pause()
                                             while (isActive && !player.isPlaying && isCrossfading) {
-                                                delay(100L)
+                                                delay(80L)
                                             }
                                             if (isCrossfading && player.isPlaying) secondary.play()
-                                        }
-                                        // Hold outgoing track at full volume briefly if incoming is still buffering.
-                                        if (i <= 6 && player.playbackState == Player.STATE_BUFFERING) {
-                                            var waitCount = 0
-                                            while (isActive && isCrossfading && player.playbackState == Player.STATE_BUFFERING && waitCount < 30) {
-                                                delay(50L)
-                                                waitCount++
-                                            }
                                         }
                                         val (outGain, inGain) = equalPowerGain(i.toFloat() / steps.toFloat())
                                         secondary.volume = (outGain * userVolume).coerceIn(0f, 1f)
@@ -284,8 +347,10 @@ class SonoraPlaybackService : MediaLibraryService() {
                                 }
                             }
                         }
+                    } else {
+                        pollDelayMs = 500L
                     }
-                    delay(100L)
+                    delay(pollDelayMs)
                 }
             }
         }
@@ -293,6 +358,7 @@ class SonoraPlaybackService : MediaLibraryService() {
 
         audioSessionHolder.updateAudioSessionId(player.audioSessionId)
         updateAudioEffectControlSession(player.audioSessionId)
+        setupAudioOutputRouting(player, secondary)
         player.addListener(
             object : Player.Listener {
                 override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -302,9 +368,19 @@ class SonoraPlaybackService : MediaLibraryService() {
 
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     currentMediaId.value = mediaItem?.mediaId
-                    if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && !isCrossfading) {
-                        preloadedTailMediaId = null
-                        player.volume = userVolume
+                    publishAudioSignal(player)
+                    if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                        stopCrossfadeOverlap()
+                    }
+                }
+
+                override fun onTracksChanged(tracks: Tracks) {
+                    publishAudioSignal(player)
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_READY) {
+                        publishAudioSignal(player)
                     }
                 }
 
@@ -585,6 +661,10 @@ class SonoraPlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        audioDeviceCallback?.let { cb -> audioManagerRef?.unregisterAudioDeviceCallback(cb) }
+        audioDeviceCallback = null
+        AudioOutputHolder.onRefreshDevices = null
+        AudioOutputHolder.onSelectDevice = null
         updateAudioEffectControlSession(C.AUDIO_SESSION_ID_UNSET)
         crossfadeMonitorJob?.cancel()
         crossfadeFadeJob?.cancel()
@@ -611,6 +691,112 @@ class SonoraPlaybackService : MediaLibraryService() {
             .setMediaId(id)
             .setMediaMetadata(metadata)
             .build()
+    }
+
+    private fun setupAudioOutputRouting(primary: ExoPlayer, secondary: ExoPlayer) {
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        audioManagerRef = am
+
+        fun refresh() {
+            val raw = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            val mapped = raw.mapNotNull { info -> info.toOutputDeviceUi() }
+                .distinctBy { it.kind to it.name }
+            AudioOutputHolder.updateDevices(mapped)
+        }
+
+        AudioOutputHolder.onRefreshDevices = { refresh() }
+        AudioOutputHolder.onSelectDevice = { deviceId ->
+            val target = deviceId?.let { id ->
+                am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull { it.id == id }
+            }
+            primary.setPreferredAudioDevice(target)
+            secondary.setPreferredAudioDevice(target)
+            AudioOutputHolder.updateSelectedDevice(target?.id)
+        }
+        val cb = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) = refresh()
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+                val activeId = AudioOutputHolder.selectedDeviceId.value
+                if (activeId != null) {
+                    val stillPresent = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.id == activeId }
+                    if (!stillPresent) {
+                        primary.setPreferredAudioDevice(null)
+                        secondary.setPreferredAudioDevice(null)
+                        AudioOutputHolder.updateSelectedDevice(null)
+                    }
+                }
+                refresh()
+            }
+        }
+        audioDeviceCallback = cb
+        am.registerAudioDeviceCallback(cb, null)
+        refresh()
+    }
+
+    private fun AudioDeviceInfo.toOutputDeviceUi(): AudioOutputDeviceUi? {
+        val (kind, typeLabel) = when (type) {
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> AudioOutputKind.SPEAKER to "Built-in Speaker"
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            -> AudioOutputKind.WIRED to "Wired Headphones"
+            AudioDeviceInfo.TYPE_USB_DEVICE,
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+            -> AudioOutputKind.USB_DAC to "USB Audio / DAC"
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> AudioOutputKind.BLUETOOTH to "Bluetooth Audio"
+            AudioDeviceInfo.TYPE_HDMI,
+            AudioDeviceInfo.TYPE_HDMI_ARC,
+            -> AudioOutputKind.HDMI to "HDMI Output"
+            else -> if (Build.VERSION.SDK_INT >= 31 && (type == AudioDeviceInfo.TYPE_BLE_HEADSET || type == AudioDeviceInfo.TYPE_BLE_SPEAKER)) {
+                AudioOutputKind.BLUETOOTH to "LE Audio"
+            } else {
+                return null
+            }
+        }
+        val rawName = productName?.toString()?.trim().orEmpty()
+        val displayName = if (rawName.isNotBlank() && !rawName.equals("Android", ignoreCase = true)) {
+            rawName
+        } else {
+            typeLabel
+        }
+        return AudioOutputDeviceUi(
+            id = id,
+            name = displayName,
+            typeLabel = typeLabel,
+            kind = kind,
+            sampleRatesHz = sampleRates.toList(),
+        )
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun publishAudioSignal(player: ExoPlayer) {
+        val fmt = player.audioFormat
+        if (fmt == null) {
+            AudioSignalHolder.update(null)
+            return
+        }
+        AudioSignalHolder.update(
+            AudioSignalInfo(
+                codec = formatCodecLabel(fmt.sampleMimeType, fmt.codecs),
+                bitrateKbps = fmt.bitrate.takeIf { it > 0 }?.let { it / 1000 },
+                sampleRateHz = fmt.sampleRate.takeIf { it > 0 },
+                channelCount = fmt.channelCount.takeIf { it > 0 },
+                outputFormat = "32-bit Float PCM",
+            ),
+        )
+    }
+
+    private fun formatCodecLabel(mimeType: String?, codecs: String?): String? {
+        val m = mimeType?.lowercase().orEmpty()
+        val c = codecs?.lowercase().orEmpty()
+        return when {
+            m.contains("opus") || c.contains("opus") -> "Opus"
+            m.contains("flac") || c.contains("flac") -> "FLAC"
+            m.contains("mp4a") || c.startsWith("mp4a") || m.contains("aac") -> "AAC"
+            m.contains("mpeg") || m.contains("mp3") -> "MP3"
+            m.contains("vorbis") -> "Vorbis"
+            m.contains("wav") || m.contains("raw") -> "PCM"
+            else -> mimeType?.substringAfter('/')?.uppercase()
+        }
     }
 
     private fun <T> immediateFuture(value: T): ListenableFuture<T> =

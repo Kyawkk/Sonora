@@ -10,6 +10,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
 
 @Composable
@@ -30,6 +31,11 @@ fun SectionHeader(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = SonoraSpacing.xs),
         )
         if (actionLabel != null && onActionClick != null) {
             TextButton(onClick = onActionClick) {

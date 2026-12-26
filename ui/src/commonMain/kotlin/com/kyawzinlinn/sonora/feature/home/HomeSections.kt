@@ -126,11 +126,15 @@ import com.kyawzinlinn.sonora.feature.player.rememberArtworkAccentColor
 import com.kyawzinlinn.sonora.feature.radio.RadioStationTile
 import com.kyawzinlinn.sonora.ui.components.BlurredArtworkBackdrop
 import com.kyawzinlinn.sonora.ui.components.LocalMiniPlayerBottomPadding
+import com.kyawzinlinn.sonora.ui.components.LocalNavRailStartPadding
 import com.kyawzinlinn.sonora.ui.components.TrackOverflowMenuButton
 import com.kyawzinlinn.sonora.ui.components.sonoraFrostedGlass
+import com.kyawzinlinn.sonora.core.designsystem.theme.sonoraClickable
 import com.kyawzinlinn.sonora.ui.motion.LocalArtworkHandoff
 import com.kyawzinlinn.sonora.ui.motion.PendingArtwork
+import com.kyawzinlinn.sonora.ui.motion.rememberSharedArtworkClick
 import com.kyawzinlinn.sonora.ui.motion.sharedArtwork
+import com.kyawzinlinn.sonora.ui.motion.sharedTitle
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
@@ -243,6 +247,7 @@ fun LazyListScope.homeMoodSection(
                         } else {
                             null
                         },
+                        modifier = Modifier.padding(start = LocalNavRailStartPadding.current),
                     )
                     if (loading && moodTracks.isEmpty() && playlists.isEmpty()) {
                         MoodLoadingSkeleton()
@@ -255,7 +260,7 @@ fun LazyListScope.homeMoodSection(
                         LazyHorizontalGrid(
                             state = gridState,
                             rows = GridCells.Fixed(rowCount),
-                            contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
+                            contentPadding = PaddingValues(start = LocalNavRailStartPadding.current + SonoraSpacing.md, end = SonoraSpacing.md),
                             horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                             verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xxs),
                             modifier = Modifier
@@ -283,7 +288,7 @@ fun LazyListScope.homeMoodSection(
                         LazyRow(
                             state = rowState,
                             modifier = Modifier.horizontalFadingEdge(rowState),
-                            contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
+                            contentPadding = PaddingValues(start = LocalNavRailStartPadding.current + SonoraSpacing.md, end = SonoraSpacing.md),
                             horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                         ) {
                             itemsIndexed(
@@ -310,7 +315,12 @@ fun LazyListScope.homeMoodSection(
                             text = stringResource(Res.string.home_mood_empty),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.sm),
+                            modifier = Modifier.padding(
+                                start = LocalNavRailStartPadding.current + SonoraSpacing.md,
+                                end = SonoraSpacing.md,
+                                top = SonoraSpacing.sm,
+                                bottom = SonoraSpacing.sm,
+                            ),
                         )
                     }
                 }
@@ -334,7 +344,10 @@ private fun MoodLoadingSkeleton() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = SonoraSpacing.md),
+                    .padding(
+                        start = LocalNavRailStartPadding.current + SonoraSpacing.md,
+                        end = SonoraSpacing.md,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
             ) {
                 repeat(3) {
@@ -359,7 +372,10 @@ private fun MoodLoadingSkeleton() {
                     progress = progress,
                     shape = SonoraShapes.small,
                     modifier = Modifier
-                        .padding(horizontal = SonoraSpacing.md)
+                        .padding(
+                            start = LocalNavRailStartPadding.current + SonoraSpacing.md,
+                            end = SonoraSpacing.md,
+                        )
                         .width(if (sectionIndex == 0) 150.dp else 180.dp)
                         .height(22.dp),
                 )
@@ -371,7 +387,7 @@ private fun MoodLoadingSkeleton() {
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalFadingEdge(rowState),
-                    contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
+                    contentPadding = PaddingValues(start = LocalNavRailStartPadding.current + SonoraSpacing.md, end = SonoraSpacing.md),
                     horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                 ) {
                     items(cardCount) {
@@ -418,6 +434,7 @@ fun LazyListScope.homeRadioSection(
             RadioQuickCard(
                 onClick = onRadioClick,
                 modifier = Modifier
+                    .padding(start = LocalNavRailStartPadding.current)
                     .widthIn(max = SonoraSpacing.contentMaxWidth)
                     .padding(horizontal = SonoraSpacing.md),
             )
@@ -430,6 +447,7 @@ fun LazyListScope.homeRadioSection(
                 title = stringResource(Res.string.home_live_radio),
                 actionLabel = stringResource(Res.string.action_see_all),
                 onActionClick = onRadioClick,
+                modifier = Modifier.padding(start = LocalNavRailStartPadding.current),
             )
         }
         item(key = "radio_row", contentType = "radio_carousel") {
@@ -442,7 +460,8 @@ fun LazyListScope.homeRadioSection(
                 if (loading) {
                     val shimmer = rememberShimmerProgress()
                     Row(
-                        modifier = Modifier.padding(horizontal = SonoraSpacing.md),
+                        modifier = Modifier
+                            .padding(start = LocalNavRailStartPadding.current + SonoraSpacing.md, end = SonoraSpacing.md),
                         horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
                     ) {
                         repeat(6) {
@@ -464,7 +483,7 @@ fun LazyListScope.homeRadioSection(
                     LazyRow(
                         state = rowState,
                         modifier = Modifier.horizontalFadingEdge(rowState),
-                        contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
+                        contentPadding = PaddingValues(start = LocalNavRailStartPadding.current + SonoraSpacing.md, end = SonoraSpacing.md),
                         horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
                     ) {
                         itemsIndexed(
@@ -500,14 +519,14 @@ fun LazyListScope.homeBrowseSection(
 ) {
     categoryRows.forEachIndexed { rowIndex, row ->
         item(key = "browse_hdr_$rowIndex", contentType = "section_header") {
-            SectionHeader(title = row.title)
+            SectionHeader(title = row.title, modifier = Modifier.padding(start = LocalNavRailStartPadding.current))
         }
         item(key = "browse_row_$rowIndex", contentType = "genre_carousel") {
             val rowState = rememberLazyListState()
             LazyRow(
                 state = rowState,
                 modifier = Modifier.horizontalFadingEdge(rowState),
-                contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
+                contentPadding = PaddingValues(start = LocalNavRailStartPadding.current + SonoraSpacing.md, end = SonoraSpacing.md),
                 horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
             ) {
                 itemsIndexed(
@@ -541,14 +560,14 @@ fun LazyListScope.homeFavoriteArtistsSection(
     title: String? = null,
 ) {
     item(key = "${keyPrefix}_hdr", contentType = "section_header") {
-        SectionHeader(title = title ?: stringResource(Res.string.home_favorite_artists))
+        SectionHeader(title = title ?: stringResource(Res.string.home_favorite_artists), modifier = Modifier.padding(start = LocalNavRailStartPadding.current))
     }
     item(key = "${keyPrefix}_row", contentType = "artist_carousel") {
         val rowState = rememberLazyListState()
         LazyRow(
             state = rowState,
             modifier = Modifier.horizontalFadingEdge(rowState),
-            contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
+            contentPadding = PaddingValues(start = LocalNavRailStartPadding.current + SonoraSpacing.md, end = SonoraSpacing.md),
             horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
         ) {
             itemsIndexed(
@@ -560,11 +579,19 @@ fun LazyListScope.homeFavoriteArtistsSection(
                     index = index,
                     modifier = Modifier.animateItem(),
                 ) {
+                    val sharedKey = "ar:$keyPrefix:${artist.id}"
+                    val handleClick = rememberSharedArtworkClick(
+                        targetId = artist.id,
+                        sharedKey = sharedKey,
+                        artworkUrl = artist.artworkUrl,
+                        title = artist.name,
+                        onClick = { onArtistClick(artist.id) },
+                    )
                     Column(
                         modifier = Modifier
                             .width(88.dp)
                             .clip(SonoraShapes.medium)
-                            .clickable { onArtistClick(artist.id) }
+                            .sonoraClickable(pressedScale = 0.96f, onClick = handleClick)
                             .padding(vertical = SonoraSpacing.xxs),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -573,6 +600,7 @@ fun LazyListScope.homeFavoriteArtistsSection(
                             contentDescription = artist.name,
                             size = 76.dp,
                             shape = CircleShape,
+                            modifier = Modifier.sharedArtwork(sharedKey, CircleShape),
                         )
                         Spacer(modifier = Modifier.height(SonoraSpacing.xs))
                         Text(
@@ -580,6 +608,7 @@ fun LazyListScope.homeFavoriteArtistsSection(
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.sharedTitle(sharedKey),
                         )
                     }
                 }
@@ -600,14 +629,14 @@ fun LazyListScope.homeSongCarouselSection(
     onSongClick: (SongItem) -> Unit,
 ) {
     item(key = headerKey, contentType = "section_header") {
-        SectionHeader(title = title())
+        SectionHeader(title = title(), modifier = Modifier.padding(start = LocalNavRailStartPadding.current))
     }
     item(key = rowKey, contentType = "recent_carousel") {
         val rowState = rememberLazyListState()
         LazyRow(
             state = rowState,
             modifier = Modifier.horizontalFadingEdge(rowState),
-            contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
+            contentPadding = PaddingValues(start = LocalNavRailStartPadding.current + SonoraSpacing.md, end = SonoraSpacing.md),
             horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
         ) {
             itemsIndexed(
@@ -649,11 +678,13 @@ fun LazyListScope.homeShelvesSection(
                     } else {
                         null
                     },
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = tween(240),
-                        fadeOutSpec = tween(160),
-                        placementSpec = tween(240),
-                    ),
+                    modifier = Modifier
+                        .padding(start = LocalNavRailStartPadding.current)
+                        .animateItem(
+                            fadeInSpec = tween(240),
+                            fadeOutSpec = tween(160),
+                            placementSpec = tween(240),
+                        ),
                 )
             }
             item(key = "${shelf.id}_pl_row", contentType = "carousel") {
@@ -667,7 +698,7 @@ fun LazyListScope.homeShelvesSection(
                             placementSpec = tween(240),
                         )
                         .horizontalFadingEdge(rowState),
-                    contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
+                    contentPadding = PaddingValues(start = LocalNavRailStartPadding.current + SonoraSpacing.md, end = SonoraSpacing.md),
                     horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                 ) {
                     itemsIndexed(
@@ -699,24 +730,28 @@ fun LazyListScope.homeShelvesSection(
                     title = shelf.title,
                     actionLabel = stringResource(Res.string.action_see_all),
                     onActionClick = { onSeeAllClick(shelf) },
-                    modifier = Modifier.animateItem(
-                        fadeInSpec = tween(240),
-                        fadeOutSpec = tween(160),
-                        placementSpec = tween(240),
-                    ),
+                    modifier = Modifier
+                        .padding(start = LocalNavRailStartPadding.current)
+                        .animateItem(
+                            fadeInSpec = tween(240),
+                            fadeOutSpec = tween(160),
+                            placementSpec = tween(240),
+                        ),
                 )
             }
             item(key = "${shelf.id}_songs_grid", contentType = "songs_grid") {
                 val gridState = rememberLazyGridState()
+                val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val scaledGridHeight = (rowCount * 68f * fontScale).dp
                 LazyHorizontalGrid(
                     state = gridState,
                     rows = GridCells.Fixed(rowCount),
-                    contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
+                    contentPadding = PaddingValues(start = LocalNavRailStartPadding.current + SonoraSpacing.md, end = SonoraSpacing.md),
                     horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                     verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xxs),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(gridHeight)
+                        .height(scaledGridHeight)
                         .animateItem(
                             fadeInSpec = tween(240),
                             fadeOutSpec = tween(160),
@@ -767,14 +802,14 @@ fun LazyListScope.homeFallbackSection(
     val onPlaylistClick = tracks.onPlaylistClick
     if (suggestedPlaylists.isNotEmpty()) {
         item(key = "playlists_header", contentType = "section_header") {
-            SectionHeader(title = stringResource(Res.string.home_suggested_playlists))
+            SectionHeader(title = stringResource(Res.string.home_suggested_playlists), modifier = Modifier.padding(start = LocalNavRailStartPadding.current))
         }
         item(key = "playlists_row", contentType = "carousel") {
             val rowState = rememberLazyListState()
             LazyRow(
                 state = rowState,
                 modifier = Modifier.horizontalFadingEdge(rowState),
-                contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
+                contentPadding = PaddingValues(start = LocalNavRailStartPadding.current + SonoraSpacing.md, end = SonoraSpacing.md),
                 horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
             ) {
                 itemsIndexed(
@@ -803,14 +838,14 @@ fun LazyListScope.homeFallbackSection(
         val rowCount = previewSongs.size.coerceIn(1, 3)
         val gridHeight = (rowCount * 68).dp
         item(key = "songs_header", contentType = "section_header") {
-            SectionHeader(title = stringResource(Res.string.home_recommended_songs))
+            SectionHeader(title = stringResource(Res.string.home_recommended_songs), modifier = Modifier.padding(start = LocalNavRailStartPadding.current))
         }
         item(key = "recommended_songs_grid", contentType = "songs_grid") {
             val gridState = rememberLazyGridState()
             LazyHorizontalGrid(
                 state = gridState,
                 rows = GridCells.Fixed(rowCount),
-                contentPadding = PaddingValues(horizontal = SonoraSpacing.md),
+                contentPadding = PaddingValues(start = LocalNavRailStartPadding.current + SonoraSpacing.md, end = SonoraSpacing.md),
                 horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xxs),
                 modifier = Modifier

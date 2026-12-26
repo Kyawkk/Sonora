@@ -96,6 +96,7 @@ import com.kyawzinlinn.sonora.domain.model.RadioStation
 import com.kyawzinlinn.sonora.feature.radio.RadioStationTile
 import com.kyawzinlinn.sonora.ui.motion.rememberSharedArtworkClick
 import com.kyawzinlinn.sonora.ui.motion.sharedArtwork
+import com.kyawzinlinn.sonora.ui.motion.sharedTitle
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -256,23 +257,27 @@ fun PlaylistCarouselCard(
             }
         }
         if (fillWidth) {
-            androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                if (mixedUrls.isNotEmpty()) {
-                    SmoothMixedArtworkCollage(
-                        urls = mixedUrls,
-                        size = maxWidth,
-                        shape = SonoraShapes.medium,
-                        modifier = coverModifier,
-                    )
-                } else {
-                    ArtworkThumbnail(
-                        imageUrl = playlist.artworkUrl,
-                        contentDescription = playlist.title,
-                        size = maxWidth,
-                        shape = SonoraShapes.medium,
-                        modifier = coverModifier,
-                    )
-                }
+            val gridCoverModifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .then(coverModifier)
+            if (mixedUrls.isNotEmpty()) {
+                SmoothMixedArtworkCollage(
+                    urls = mixedUrls,
+                    size = SonoraIconSize.artworkLarge,
+                    shape = SonoraShapes.medium,
+                    fillContainer = true,
+                    modifier = gridCoverModifier,
+                )
+            } else {
+                ArtworkThumbnail(
+                    imageUrl = playlist.artworkUrl,
+                    contentDescription = playlist.title,
+                    size = SonoraIconSize.artworkLarge,
+                    shape = SonoraShapes.medium,
+                    fillContainer = true,
+                    modifier = gridCoverModifier,
+                )
             }
         } else {
             if (mixedUrls.isNotEmpty()) {
@@ -299,6 +304,7 @@ fun PlaylistCarouselCard(
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.sharedTitle(sharedKey),
         )
         if (playlist.subtitle.isNotBlank()) {
             Text(

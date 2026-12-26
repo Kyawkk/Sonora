@@ -221,10 +221,12 @@ class HomeViewModel(
         }
     }
 
+    private var refreshJob: kotlinx.coroutines.Job? = null
+
     /** Reload personalized Home shelves when Google sign-in state changes (AccountLibraryRepository handles account data). */
     private fun observeAuthSession() {
         val manager = authManager ?: return
-        var isFirstEmission = true
+        var lastCookie: String? = manager.session.value?.cookie
         viewModelScope.launch {
             manager.session
                 .distinctUntilChangedBy { it?.cookie }
@@ -250,12 +252,17 @@ class HomeViewModel(
                             _fallbackAccountLibrary.value = null
                         }
                     }
-                    if (!isFirstEmission) {
+                    val newCookie = session?.cookie
+                    val isInitialRestore = lastCookie == null && newCookie != null && refreshJob?.isActive == true
+                    lastCookie = newCookie
+                    if (!isInitialRestore && newCookie != null) {
+                        moodCache.clear()
+                        refresh()
+                    } else if (newCookie == null && !isInitialRestore) {
                         moodCache.clear()
                         _browseSections.value = emptyList()
                         refresh()
                     }
-                    isFirstEmission = false
                 }
         }
     }
@@ -323,7 +330,7 @@ class HomeViewModel(
      * of replacing the page with an error.
      */
     fun refresh(userInitiated: Boolean = false) {
-        if (_isRefreshing.value) return
+        if (_isRefreshing.value || (!userInitiated && refreshJob?.isActive == true)) return
         val hasContent = _uiState.value is HomeUiState.Content
         // Whenever something is on screen (fresh or saved), keep it while reloading.
         val keepContent = hasContent
@@ -338,7 +345,8 @@ class HomeViewModel(
                 is AppResult.Failure -> Unit
             }
         }
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             if (!keepContent) _uiState.value = HomeUiState.Loading
             val accountRefreshJob = if (authManager?.isSignedIn == true) {
                 launch {

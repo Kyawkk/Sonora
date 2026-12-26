@@ -155,14 +155,22 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                     com.kyawzinlinn.sonora.feature.player.LocalShareLyricCardSheet provides com.kyawzinlinn.sonora.feature.player.AndroidShareLyricCardSheetSlot,
-                    com.kyawzinlinn.sonora.feature.player.LocalLyricsOffsetStore provides com.kyawzinlinn.sonora.feature.player.LyricsOffsetStore(
-                        offsetFor = { id -> prefs.lyricsOffsets[id] ?: 0L },
-                        saveOffset = playbackViewModel::setLyricsOffset,
-                    ),
-                    com.kyawzinlinn.sonora.feature.player.LocalVolumeController provides com.kyawzinlinn.sonora.feature.player.VolumeController(
-                        volume = playbackViewModel.volume,
-                        setVolume = playbackViewModel::setVolume,
-                    ),
+                    com.kyawzinlinn.sonora.feature.player.LocalLyricsOffsetStore provides androidx.compose.runtime.remember(prefs.lyricsOffsets) {
+                        com.kyawzinlinn.sonora.feature.player.LyricsOffsetStore(
+                            offsetFor = { id -> prefs.lyricsOffsets[id] ?: 0L },
+                            saveOffset = playbackViewModel::setLyricsOffset,
+                        )
+                    },
+                    com.kyawzinlinn.sonora.feature.player.LocalVolumeController provides
+                        com.kyawzinlinn.sonora.feature.player.rememberSystemVolumeController(),
+                    com.kyawzinlinn.sonora.feature.player.LocalLyricsSourceController provides androidx.compose.runtime.remember(playbackViewModel) {
+                        com.kyawzinlinn.sonora.feature.player.LyricsSourceController(
+                            selectedSource = playbackViewModel.selectedLyricsSource,
+                            selectSource = playbackViewModel::selectLyricsSource,
+                            onSaveCustomLrc = playbackViewModel::saveCustomLrc,
+                            onClearCustomLrc = playbackViewModel::clearCustomLrc,
+                        )
+                    },
                 ) {
                 androidx.compose.foundation.layout.Box(
                     modifier = androidx.compose.ui.Modifier.graphicsLayer { alpha = languageFade.value },

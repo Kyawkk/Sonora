@@ -122,17 +122,6 @@ fun DesktopPlayerBar(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val track = snapshot.currentTrack ?: return
-    val position by positionFlow.collectAsStateWithLifecycle(initialValue = PlaybackPosition())
-    val durationMs = position.durationMs.takeIf { it > 0L } ?: track.durationMs
-    var isScrubbing by remember { mutableStateOf(false) }
-    var scrubFraction by remember { mutableFloatStateOf(0f) }
-    val progress = if (isScrubbing) {
-        scrubFraction
-    } else if (durationMs > 0L) {
-        (position.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
-    }
 
     Surface(
         color = Color.Transparent,
@@ -325,38 +314,11 @@ fun DesktopPlayerBar(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val displayPos = if (isScrubbing) (scrubFraction * durationMs).toLong() else position.positionMs
-                        Text(
-                            text = formatDurationMs(displayPos),
-                            style = MaterialTheme.typography.labelSmall.tabularNums(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        DesktopSeekBar(
-                            progress = progress,
-                            onScrub = {
-                                isScrubbing = true
-                                scrubFraction = it
-                            },
-                            onScrubFinished = {
-                                if (durationMs > 0L) {
-                                    onSeekTo((scrubFraction * durationMs).toLong())
-                                }
-                                isScrubbing = false
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(horizontal = 10.dp),
-                        )
-                        Text(
-                            text = if (durationMs > 0L) formatDurationMs(durationMs) else "--:--",
-                            style = MaterialTheme.typography.labelSmall.tabularNums(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    DesktopPositionRow(
+                        positionFlow = positionFlow,
+                        fallbackDurationMs = track.durationMs,
+                        onSeekTo = onSeekTo,
+                    )
                 }
 
                 // Right: Volume, Lyrics, Queue, Fullscreen Now Playing
@@ -412,6 +374,58 @@ fun DesktopPlayerBar(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DesktopPositionRow(
+    positionFlow: Flow<PlaybackPosition>,
+    fallbackDurationMs: Long,
+    onSeekTo: (Long) -> Unit,
+) {
+    val position by positionFlow.collectAsStateWithLifecycle(initialValue = PlaybackPosition())
+    val durationMs = position.durationMs.takeIf { it > 0L } ?: fallbackDurationMs
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubFraction by remember { mutableFloatStateOf(0f) }
+    val progress = if (isScrubbing) {
+        scrubFraction
+    } else if (durationMs > 0L) {
+        (position.positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val displayPos = if (isScrubbing) (scrubFraction * durationMs).toLong() else position.positionMs
+        Text(
+            text = formatDurationMs(displayPos),
+            style = MaterialTheme.typography.labelSmall.tabularNums(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        DesktopSeekBar(
+            progress = progress,
+            onScrub = {
+                isScrubbing = true
+                scrubFraction = it
+            },
+            onScrubFinished = {
+                if (durationMs > 0L) {
+                    onSeekTo((scrubFraction * durationMs).toLong())
+                }
+                isScrubbing = false
+            },
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 10.dp),
+        )
+        Text(
+            text = if (durationMs > 0L) formatDurationMs(durationMs) else "--:--",
+            style = MaterialTheme.typography.labelSmall.tabularNums(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

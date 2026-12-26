@@ -35,12 +35,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.text.font.FontWeight
+import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -180,6 +184,8 @@ fun ArtistDetailScreen(
                                 artworkShape = CircleShape,
                                 artworkSize = 184.dp,
                                 onBackClick = onBackClick,
+                                useTwoPane = false,
+                                heroStyle = true,
                             )
                         } else {
                             DetailLoadingSkeleton(circularArtwork = true)
@@ -223,18 +229,36 @@ fun ArtistDetailScreen(
                                 detail.totalViews,
                             ).joinToString(" · ").takeIf { it.isNotEmpty() }
                             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                                // Wide screens: artwork, buttons and About stay pinned in a side panel.
-                                val twoPane = maxWidth >= DetailTwoPaneMinWidth
-                                val rightPaneWidth = maxWidth - DetailSidePaneWidth
-                                val trackColumns = when {
-                                    !twoPane -> rememberTrackColumns()
-                                    rightPaneWidth >= 1000.dp -> 3
-                                    rightPaneWidth >= 640.dp -> 2
-                                    else -> 1
-                                }
+                                val trackColumns = rememberTrackColumns()
                                 // Even number with two columns so the grid has no gap.
                                 val topSongsPreview = if (trackColumns > 1) 6 else 5
+                                val latestRelease = remember(detail.singles, detail.albums) {
+                                    (detail.singles + detail.albums).firstOrNull {
+                                        val sub = it.subtitle.orEmpty()
+                                        sub.contains("Single", ignoreCase = true) ||
+                                            sub.contains("Album", ignoreCase = true) ||
+                                            sub.contains("EP", ignoreCase = true)
+                                    } ?: detail.singles.firstOrNull() ?: detail.albums.firstOrNull()
+                                }
                                 val listBody: LazyListScope.() -> Unit = {
+                                if (latestRelease != null) {
+                                    item(key = "latest_release_spotlight") {
+                                        Box(
+                                            modifier = Modifier
+                                                .contentColumn()
+                                                .fillMaxWidth()
+                                                .padding(horizontal = SonoraSpacing.md)
+                                                .padding(bottom = SonoraSpacing.md),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            LatestReleaseSpotlightCard(
+                                                release = latestRelease,
+                                                onClick = { onPlaylistClick(latestRelease.id) },
+                                                modifier = Modifier.widthIn(max = 480.dp),
+                                            )
+                                        }
+                                    }
+                                }
                                 if (isTikTokCreator && supportsTikTokProfileBrowser) {
                                     item(key = "tiktok_load_videos") {
                                         Box(
@@ -395,64 +419,35 @@ fun ArtistDetailScreen(
                                     }
                                 }
 
-                                if (!twoPane && (aboutText != null || stats.isNotEmpty())) {
+                                if (aboutText != null || stats.isNotEmpty()) {
                                     item(key = "artist_about") {
                                         ArtistAboutSection(description = aboutText, stats = stats)
                                     }
                                 }
                                 }
-                                if (twoPane) {
-                                    DetailTwoPaneScaffold(
-                                        title = detail.name,
-                                        artworkUrl = detail.artworkUrl,
-                                        artworkShape = CircleShape,
-                                        sharedKey = handoff?.key,
-                                        subtitle = headerSubtitle,
-                                        onBackClick = onBackClick,
-                                        isRefreshing = isRefreshing,
-                                        onRefresh = viewModel::refresh,
-                                        actionsContent = {
-                                            ArtistHeaderActions(
-                                                collapsed = false,
-                                                isFollowing = isFavoriteArtist,
-                                                canPlay = detail.topSongs.isNotEmpty(),
-                                                onPlay = { viewModel.playTopSongs(shuffled = false) },
-                                                onShuffle = { viewModel.playTopSongs(shuffled = true) },
-                                                onRadio = viewModel::startArtistRadio,
-                                                onToggleFollow = viewModel::toggleFavoriteArtist,
-                                            )
-                                        },
-                                        sidePaneExtra = {
-                                            if (aboutText != null || stats.isNotEmpty()) {
-                                                ArtistAboutSection(description = aboutText, stats = stats)
-                                            }
-                                        },
-                                        listContent = listBody,
-                                    )
-                                } else {
-                                    DetailMotionScaffold(
-                                        title = detail.name,
-                                        artworkUrl = detail.artworkUrl,
-                                        artworkShape = CircleShape,
-                                        artworkSize = 184.dp,
-                                        sharedKey = handoff?.key,
-                                        subtitle = headerSubtitle,
-                                        onBackClick = onBackClick,
-                                        isRefreshing = isRefreshing,
-                                        onRefresh = viewModel::refresh,
-                                        actionsContent = { progress ->
-                                            ArtistHeaderActions(
-                                                collapsed = progress > 0.6f,
-                                                isFollowing = isFavoriteArtist,
-                                                canPlay = detail.topSongs.isNotEmpty(),
-                                                onPlay = { viewModel.playTopSongs(shuffled = false) },
-                                                onShuffle = { viewModel.playTopSongs(shuffled = true) },
-                                                onRadio = viewModel::startArtistRadio,
-                                                onToggleFollow = viewModel::toggleFavoriteArtist,
-                                            )
-                                        },
-                                    ) { listBody() }
-                                }
+                                DetailMotionScaffold(
+                                    title = detail.name,
+                                    artworkUrl = detail.artworkUrl,
+                                    artworkShape = CircleShape,
+                                    artworkSize = 184.dp,
+                                    sharedKey = handoff?.key,
+                                    subtitle = headerSubtitle,
+                                    onBackClick = onBackClick,
+                                    isRefreshing = isRefreshing,
+                                    onRefresh = viewModel::refresh,
+                                    heroStyle = true,
+                                    actionsContent = { progress ->
+                                        ArtistHeaderActions(
+                                            collapsed = progress > 0.6f,
+                                            isFollowing = isFavoriteArtist,
+                                            canPlay = detail.topSongs.isNotEmpty(),
+                                            onPlay = { viewModel.playTopSongs(shuffled = false) },
+                                            onShuffle = { viewModel.playTopSongs(shuffled = true) },
+                                            onRadio = viewModel::startArtistRadio,
+                                            onToggleFollow = viewModel::toggleFavoriteArtist,
+                                        )
+                                    },
+                                ) { listBody() }
                             }
                             if (showTikTokBrowser) {
                                 TikTokProfileBrowserDialog(
@@ -470,6 +465,69 @@ fun ArtistDetailScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LatestReleaseSpotlightCard(
+    release: com.kyawzinlinn.sonora.domain.model.PlaylistSummary,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = SonoraShapes.large,
+        color = Color.White.copy(alpha = 0.07f),
+        border = androidx.compose.foundation.BorderStroke(
+            width = 0.75.dp,
+            color = Color.White.copy(alpha = 0.12f),
+        ),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(SonoraSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
+        ) {
+            ArtworkThumbnail(
+                imageUrl = release.artworkUrl,
+                contentDescription = release.title,
+                size = 72.dp,
+                shape = SonoraShapes.medium,
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = "LATEST RELEASE",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = LocalDetailAccentColor.current.takeIf { it != Color.Unspecified }
+                        ?: MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = release.title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                release.subtitle?.takeIf { it.isNotBlank() }?.let { sub ->
+                    Text(
+                        text = sub,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

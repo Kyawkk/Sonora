@@ -62,6 +62,9 @@ fun SonoraGlassSheet(
 ) {
     val hazeState = LocalHazeState.current
     val isLight = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val useWindowBlur = platformUsesSheetWindowBlur()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val windowBlurPx = remember(density) { with(density) { 20.dp.roundToPx() } }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -69,23 +72,30 @@ fun SonoraGlassSheet(
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 0.dp,
-        scrimColor = Color.Black.copy(alpha = 0.28f),
+        scrimColor = Color.Black.copy(alpha = 0.30f),
         dragHandle = null,
         contentWindowInsets = { WindowInsets(0) },
     ) {
+        if (useWindowBlur) {
+            SheetWindowBlur(radiusPx = windowBlurPx)
+        }
+        val sheetTint = MaterialTheme.colorScheme.surfaceContainerLow.copy(
+            alpha = if (useWindowBlur) {
+                if (isLight) 0.90f else 0.86f
+            } else {
+                if (isLight) 0.76f else 0.68f
+            },
+        )
         Column(
             modifier = modifier
                 .fillMaxWidth()
-                .clip(GlassSheetShape)
                 .sonoraFrostedGlass(
-                    hazeState = hazeState,
-                    tintColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(
-                        alpha = if (isLight) 0.76f else 0.68f,
-                    ),
+                    hazeState = if (useWindowBlur) null else hazeState,
+                    tintColor = sheetTint,
                 )
                 .border(
                     width = 0.75.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                     shape = GlassSheetShape,
                 )
                 .navigationBarsPadding()
@@ -285,3 +295,6 @@ fun SonoraSheetActionRow(
 /** Android asks the system compositor to blur behind the sheet's window; other platforms do nothing. */
 @Composable
 expect fun SheetWindowBlur(radiusPx: Int)
+
+/** True on platforms where sheets live in a separate OS window and use [SheetWindowBlur] instead of Haze. */
+expect fun platformUsesSheetWindowBlur(): Boolean

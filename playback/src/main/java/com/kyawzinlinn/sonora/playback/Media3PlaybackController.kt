@@ -58,6 +58,7 @@ class Media3PlaybackController @Inject constructor(
     private var crossfadeFadeInJob: Job? = null
     private var crossfadeSeconds: Int = 0
     private var playbackSpeed: Float = 1.0f
+    @Volatile private var userVolume: Float = 1f
 
     private val _snapshot = MutableStateFlow(PlaybackSnapshot())
     override val snapshot: StateFlow<PlaybackSnapshot> = _snapshot.asStateFlow()
@@ -81,11 +82,11 @@ class Media3PlaybackController @Inject constructor(
 
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
-            syncSnapshotFromPlayer()
+            syncSnapshotFromPlayer(rebuildQueue = false)
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            syncSnapshotFromPlayer()
+            syncSnapshotFromPlayer(rebuildQueue = false)
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -95,19 +96,19 @@ class Media3PlaybackController @Inject constructor(
                 mediaController?.pause()
                 cancelSleepTimer()
             }
-            syncSnapshotFromPlayer()
+            syncSnapshotFromPlayer(rebuildQueue = false)
         }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
-            syncSnapshotFromPlayer()
+            syncSnapshotFromPlayer(rebuildQueue = true)
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
-            syncSnapshotFromPlayer()
+            syncSnapshotFromPlayer(rebuildQueue = false)
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) {
-            syncSnapshotFromPlayer()
+            syncSnapshotFromPlayer(rebuildQueue = false)
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -311,6 +312,7 @@ class Media3PlaybackController @Inject constructor(
     }
 
     override fun togglePlayPause() {
+        _snapshot.update { it.copy(error = null) }
         withController { controller ->
             if (controller.isPlaying) {
                 controller.pause()
@@ -324,6 +326,7 @@ class Media3PlaybackController @Inject constructor(
     }
 
     override fun play() {
+        _snapshot.update { it.copy(error = null) }
         withController { it.play() }
     }
 
@@ -338,6 +341,7 @@ class Media3PlaybackController @Inject constructor(
     }
 
     override fun skipToNext() {
+        _snapshot.update { it.copy(error = null) }
         withController { controller ->
             if (controller.hasNextMediaItem()) {
                 controller.seekToNextMediaItem()
@@ -347,6 +351,7 @@ class Media3PlaybackController @Inject constructor(
     }
 
     override fun skipToPrevious() {
+        _snapshot.update { it.copy(error = null) }
         withController { controller ->
             if (controller.currentPosition > PREVIOUS_RESTART_THRESHOLD_MS) {
                 controller.seekTo(0L)
@@ -401,13 +406,13 @@ class Media3PlaybackController @Inject constructor(
                 // Ease the volume down over the last seconds instead of cutting the music off.
                 if (remaining in 1L until SLEEP_FADE_MS) {
                     sleepFading = true
-                    mediaController?.volume = (remaining.toFloat() / SLEEP_FADE_MS).coerceIn(0f, 1f)
+                    mediaController?.volume = ((remaining.toFloat() / SLEEP_FADE_MS) * userVolume).coerceIn(0f, 1f)
                 }
             }
             if (isActive) {
                 pause()
                 sleepFading = false
-                mediaController?.volume = 1f
+                mediaController?.volume = userVolume
                 _snapshot.update { it.copy(sleepTimerRemainingMs = null) }
             }
         }
@@ -428,7 +433,7 @@ class Media3PlaybackController @Inject constructor(
         sleepTimerJob = null
         if (sleepFading) {
             sleepFading = false
-            mediaController?.volume = 1f
+            mediaController?.volume = userVolume
         }
         _snapshot.update {
             it.copy(
@@ -466,6 +471,7 @@ class Media3PlaybackController @Inject constructor(
 
     override fun setVolume(volume: Float) {
         val clamped = volume.coerceIn(0f, 1f)
+        userVolume = clamped
         withController { controller ->
             controller.volume = clamped
             val args = android.os.Bundle().apply {
@@ -502,10 +508,15 @@ class Media3PlaybackController @Inject constructor(
         )
     }
 
-    private fun syncSnapshotFromPlayer() {
+    private fun syncSnapshotFromPlayer(rebuildQueue: Boolean = true) {
         val controller = mediaController ?: return
-        val queue = List(controller.mediaItemCount) { index ->
-            controller.getMediaItemAt(index).toPlaybackTrack()
+        val existingQueue = _snapshot.value.queue
+        val queue = if (rebuildQueue || existingQueue.size != controller.mediaItemCount) {
+            List(controller.mediaItemCount) { index ->
+                controller.getMediaItemAt(index).toPlaybackTrack()
+            }
+        } else {
+            existingQueue
         }
         val currentIndex = controller.currentMediaItemIndex
             .takeIf { it in queue.indices } ?: -1

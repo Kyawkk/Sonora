@@ -345,7 +345,7 @@ class LyricsOverlayController @Inject constructor(
     }
 
     /** A text line that lights up from left to right as it is sung (a dim copy under a bright, clipped one). */
-    private inner class KaraokeTextView(context: Context) : TextView(context) {
+    private inner class KaraokeTextView(context: Context) : androidx.appcompat.widget.AppCompatTextView(context) {
         private var fill = 1f
         private var animator: android.animation.ValueAnimator? = null
         private val dimColor = Color.argb(110, 255, 255, 255)

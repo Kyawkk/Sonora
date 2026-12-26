@@ -54,8 +54,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import com.kyawzinlinn.sonora.ui.components.SonoraSnackbarHost
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -208,10 +208,25 @@ private fun SonoraAppContent() {
                 setVolume = playback::setVolume,
             )
         }
+        val lyricsSourceController = remember(playback) {
+            com.kyawzinlinn.sonora.feature.player.LyricsSourceController(
+                selectedSource = playback.selectedLyricsSource,
+                selectSource = playback::selectLyricsSource,
+                onSaveCustomLrc = { raw ->
+                    playback.saveCustomLrc(raw)
+                    showMessage("Saved custom lyrics locally")
+                },
+                onClearCustomLrc = {
+                    playback.clearCustomLrc()
+                    showMessage("Removed saved lyrics")
+                },
+            )
+        }
         CompositionLocalProvider(
             LocalToaster provides showMessage,
             LocalLyricsOffsetStore provides lyricsOffsetStore,
             LocalVolumeController provides volumeController,
+            com.kyawzinlinn.sonora.feature.player.LocalLyricsSourceController provides lyricsSourceController,
         ) {
         val platformActions = rememberPlayerPlatformActions()
         CompositionLocalProvider(LocalPlayerPlatformActions provides platformActions) {
@@ -345,15 +360,11 @@ private fun SonoraAppContent() {
                     desktopSidePanel != null && snapshot.currentTrack != null && !nowPlayingOpen
                 val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 val bottomNavHeight by animateDpAsState(
-                    targetValue = if (showBottomBar) 60.dp + navInset else navInset,
+                    targetValue = if (showBottomBar) 64.dp + navInset else navInset,
                     animationSpec = tween(SonoraMotion.MEDIUM_DURATION_MS, easing = SonoraMotion.EmphasizedDecelerateEasing),
                     label = "bottomBarClearance",
                 )
-                val navRailStartPadding by animateDpAsState(
-                    targetValue = if (showRail) 80.dp else 0.dp,
-                    animationSpec = tween(SonoraMotion.MEDIUM_DURATION_MS, easing = SonoraMotion.EmphasizedDecelerateEasing),
-                    label = "navRailStartPadding",
-                )
+                val navRailStartPadding = if (showRail) 80.dp else 0.dp
                 val miniExtra = when {
                     !hasMini -> 0.dp
                     useDesktopChrome -> 84.dp
@@ -596,7 +607,7 @@ private fun SonoraAppContent() {
                                         }
                                     }
                                 }
-                                if (pages.isNotEmpty() && !nowPlayingOpen) {
+                                if (pages.isNotEmpty() && !nowPlayingOpen && !showRail) {
                                     Box(
                                         modifier = Modifier
                                             .align(Alignment.CenterStart)
@@ -674,7 +685,7 @@ private fun SonoraAppContent() {
                         )
                     }
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
-                        if (!nowPlayingOpen) SnackbarHost(snackbarHostState)
+                        if (!nowPlayingOpen) SonoraSnackbarHost(snackbarHostState, hazeState = hazeState)
                         AnimatedVisibility(
                             visible = hasMini && useDesktopChrome,
                             enter = slideInVertically(tween(SonoraMotion.FAST_DURATION_MS)) { it } + fadeIn(),
@@ -823,8 +834,9 @@ private fun SonoraAppContent() {
                     }
                     // Messages (link copied, errors) must show above Now Playing, which covers the main host.
                     if (nowPlayingOpen) {
-                        SnackbarHost(
+                        SonoraSnackbarHost(
                             snackbarHostState,
+                            hazeState = null,
                             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp),
                         )
                     }

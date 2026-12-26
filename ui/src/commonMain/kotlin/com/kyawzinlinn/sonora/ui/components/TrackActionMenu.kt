@@ -56,6 +56,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -68,6 +69,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -89,6 +92,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -285,68 +289,72 @@ private fun TrackActionsSheet(
                             }
                         }
 
-                        HorizontalDivider(
-                            modifier = Modifier.padding(vertical = SonoraSpacing.xxs),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                        )
-
-                        if (!song.isLive && !isLocal && actions != null) {
-                            SheetRow(
-                                icon = Icons.Rounded.Radio,
-                                text = stringResource(Res.string.action_start_radio),
-                                onClick = { closeThen { actions.startRadio(song, onResult) } },
-                            )
-                        }
-                        if (!song.isLive && actions != null) {
-                            SheetRow(
-                                icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                                text = stringResource(Res.string.action_add_to_playlist),
-                                onClick = { page = SheetPage.Playlists },
-                            )
-                        }
-                        if (artistId != null && onGoToArtist != null) {
-                            SheetRow(
-                                icon = Icons.Rounded.Person,
-                                text = stringResource(Res.string.action_go_to_artist),
-                                onClick = { closeThen { onGoToArtist(artistId) } },
-                            )
-                        }
-                        if (albumId != null && onGoToAlbum != null) {
-                            SheetRow(
-                                icon = Icons.Rounded.Album,
-                                text = stringResource(Res.string.action_go_to_album),
-                                onClick = { closeThen { onGoToAlbum(albumId) } },
-                            )
-                        }
-                        SheetRow(
-                            icon = Icons.Rounded.Info,
-                            text = stringResource(Res.string.action_song_details),
-                            onClick = { page = SheetPage.Details },
-                        )
-                        if (!isLocal) {
-                            SheetRow(
-                                icon = Icons.Rounded.Devices,
-                                text = "Play on another device",
-                                onClick = { showHandoffSheet = true },
-                            )
-                        }
-                        if (canShare) {
-                            SheetRow(
-                                icon = Icons.Rounded.Share,
-                                text = stringResource(Res.string.action_share),
-                                onClick = {
+                        val secondaryRows = buildList<Triple<ImageVector, String, () -> Unit>> {
+                            if (!song.isLive && !isLocal && actions != null) {
+                                add(Triple(Icons.Rounded.Radio, stringResource(Res.string.action_start_radio)) {
+                                    closeThen { actions.startRadio(song, onResult) }
+                                })
+                            }
+                            if (!song.isLive && actions != null) {
+                                add(Triple(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(Res.string.action_add_to_playlist)) {
+                                    page = SheetPage.Playlists
+                                })
+                            }
+                            if (artistId != null && onGoToArtist != null) {
+                                add(Triple(Icons.Rounded.Person, stringResource(Res.string.action_go_to_artist)) {
+                                    closeThen { onGoToArtist(artistId) }
+                                })
+                            }
+                            if (albumId != null && onGoToAlbum != null) {
+                                add(Triple(Icons.Rounded.Album, stringResource(Res.string.action_go_to_album)) {
+                                    closeThen { onGoToAlbum(albumId) }
+                                })
+                            }
+                            add(Triple(Icons.Rounded.Info, stringResource(Res.string.action_song_details)) {
+                                page = SheetPage.Details
+                            })
+                            if (!isLocal) {
+                                add(Triple(Icons.Rounded.Devices, "Play on another device") {
+                                    showHandoffSheet = true
+                                })
+                            }
+                            if (canShare) {
+                                add(Triple(Icons.Rounded.Share, stringResource(Res.string.action_share)) {
                                     closeThen { platform.shareTrack(song.id, song.title, song.artist) }
-                                },
-                            )
-                            SheetRow(
-                                icon = Icons.Rounded.Link,
-                                text = stringResource(Res.string.action_copy_link),
-                                onClick = { closeThen {
+                                })
+                                add(Triple(Icons.Rounded.Link, stringResource(Res.string.action_copy_link)) {
+                                    closeThen {
                                         copyToClipboard(platform.trackLink(song.id))
                                         toast(msgLinkCopied)
-                                    } },
-                            )
+                                    }
+                                })
+                            }
                         }
+                        Surface(
+                            shape = SonoraShapes.large,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
+                        ) {
+                            Column {
+                                secondaryRows.forEachIndexed { index, (icon, label, onClick) ->
+                                    SheetRow(
+                                        icon = icon,
+                                        text = label,
+                                        onClick = onClick,
+                                    )
+                                    if (index < secondaryRows.lastIndex) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(start = 48.dp),
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(SonoraSpacing.sm))
                     }
 
                     SheetPage.Details -> {
@@ -489,22 +497,31 @@ private fun SheetRow(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.md),
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = SonoraSpacing.lg, vertical = 14.dp),
+            .padding(horizontal = SonoraSpacing.md, vertical = 12.dp),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
         )
-        Spacer(Modifier.width(SonoraSpacing.md))
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+            modifier = Modifier.size(18.dp),
         )
     }
 }
@@ -636,7 +653,7 @@ fun PlaylistPickerPage(
 }
 
 @Composable
-private fun SongDetailsPage(
+fun SongDetailsPage(
     song: SongItem,
     isLocal: Boolean,
     isDownloaded: Boolean,

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +39,7 @@ import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
 @Composable
 fun rememberShimmerProgress(): () -> Float {
     val transition = rememberInfiniteTransition(label = "sonoraShimmer")
-    val progress by transition.animateFloat(
+    val progressState = transition.animateFloat(
         initialValue = -0.5f,
         targetValue = 1.5f,
         animationSpec = infiniteRepeatable(
@@ -47,7 +48,7 @@ fun rememberShimmerProgress(): () -> Float {
         ),
         label = "shimmerOffset",
     )
-    return { progress }
+    return remember(progressState) { { progressState.value } }
 }
 
 @Composable
@@ -67,6 +68,9 @@ fun ShimmerBox(
     } else {
         MaterialTheme.colorScheme.surfaceContainerHighest
     }
+    val colors = remember(baseColor, highlightColor) {
+        listOf(baseColor, highlightColor, baseColor)
+    }
 
     Box(
         modifier = modifier
@@ -79,7 +83,7 @@ fun ShimmerBox(
                 val endX = width * p + width * 0.4f
                 drawRect(
                     brush = Brush.linearGradient(
-                        colors = listOf(baseColor, highlightColor, baseColor),
+                        colors = colors,
                         start = Offset(startX, 0f),
                         end = Offset(endX, height),
                     ),

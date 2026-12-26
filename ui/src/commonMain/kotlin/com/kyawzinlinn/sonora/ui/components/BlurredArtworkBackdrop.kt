@@ -9,15 +9,20 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
@@ -25,13 +30,9 @@ import androidx.compose.ui.unit.dp
 import com.kyawzinlinn.sonora.core.designsystem.component.ArtworkThumbnail
 
 /**
- * Full-screen blurred artwork, done cheaply: a tiny (40 dp) copy of the image is blurred and
- * then scaled up to cover the screen. Blurring a full-resolution, full-screen layer every frame
- * (what Modifier.blur(80.dp) on a fillMaxSize image does) is what made transitions stutter; this
- * looks the same at a fraction of the GPU cost and decodes a tiny bitmap.
- *
- * When [animated] is true, two counter-drifting layers glide smoothly behind the player.
- * Android 12+ / iOS / Desktop (RenderEffect); older Android devices show the colour wash behind it.
+ * Full-screen blurred artwork, done cheaply: a 64 dp copy of the image is blurred and
+ * scaled smoothly to cover the screen with 3 counter-drifting layers and a subtle contrast vignette.
+ * Animation states are read exclusively inside [graphicsLayer] so motion never triggers recomposition.
  */
 @Composable
 fun BlurredArtworkBackdrop(
@@ -41,45 +42,58 @@ fun BlurredArtworkBackdrop(
     animated: Boolean = false,
 ) {
     if (!platformSupportsBlur()) return
-    val motionWeight by animateFloatAsState(
+    val motionWeightState: State<Float> = animateFloatAsState(
         targetValue = if (animated) 1f else 0f,
-        animationSpec = tween(durationMillis = 700),
+        animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing),
         label = "backdropMotionWeight",
     )
-    var rotation = 0f
-    var drift = 0.5f
-    if (animated || motionWeight > 0.01f) {
+    val zeroRotation = remember { mutableFloatStateOf(0f) }
+    val neutralDrift = remember { mutableFloatStateOf(0.5f) }
+    val keepMotionRunning = animated || motionWeightState.value > 0.001f
+    val rotationState: State<Float>
+    val driftState: State<Float>
+    if (keepMotionRunning) {
         val transition = rememberInfiniteTransition(label = "backdropLivingMotion")
-        rotation = transition.animateFloat(
+        rotationState = transition.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 26_000, easing = LinearEasing),
+                animation = tween(durationMillis = 18_000, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart,
             ),
             label = "backdropRotation",
-        ).value
-        drift = transition.animateFloat(
+        )
+        driftState = transition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 9_000, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = 6_800, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "backdropDrift",
-        ).value
+        )
+    } else {
+        rotationState = zeroRotation
+        driftState = neutralDrift
     }
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .clipToBounds(),
     ) {
-        val base = 40.dp
+        val base = 48.dp
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val layerBlur = remember(density) {
+            with(density) {
+                val r = 4.5.dp.toPx()
+                BlurEffect(r, r, TileMode.Clamp)
+            }
+        }
         // Extra bleed so rotated/drifting layers never expose edges.
-        val scale = (maxOf(maxWidth, maxHeight) / base) * 1.45f
+        val scale = (maxOf(maxWidth, maxHeight) / base) * 1.54f
         Crossfade(
             targetState = imageUrl,
-            animationSpec = tween(durationMillis = 550),
+            animationSpec = tween(durationMillis = 600),
             label = "blurredBackdrop",
             modifier = Modifier.fillMaxSize(),
         ) { url ->
@@ -90,35 +104,57 @@ fun BlurredArtworkBackdrop(
                         contentDescription = null,
                         size = base,
                         shape = RectangleShape,
-                        modifier = Modifier.graphicsLayer {
-                            renderEffect = BlurEffect(3.dp.toPx(), 3.dp.toPx(), TileMode.Clamp)
-                            val s = scale * (1f + motionWeight * 0.14f * drift)
-                            scaleX = s
-                            scaleY = s
-                            rotationZ = motionWeight * rotation
-                            translationX = motionWeight * (drift - 0.5f) * 32.dp.toPx()
-                            this.alpha = alpha * 0.85f
-                        },
+                        modifier = Modifier
+                            .graphicsLayer {
+                                val w = motionWeightState.value
+                                val rot = rotationState.value
+                                val d = driftState.value
+                                val s = scale * (1f + w * 0.18f * d)
+                                scaleX = s
+                                scaleY = s
+                                rotationZ = w * rot
+                                translationX = w * (d - 0.5f) * 56.dp.toPx()
+                                translationY = w * (0.5f - d) * 32.dp.toPx()
+                                this.alpha = alpha * 0.90f
+                                renderEffect = layerBlur
+                            },
                     )
-                    if (motionWeight > 0.01f) {
+                    if (keepMotionRunning && !platformPrefersSingleBackdropLayer()) {
                         ArtworkThumbnail(
                             imageUrl = url,
                             contentDescription = null,
                             size = base,
                             shape = RectangleShape,
                             modifier = Modifier.graphicsLayer {
-                                renderEffect = BlurEffect(3.5.dp.toPx(), 3.5.dp.toPx(), TileMode.Clamp)
-                                val s = scale * (1.08f - motionWeight * 0.10f * drift)
+                                val w = motionWeightState.value
+                                val rot = rotationState.value
+                                val d = driftState.value
+                                val s = scale * (1.12f - w * 0.14f * d)
                                 scaleX = s
                                 scaleY = s
-                                rotationZ = -motionWeight * rotation * 0.7f + 120f
-                                translationY = motionWeight * (0.5f - drift) * 36.dp.toPx()
-                                this.alpha = alpha * 0.5f * motionWeight
+                                rotationZ = -w * rot * 0.85f + 135f
+                                translationX = w * (0.5f - d) * 48.dp.toPx()
+                                translationY = w * (d - 0.5f) * 52.dp.toPx()
+                                this.alpha = alpha * 0.58f * w
+                                renderEffect = layerBlur
                             },
                         )
                     }
                 }
             }
         }
+        // Soft top-and-bottom scrim so white titles, lyrics, and transport controls stay crisp.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.24f * alpha),
+                        0.28f to Color.Transparent,
+                        0.68f to Color.Black.copy(alpha = 0.12f * alpha),
+                        1.0f to Color.Black.copy(alpha = 0.36f * alpha),
+                    ),
+                ),
+        )
     }
 }

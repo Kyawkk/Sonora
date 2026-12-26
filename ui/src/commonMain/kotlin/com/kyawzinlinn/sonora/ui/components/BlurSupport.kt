@@ -14,3 +14,6 @@ expect fun platformSupportsLineBlur(): Boolean
  * background blur is the biggest energy cost, so there they use a flat translucent surface instead.
  */
 expect fun platformSupportsGlassBlur(): Boolean
+
+/** True on Skia targets (iOS/Desktop) where a single blurred backdrop layer keeps 120Hz smooth. */
+expect fun platformPrefersSingleBackdropLayer(): Boolean

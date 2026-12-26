@@ -65,6 +65,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.animation.animateColorAsState
 import com.kyawzinlinn.sonora.ui.motion.rememberSharedArtworkClick
 import com.kyawzinlinn.sonora.ui.motion.sharedArtwork
+import com.kyawzinlinn.sonora.ui.motion.sharedTitle
 
 /**
  * Renders YouTube Music shelves (albums, videos, "Fans might also like", "Other versions"…)
@@ -304,6 +305,7 @@ private fun ArtistCircleCard(
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.sharedTitle(sharedKey),
         )
         artist.subscriberCount?.let {
             Text(

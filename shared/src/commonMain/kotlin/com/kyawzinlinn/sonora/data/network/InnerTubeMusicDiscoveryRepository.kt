@@ -211,29 +211,35 @@ class InnerTubeMusicDiscoveryRepository(
         )
         val lyricsId = InnerTubeParser.parseLyricsBrowseId(next) ?: return@safeCall null
 
-        // Timed lyrics are only offered to the mobile client; failure just means "no timing".
-        val timed = runCatchingCancellable {
-            val root = postInnerTube(
-                "browse",
-                buildJsonObject {
-                    putJsonObject("context") {
-                        putJsonObject("client") {
-                            put("clientName", "ANDROID_MUSIC")
-                            put("clientVersion", "7.21.50")
-                            put("hl", clientHl)
-                            put("gl", clientGl)
-                        }
-                    }
-                    put("browseId", lyricsId)
-                },
-                userAgentOverride = "com.google.android.apps.youtube.music/7.21.50 (Linux; U; Android 11) gzip",
-            )
-            InnerTubeParser.parseTimedLyrics(root)
-        }.getOrDefault(emptyList())
-
-        val plain = runCatchingCancellable {
-            InnerTubeParser.parsePlainLyrics(postInnerTube("browse", webRemixContext(browseId = lyricsId)))
-        }.getOrNull()
+        // Fetch timed (ANDROID_MUSIC) and plain (WEB_REMIX) lyrics in parallel.
+        val (timed, plain) = kotlinx.coroutines.coroutineScope {
+            val timedDeferred = async {
+                runCatchingCancellable {
+                    val root = postInnerTube(
+                        "browse",
+                        buildJsonObject {
+                            putJsonObject("context") {
+                                putJsonObject("client") {
+                                    put("clientName", "ANDROID_MUSIC")
+                                    put("clientVersion", "7.21.50")
+                                    put("hl", clientHl)
+                                    put("gl", clientGl)
+                                }
+                            }
+                            put("browseId", lyricsId)
+                        },
+                        userAgentOverride = "com.google.android.apps.youtube.music/7.21.50 (Linux; U; Android 11) gzip",
+                    )
+                    InnerTubeParser.parseTimedLyrics(root)
+                }.getOrDefault(emptyList())
+            }
+            val plainDeferred = async {
+                runCatchingCancellable {
+                    InnerTubeParser.parsePlainLyrics(postInnerTube("browse", webRemixContext(browseId = lyricsId)))
+                }.getOrNull()
+            }
+            timedDeferred.await() to plainDeferred.await()
+        }
 
         when {
             timed.isNotEmpty() -> YouTubeLyrics(

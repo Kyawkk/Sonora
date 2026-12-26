@@ -34,6 +34,9 @@ import com.kyawzinlinn.sonora.core.designsystem.resources.library_tab_playlists
 import com.kyawzinlinn.sonora.core.designsystem.resources.library_title
 import com.kyawzinlinn.sonora.core.designsystem.resources.recap_title
 import com.kyawzinlinn.sonora.core.designsystem.theme.sonoraClickable
+import com.kyawzinlinn.sonora.ui.motion.rememberSharedArtworkClick
+import com.kyawzinlinn.sonora.ui.motion.sharedArtwork
+import com.kyawzinlinn.sonora.ui.motion.sharedTitle
 import androidx.compose.foundation.layout.statusBarsPadding
 import com.kyawzinlinn.sonora.core.designsystem.resources.smart_mix_liked_subtitle
 import com.kyawzinlinn.sonora.core.designsystem.resources.smart_mix_most_played
@@ -178,7 +181,7 @@ fun LibraryScreen(
                 .fillMaxSize(),
         ) {
             androidx.compose.animation.AnimatedContent(
-                targetState = Triple(state.selectedTab, isSignedIn, accountLibrary != null),
+                targetState = state.selectedTab,
                 transitionSpec = {
                     androidx.compose.animation.ContentTransform(
                         targetContentEnter = androidx.compose.animation.fadeIn(
@@ -189,11 +192,11 @@ fun LibraryScreen(
                         ),
                     )
                 },
-                label = "libraryTabAccountTransition",
+                label = "libraryTabTransition",
                 modifier = Modifier
                     .fillMaxSize()
                     .hazeSource(state = headerHazeState),
-            ) { (activeTab, _, _) ->
+            ) { activeTab ->
             when (activeTab) {
                 LibraryTab.PLAYLISTS -> {
                     val offlineCount = state.downloads.count { it.status == DownloadStatus.COMPLETED }
@@ -417,10 +420,18 @@ fun LibraryScreen(
                                     index = index,
                                     modifier = Modifier.animateItem(),
                                 ) {
+                                    val sharedKey = "ar:lib_fav:${artist.id}"
+                                    val handleClick = rememberSharedArtworkClick(
+                                        targetId = artist.id,
+                                        sharedKey = sharedKey,
+                                        artworkUrl = artist.artworkUrl,
+                                        title = artist.name,
+                                        onClick = { onArtistClick(artist.id) },
+                                    )
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { onArtistClick(artist.id) }
+                                            .clickable(onClick = handleClick)
                                             .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
@@ -429,6 +440,7 @@ fun LibraryScreen(
                                             contentDescription = artist.name,
                                             size = SonoraIconSize.artworkSmall,
                                             shape = CircleShape,
+                                            modifier = Modifier.sharedArtwork(sharedKey, CircleShape),
                                         )
                                         Column(
                                             modifier = Modifier
@@ -439,6 +451,7 @@ fun LibraryScreen(
                                                 text = artist.name,
                                                 style = MaterialTheme.typography.titleSmall,
                                                 maxLines = 1,
+                                                modifier = Modifier.sharedTitle(sharedKey),
                                             )
                                             artist.subscriberCount?.let { subs ->
                                                 Text(
@@ -480,10 +493,18 @@ fun LibraryScreen(
                                         index = index,
                                         modifier = Modifier.animateItem(),
                                     ) {
+                                        val sharedKey = "ar:lib_ytm:${artist.id}"
+                                        val handleClick = rememberSharedArtworkClick(
+                                            targetId = artist.id,
+                                            sharedKey = sharedKey,
+                                            artworkUrl = artist.artworkUrl,
+                                            title = artist.name,
+                                            onClick = { onArtistClick(artist.id) },
+                                        )
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .clickable { onArtistClick(artist.id) }
+                                                .clickable(onClick = handleClick)
                                                 .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
@@ -492,6 +513,7 @@ fun LibraryScreen(
                                                 contentDescription = artist.name,
                                                 size = SonoraIconSize.artworkSmall,
                                                 shape = CircleShape,
+                                                modifier = Modifier.sharedArtwork(sharedKey, CircleShape),
                                             )
                                             Column(
                                                 modifier = Modifier
@@ -502,6 +524,7 @@ fun LibraryScreen(
                                                     text = artist.name,
                                                     style = MaterialTheme.typography.titleSmall,
                                                     maxLines = 1,
+                                                    modifier = Modifier.sharedTitle(sharedKey),
                                                 )
                                                 artist.subscriberCount?.let { subs ->
                                                     Text(
@@ -683,39 +706,46 @@ fun LibraryScreen(
                 }
 
                 LibraryTab.LOCAL -> {
-                    Row(
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
-                        horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
+                            .fillMaxSize()
+                            .padding(top = headerHeightDp),
                     ) {
-                        Button(onClick = { audioActions.pickFiles() }) {
-                            Icon(Icons.Rounded.FolderOpen, contentDescription = null)
-                            Text(
-                                text = stringResource(Res.string.library_add_local_files),
-                                modifier = Modifier.padding(start = SonoraSpacing.xxs),
-                            )
-                        }
-                        FilledTonalButton(
-                            onClick = { audioActions.scanDevice() },
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
+                            horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
                         ) {
-                            Text(stringResource(Res.string.library_scan_device))
+                            Button(onClick = { audioActions.pickFiles() }) {
+                                Icon(Icons.Rounded.FolderOpen, contentDescription = null)
+                                Text(
+                                    text = stringResource(Res.string.library_add_local_files),
+                                    modifier = Modifier.padding(start = SonoraSpacing.xxs),
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = { audioActions.scanDevice() },
+                            ) {
+                                Text(stringResource(Res.string.library_scan_device))
+                            }
                         }
-                    }
 
-                    if (state.localTracks.isEmpty()) {
-                        EmptyState(
-                            title = stringResource(Res.string.library_tab_local),
-                            subtitle = stringResource(Res.string.library_empty_subtitle),
-                        )
-                    } else {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                top = headerHeightDp,
-                                bottom = LocalMiniPlayerBottomPadding.current,
-                            ),
-                        ) {
+                        if (state.localTracks.isEmpty()) {
+                            EmptyState(
+                                title = stringResource(Res.string.library_tab_local),
+                                subtitle = stringResource(Res.string.library_empty_subtitle),
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentPadding = PaddingValues(
+                                    bottom = LocalMiniPlayerBottomPadding.current,
+                                ),
+                            ) {
                             itemsIndexed(state.localTracks, key = { _, it -> it.id }) { index, local ->
                                 SonoraAnimatedListItem(
                                     index = index,
@@ -745,6 +775,7 @@ fun LibraryScreen(
                                 }
                             }
                         }
+                    }
                     }
                 }
 

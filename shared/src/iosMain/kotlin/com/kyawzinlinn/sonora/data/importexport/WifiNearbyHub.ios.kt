@@ -95,6 +95,7 @@ actual object WifiNearbyHub {
     private val _pushedOffers = MutableStateFlow<List<NearbyPlaylistOffer>>(emptyList())
     actual val pushedOffers: StateFlow<List<NearbyPlaylistOffer>> = _pushedOffers.asStateFlow()
 
+    private val seenLock = com.kyawzinlinn.sonora.common.SimpleLock()
     private val seenByKey = LinkedHashMap<String, NearbyPlaylistOffer>()
     @Volatile
     private var pendingDecision: CompletableDeferred<Boolean>? = null
@@ -211,8 +212,10 @@ actual object WifiNearbyHub {
                                     val offer = json.decodeFromString<NearbyPlaylistOffer>(body)
                                     if (offer.senderId != instanceId) {
                                         val key = "${offer.deviceName}|${offer.title}|${offer.url}"
-                                        seenByKey[key] = offer
-                                        _pushedOffers.value = seenByKey.values.toList()
+                                        _pushedOffers.value = seenLock.withLock {
+                                            seenByKey[key] = offer
+                                            seenByKey.values.toList()
+                                        }
                                         if (offer.directPush) {
                                             val decision = CompletableDeferred<Boolean>()
                                             pendingDecision?.complete(false)

@@ -34,7 +34,7 @@ actual fun rememberPlaylistFilePicker(
     }
     return remember(launcher) {
         {
-            launcher.launch(arrayOf("*/*"))
+            runCatching { launcher.launch(arrayOf("*/*")) }
         }
     }
 }

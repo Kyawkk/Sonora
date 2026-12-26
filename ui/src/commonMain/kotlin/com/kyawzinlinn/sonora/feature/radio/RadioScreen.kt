@@ -118,7 +118,11 @@ fun RadioScreen(
     var headerHeight by remember { mutableStateOf(88.dp) }
 
     DetailAtmosphericBackdrop(artworkUrl = backdropArtwork) {
-        Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(start = com.kyawzinlinn.sonora.ui.components.LocalNavRailStartPadding.current),
+        ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 // Same centred column as the detail pages on tablets.
                 val side = SonoraSpacing.md + contentGutterFor(maxWidth)

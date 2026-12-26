@@ -189,7 +189,7 @@ internal fun NavGraphBuilder.sonoraDestinations(
                 navController.navigate(SonoraRoute.CategoryDetail(title = title))
             },
             onShowMessage = showMessage,
-            modifier = Modifier.padding(start = LocalNavRailStartPadding.current),
+            modifier = Modifier,
         )
         }
     }

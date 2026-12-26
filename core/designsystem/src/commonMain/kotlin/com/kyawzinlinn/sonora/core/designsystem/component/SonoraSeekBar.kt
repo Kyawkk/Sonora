@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.dp
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraMotion
 
@@ -91,6 +92,14 @@ fun SonoraSeekBar(
             .height(28.dp)
             .semantics {
                 progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(0f, 1f), 0f..1f)
+                if (enabled) {
+                    setProgress { targetValue ->
+                        val clamped = targetValue.coerceIn(0f, 1f)
+                        latestOnValueChange(clamped)
+                        latestOnFinished()
+                        true
+                    }
+                }
             }
             .pointerInput(enabled) {
                 if (!enabled) return@pointerInput

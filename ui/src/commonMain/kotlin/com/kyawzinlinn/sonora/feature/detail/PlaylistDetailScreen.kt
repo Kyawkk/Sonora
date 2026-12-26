@@ -210,6 +210,7 @@ fun PlaylistDetailScreen(
                                 artworkShape = SonoraShapes.large,
                                 artworkSize = 216.dp,
                                 onBackClick = onBackClick,
+                                heroStyle = !handoff.artworkUrl.isNullOrBlank(),
                             )
                         } else {
                             DetailLoadingSkeleton()
@@ -228,14 +229,6 @@ fun PlaylistDetailScreen(
                                 detail.songs.take(songPageSize)
                             }
                             val hasMoreSongs = visibleSongs.size < detail.songs.size
-                            val songKeys = remember(visibleSongs) {
-                                val seen = HashMap<String, Int>()
-                                visibleSongs.map { song ->
-                                    val n = (seen[song.id] ?: 0) + 1
-                                    seen[song.id] = n
-                                    "${song.id}#$n"
-                                }
-                            }
                             val trackColumns = rememberTrackColumns()
                             val shouldLoadMore by remember(hasMoreSongs, visibleSongs.size, trackColumns) {
                                 derivedStateOf {
@@ -270,12 +263,17 @@ fun PlaylistDetailScreen(
                                     if (distinct.size >= 2) List(4) { distinct[it % distinct.size] } else emptyList()
                                 }
                             }
+                            val effectiveArtworkUrl = remember(detail.artworkUrl, collageUrls, detail.songs) {
+                                detail.artworkUrl?.takeIf { it.isNotBlank() }
+                                    ?: if (collageUrls.size >= 4) null else detail.songs.firstNotNullOfOrNull { it.artworkUrl?.takeIf { u -> u.isNotBlank() } }
+                            }
+                            val hasHeroVisual = !effectiveArtworkUrl.isNullOrBlank() || collageUrls.size >= 4
                             val detailHaze = LocalDetailHazeState.current
                             Box(modifier = Modifier.fillMaxSize()) {
                             DetailMotionScaffold(
                                 title = detail.title,
                                 subtitle = detailSubtitle,
-                                artworkUrl = detail.artworkUrl,
+                                artworkUrl = effectiveArtworkUrl,
                                 collageArtworkUrls = collageUrls,
                                 artworkShape = SonoraShapes.large,
                                 artworkSize = 216.dp,
@@ -284,6 +282,7 @@ fun PlaylistDetailScreen(
                                 onBackClick = onBackClick,
                                 isRefreshing = isRefreshing,
                                 onRefresh = if (viewModel.canRefresh) viewModel::refresh else null,
+                                heroStyle = hasHeroVisual,
                                 actionsContent = { progress ->
                                     val allDownloaded = detail.songs.isNotEmpty() &&
                                         detail.songs.all { it.id in downloadedIds }
@@ -370,8 +369,7 @@ fun PlaylistDetailScreen(
                                     } else {
                                         Row(
                                             modifier = Modifier
-                                                .widthIn(max = 720.dp)
-                                                .fillMaxWidth()
+                                                .contentColumn()
                                                 .padding(horizontal = SonoraSpacing.md),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
@@ -685,8 +683,9 @@ fun PlaylistDetailScreen(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .padding(
-                                        horizontal = SonoraSpacing.md,
-                                        vertical = SonoraSpacing.md + LocalMiniPlayerBottomPadding.current,
+                                        start = SonoraSpacing.md,
+                                        end = SonoraSpacing.md,
+                                        bottom = SonoraSpacing.md + LocalMiniPlayerBottomPadding.current,
                                     ),
                             ) {
                                 Surface(

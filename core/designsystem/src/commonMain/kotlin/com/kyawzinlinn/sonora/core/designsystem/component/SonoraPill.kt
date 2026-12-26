@@ -31,11 +31,12 @@ fun SonoraPillTab(
     modifier: Modifier = Modifier,
     leadingIcon: (@Composable () -> Unit)? = null,
 ) {
+    val onSurface = MaterialTheme.colorScheme.onSurface
     val containerColor by animateColorAsState(
         targetValue = if (selected) {
             MaterialTheme.colorScheme.primary
         } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
+            onSurface.copy(alpha = 0.08f)
         },
         animationSpec = tween(SonoraMotion.FAST_DURATION_MS),
         label = "pillContainer",
@@ -44,10 +45,19 @@ fun SonoraPillTab(
         targetValue = if (selected) {
             MaterialTheme.colorScheme.onPrimary
         } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
+            onSurface.copy(alpha = 0.86f)
         },
         animationSpec = tween(SonoraMotion.FAST_DURATION_MS),
         label = "pillContent",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) {
+            Color.Transparent
+        } else {
+            onSurface.copy(alpha = 0.14f)
+        },
+        animationSpec = tween(SonoraMotion.FAST_DURATION_MS),
+        label = "pillBorder",
     )
 
     Surface(
@@ -57,11 +67,7 @@ fun SonoraPillTab(
         shape = CircleShape,
         color = containerColor,
         contentColor = contentColor,
-        border = if (selected) {
-            null
-        } else {
-            BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-        },
+        border = if (selected) null else BorderStroke(0.75.dp, borderColor),
     ) {
         Row(
             modifier = Modifier.padding(

@@ -17,7 +17,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 actual fun SheetWindowBlur(radiusPx: Int) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     val view = LocalView.current
-    DisposableEffect(view) {
+    DisposableEffect(view, radiusPx) {
         try {
             val wm = view.context.getSystemService(WindowManager::class.java)
             if (wm != null && wm.isCrossWindowBlurEnabled) {
@@ -41,3 +41,5 @@ actual fun SheetWindowBlur(radiusPx: Int) {
         onDispose { }
     }
 }
+
+actual fun platformUsesSheetWindowBlur(): Boolean = true

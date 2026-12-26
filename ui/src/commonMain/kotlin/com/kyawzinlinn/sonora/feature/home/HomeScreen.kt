@@ -462,7 +462,6 @@ fun HomeContent(
         isLight = isLight,
         modifier = Modifier.hazeSource(state = headerHaze),
     )
-    val navRailStart = LocalNavRailStartPadding.current
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -470,8 +469,7 @@ fun HomeContent(
             .nestedScroll(scrollTracker)
             .hazeSource(state = headerHaze),
         contentPadding = PaddingValues(
-            start = navRailStart,
-            top = statusBarStrip + HomeHeaderExpandedHeight + SonoraSpacing.xs,
+            top = statusBarStrip + HomeHeaderExpandedHeight,
             bottom = SonoraSpacing.md + LocalMiniPlayerBottomPadding.current,
         ),
     ) {
@@ -701,7 +699,7 @@ fun buildCategoryRows(
     }
 }
 
-val HomeHeaderExpandedHeight = 124.dp
+val HomeHeaderExpandedHeight = 102.dp
 /** How far down the artwork-tinted wash at the top of Home reaches. */
 val HomeTopWashHeight = 380.dp
 
@@ -797,7 +795,7 @@ fun HomeMotionHeader(
                 hazeState = hazeState,
                 scrollProgressProvider = progressProvider,
             )
-            .padding(bottom = 12.dp),
+            .padding(bottom = 8.dp),
     ) {
         Spacer(
             modifier = Modifier

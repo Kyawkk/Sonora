@@ -23,6 +23,7 @@ import com.kyawzinlinn.sonora.core.designsystem.resources.search_section_songs
 import com.kyawzinlinn.sonora.core.designsystem.resources.search_videos
 import com.kyawzinlinn.sonora.common.composeString
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -31,6 +32,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import com.kyawzinlinn.sonora.core.designsystem.theme.sonoraClickable
+import com.kyawzinlinn.sonora.ui.motion.rememberSharedArtworkClick
+import com.kyawzinlinn.sonora.ui.motion.sharedArtwork
+import com.kyawzinlinn.sonora.ui.motion.sharedTitle
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,6 +84,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import com.kyawzinlinn.sonora.ui.components.LocalNavRailStartPadding
 import com.kyawzinlinn.sonora.ui.components.sonoraTopBarGlass
 import dev.chrisbanes.haze.HazeProgressive
 import dev.chrisbanes.haze.hazeSource
@@ -158,10 +163,23 @@ fun SearchScreen(
         val density = LocalDensity.current
         var headerHeightPx by remember { mutableStateOf(0) }
         val headerHeightDp = with(density) { headerHeightPx.toDp() }
+        var isContentScrolled by remember { mutableStateOf(false) }
+        val headerBlurProgress by animateFloatAsState(
+            targetValue = if (isContentScrolled) 1f else 0f,
+            animationSpec = tween(180),
+            label = "searchHeaderBlur",
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(state = headerHazeState),
+            contentAlignment = Alignment.TopCenter,
+        ) {
         Box(
             modifier = Modifier
                 .widthIn(max = SonoraSpacing.contentMaxWidth)
-                .fillMaxSize(),
+                .fillMaxSize()
+                .padding(start = LocalNavRailStartPadding.current),
         ) {
             val contentKey = when {
                 state.isLoading -> "loading"
@@ -169,7 +187,7 @@ fun SearchScreen(
                 !state.hasSearched && state.query.isNotBlank() && state.suggestions.isNotEmpty() -> "suggestions"
                 !state.hasSearched && state.query.isBlank() -> "history"
                 state.hasSearched && state.results.isEmpty && state.matchingRadios.isEmpty() -> "empty"
-                else -> "results_${state.activeCategory?.name ?: "ALL"}"
+                else -> "results"
             }
 
             AnimatedContent(
@@ -180,9 +198,7 @@ fun SearchScreen(
                         fadeOut(tween(140))
                 },
                 label = "searchStateTransition",
-                modifier = Modifier
-                    .fillMaxSize()
-                    .hazeSource(state = headerHazeState),
+                modifier = Modifier.fillMaxSize(),
             ) { target ->
                 when {
                     target == "loading" -> TrackListLoadingSkeleton(
@@ -227,8 +243,17 @@ fun SearchScreen(
                         }
                     }
                     target == "history" -> {
+                        val historyListState = rememberLazyListState()
+                        val historyScrolled by remember(historyListState) {
+                            derivedStateOf {
+                                historyListState.firstVisibleItemIndex > 0 ||
+                                    historyListState.firstVisibleItemScrollOffset > 8
+                            }
+                        }
+                        LaunchedEffect(historyScrolled) { isContentScrolled = historyScrolled }
                         val browseRows = remember(browseColumns) { SonoraGenreCategories.chunked(browseColumns) }
                         LazyColumn(
+                            state = historyListState,
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
                                 top = headerHeightDp,
@@ -302,10 +327,18 @@ fun SearchScreen(
                             title = stringResource(Res.string.search_no_results_title),
                             subtitle = stringResource(Res.string.search_no_results_subtitle),
                             icon = Icons.Rounded.Search,
+                            modifier = Modifier.padding(top = headerHeightDp),
                         )
                     }
                     else -> {
                         val resultsListState = rememberLazyListState()
+                        val resultsScrolled by remember(resultsListState) {
+                            derivedStateOf {
+                                resultsListState.firstVisibleItemIndex > 0 ||
+                                    resultsListState.firstVisibleItemScrollOffset > 8
+                            }
+                        }
+                        LaunchedEffect(resultsScrolled) { isContentScrolled = resultsScrolled }
                         val activeFilter = state.activeCategory
                         val activeListCount = when (activeFilter) {
                             SearchFilter.SONGS -> state.results.songs.size
@@ -504,10 +537,18 @@ fun SearchScreen(
                                             index = index,
                                             modifier = Modifier.animateItem(),
                                         ) {
+                                            val sharedKey = "ar:search:${artist.id}"
+                                            val handleClick = rememberSharedArtworkClick(
+                                                targetId = artist.id,
+                                                sharedKey = sharedKey,
+                                                artworkUrl = artist.artworkUrl,
+                                                title = artist.name,
+                                                onClick = { onArtistClick(artist.id) },
+                                            )
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .clickable { onArtistClick(artist.id) }
+                                                    .clickable(onClick = handleClick)
                                                     .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.xs),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
@@ -516,6 +557,7 @@ fun SearchScreen(
                                                     contentDescription = artist.name,
                                                     size = SonoraIconSize.artworkSmall,
                                                     shape = CircleShape,
+                                                    modifier = Modifier.sharedArtwork(sharedKey, CircleShape),
                                                 )
                                                 Spacer(modifier = Modifier.width(SonoraSpacing.sm))
                                                 Column(modifier = Modifier.weight(1f)) {
@@ -524,6 +566,7 @@ fun SearchScreen(
                                                         style = MaterialTheme.typography.titleSmall,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.sharedTitle(sharedKey),
                                                     )
                                                     artist.subscriberCount?.let { sub ->
                                                         Text(
@@ -696,29 +739,41 @@ fun SearchScreen(
                     }
                 }
             }
+        }
+        }
 
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .onSizeChanged { headerHeightPx = it.height }
-                    .sonoraTopBarGlass(hazeState = headerHazeState)
+                    .sonoraTopBarGlass(
+                        hazeState = headerHazeState,
+                        scrollProgressProvider = { headerBlurProgress },
+                    )
                     .statusBarsPadding()
                     .padding(bottom = 12.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                SonoraSearchBar(
-                    query = state.query,
-                    onQueryChange = viewModel::onQueryChange,
-                    onSearch = {
-                        focusManager.clearFocus()
-                        viewModel.submitSearch()
-                    },
-                    placeholder = stringResource(Res.string.search_hint),
-                    clearContentDescription = stringResource(Res.string.action_clear_all),
-                    modifier = Modifier.padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.sm),
-                )
+                Box(
+                    modifier = Modifier
+                        .widthIn(max = SonoraSpacing.contentMaxWidth)
+                        .fillMaxWidth()
+                        .padding(start = LocalNavRailStartPadding.current),
+                ) {
+                    SonoraSearchBar(
+                        query = state.query,
+                        onQueryChange = viewModel::onQueryChange,
+                        onSearch = {
+                            focusManager.clearFocus()
+                            viewModel.submitSearch()
+                        },
+                        placeholder = stringResource(Res.string.search_hint),
+                        clearContentDescription = stringResource(Res.string.action_clear_all),
+                        modifier = Modifier.padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.sm),
+                    )
+                }
             }
-        }
     }
 }
 

@@ -194,6 +194,8 @@ import com.kyawzinlinn.sonora.core.designsystem.resources.settings_theme_dark
 import com.kyawzinlinn.sonora.core.designsystem.resources.settings_theme_light
 import com.kyawzinlinn.sonora.core.designsystem.resources.settings_theme_mode
 import com.kyawzinlinn.sonora.core.designsystem.resources.settings_theme_system
+import com.kyawzinlinn.sonora.core.designsystem.component.SonoraSegment
+import com.kyawzinlinn.sonora.core.designsystem.component.SonoraSegmentedControl
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraMotion
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraShapes
 import com.kyawzinlinn.sonora.core.designsystem.theme.SonoraSpacing
@@ -214,16 +216,41 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun ColumnScope.AppearancePage(state: AppPreferences, actions: SettingsActions) {
-    ChoiceRow(
-        title = stringResource(Res.string.settings_theme_mode),
-        options = listOf(
-            ThemeModeConfig.SYSTEM to stringResource(Res.string.settings_theme_system),
-            ThemeModeConfig.LIGHT to stringResource(Res.string.settings_theme_light),
-            ThemeModeConfig.DARK to stringResource(Res.string.settings_theme_dark),
-        ),
-        selected = state.themeMode,
-        onSelect = actions.onThemeModeSelected,
-    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(SonoraSpacing.xs),
+    ) {
+        Text(
+            text = stringResource(Res.string.settings_theme_mode),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        val systemLabel = stringResource(Res.string.settings_theme_system)
+        val lightLabel = stringResource(Res.string.settings_theme_light)
+        val darkLabel = stringResource(Res.string.settings_theme_dark)
+        val themeSegments = remember(systemLabel, lightLabel, darkLabel) {
+            listOf(
+                SonoraSegment(ThemeModeConfig.SYSTEM, systemLabel),
+                SonoraSegment(ThemeModeConfig.LIGHT, lightLabel),
+                SonoraSegment(ThemeModeConfig.DARK, darkLabel),
+            )
+        }
+        SonoraSegmentedControl(
+            segments = themeSegments,
+            selectedValue = state.themeMode,
+            onSelect = actions.onThemeModeSelected,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+            borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+            indicatorColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+            selectedContentColor = MaterialTheme.colorScheme.onSurface,
+            unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            equalWidth = true,
+            segmentHeight = 36.dp,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
     if (LocalSettingsPlatform.current.dynamicColorSupported) {
         SettingsSwitchRow(
             title = stringResource(Res.string.settings_dynamic_color),
@@ -243,6 +270,12 @@ fun ColumnScope.AppearancePage(state: AppPreferences, actions: SettingsActions) 
         subtitle = stringResource(Res.string.settings_animated_album_art_desc),
         checked = state.animatedAlbumArt,
         onCheckedChange = actions.onAnimatedAlbumArtChanged,
+    )
+    SettingsSwitchRow(
+        title = "Full-bleed Now Playing art",
+        subtitle = "Edge-to-edge fading artwork on Now Playing instead of a framed card",
+        checked = state.fullBleedNowPlaying,
+        onCheckedChange = actions.onFullBleedNowPlayingChanged,
     )
 }
 
@@ -348,7 +381,79 @@ fun ColumnScope.QualityPage(state: AppPreferences, actions: SettingsActions) {
         checked = state.showAudioQualityBadge,
         onCheckedChange = actions.onShowAudioQualityBadgeChanged,
     )
+    ChannelBalanceRow(
+        balance = state.channelBalance,
+        onBalanceChange = actions.onChannelBalanceChanged,
+    )
+    SettingsSwitchRow(
+        title = "Mono audio",
+        subtitle = "Combine left and right channels into a single mono signal",
+        checked = state.monoAudio,
+        onCheckedChange = actions.onMonoAudioChanged,
+    )
     FooterNote(stringResource(Res.string.settings_quality_note))
+}
+
+@Composable
+private fun ChannelBalanceRow(
+    balance: Float,
+    onBalanceChange: (Float) -> Unit,
+) {
+    val pct = kotlin.math.round(balance * 100f).toInt()
+    val label = when {
+        pct == 0 -> "Center"
+        pct < 0 -> "L ${-pct}%"
+        else -> "R $pct%"
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SonoraSpacing.md, vertical = SonoraSpacing.sm),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Channel balance",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Adjust left/right stereo balance",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (pct == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(enabled = pct != 0) { onBalanceChange(0f) }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+        androidx.compose.material3.Slider(
+            value = balance.coerceIn(-1f, 1f),
+            onValueChange = { raw ->
+                val snapped = if (kotlin.math.abs(raw) < 0.04f) 0f else raw
+                onBalanceChange(snapped)
+            },
+            valueRange = -1f..1f,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("L", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Center", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("R", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

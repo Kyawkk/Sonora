@@ -81,15 +81,19 @@ actual class WifiPlaylistDiscovery actual constructor() {
     actual fun startListening() {
         if (running) return
         running = true
+        val seenLock = com.kyawzinlinn.sonora.common.SimpleLock()
         val seenAt = HashMap<String, Pair<NearbyPlaylistOffer, Double>>()
 
         fun publishOffers() {
-            val now = NSDate().timeIntervalSince1970
-            seenAt.entries.removeAll { now - it.value.second > 7.5 }
-            val merged = LinkedHashMap<String, NearbyPlaylistOffer>()
-            seenAt.values.forEach { merged[it.first.url] = it.first }
-            WifiNearbyHub.pushedOffers.value.forEach { merged[it.url] = it }
-            _offers.value = merged.values.sortedBy { it.title.lowercase() }
+            val sorted = seenLock.withLock {
+                val now = NSDate().timeIntervalSince1970
+                seenAt.entries.removeAll { now - it.value.second > 7.5 }
+                val merged = LinkedHashMap<String, NearbyPlaylistOffer>()
+                seenAt.values.forEach { merged[it.first.url] = it.first }
+                WifiNearbyHub.pushedOffers.value.forEach { merged[it.url] = it }
+                merged.values.sortedBy { it.title.lowercase() }
+            }
+            _offers.value = sorted
         }
 
         WifiNearbyHub.ensureStarted()
@@ -124,7 +128,9 @@ actual class WifiPlaylistDiscovery actual constructor() {
                                 val text = buf.toKString()
                                 val offer = runCatching { json.decodeFromString<NearbyPlaylistOffer>(text) }.getOrNull()
                                 if (offer != null && offer.url.startsWith("http://")) {
-                                    seenAt[offer.url] = offer to NSDate().timeIntervalSince1970
+                                    seenLock.withLock {
+                                        seenAt[offer.url] = offer to NSDate().timeIntervalSince1970
+                                    }
                                 }
                             }
                         }
@@ -164,7 +170,9 @@ actual class WifiPlaylistDiscovery actual constructor() {
                                                 .takeIf { it.url.startsWith("http://") }
                                         }.getOrNull()
                                         if (offer != null) {
-                                            seenAt[offer.url] = offer to NSDate().timeIntervalSince1970
+                                            seenLock.withLock {
+                                                seenAt[offer.url] = offer to NSDate().timeIntervalSince1970
+                                            }
                                             publishOffers()
                                         }
                                     }

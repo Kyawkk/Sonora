@@ -596,16 +596,13 @@ fun MiniPlayer(
                             color = accentColor,
                         )
                     } else {
-                        Icon(
-                            imageVector = if (isPlaying) {
-                                com.kyawzinlinn.sonora.core.designsystem.icon.SonoraIcons.Pause
-                            } else {
-                                com.kyawzinlinn.sonora.core.designsystem.icon.SonoraIcons.Play
-                            },
+                        com.kyawzinlinn.sonora.core.designsystem.component.PlayPauseMorphIcon(
+                            isPlaying = isPlaying,
                             contentDescription = stringResource(
                                 if (isPlaying) Res.string.player_pause else Res.string.player_play,
                             ),
                             tint = contentColor,
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }
@@ -633,6 +630,7 @@ fun MiniPlayer(
             MiniPlayerProgressBar(
                 positionFlow = positionFlow,
                 accentColor = accentColor,
+                trackColor = contentColor.copy(alpha = 0.14f),
             )
             }
         }
@@ -712,6 +710,7 @@ private fun MiniPlayerDurationBadge(
 private fun MiniPlayerProgressBar(
     positionFlow: Flow<PlaybackPosition>,
     accentColor: Color,
+    trackColor: Color,
 ) {
     val position by positionFlow.collectAsStateWithLifecycle(initialValue = PlaybackPosition())
     val progress = if (position.durationMs > 0L) {
@@ -724,12 +723,16 @@ private fun MiniPlayerProgressBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(2.dp)
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)),
+            .background(trackColor),
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(progress)
+                .fillMaxWidth()
                 .fillMaxHeight()
+                .graphicsLayer {
+                    scaleX = progress
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                }
                 .background(accentColor),
         )
     }

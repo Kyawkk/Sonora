@@ -159,6 +159,10 @@ internal class ChunkedRangeDataSource(
                     totalStreamLength = currentPosition
                     return false
                 }
+                // Deterministic auth/expiry/missing errors should trigger immediate URL refresh.
+                if (e.responseCode == 401 || e.responseCode == 403 || e.responseCode == 404 || e.responseCode == 410) {
+                    throw e
+                }
                 lastError = e
             } catch (e: IOException) {
                 runCatching { upstream.close() }

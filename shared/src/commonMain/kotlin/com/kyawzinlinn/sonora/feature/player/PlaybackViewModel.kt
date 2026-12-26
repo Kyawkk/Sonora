@@ -12,6 +12,7 @@ import com.kyawzinlinn.sonora.data.importexport.RemotePlaybackCommand
 import com.kyawzinlinn.sonora.data.importexport.RemotePlaybackState
 import com.kyawzinlinn.sonora.data.importexport.WifiNearbyHub
 import com.kyawzinlinn.sonora.data.lyrics.LyricsRepository
+import com.kyawzinlinn.sonora.data.lyrics.LyricsSource
 import com.kyawzinlinn.sonora.data.network.AudioQualityOption
 import com.kyawzinlinn.sonora.data.network.DeezerClient
 import com.kyawzinlinn.sonora.data.network.StreamQualityRegistry
@@ -172,6 +173,9 @@ class PlaybackViewModel(
     private val _lyricsState = MutableStateFlow<LyricsUiState>(LyricsUiState.Empty)
     val lyricsState: StateFlow<LyricsUiState> = _lyricsState.asStateFlow()
 
+    private val _selectedLyricsSource = MutableStateFlow(LyricsSource.AUTO)
+    val selectedLyricsSource: StateFlow<LyricsSource> = _selectedLyricsSource.asStateFlow()
+
     val lyricsOffsets: StateFlow<Map<String, Long>> =
         (userPreferencesRepository?.preferences?.map { it.lyricsOffsets } ?: flowOf(emptyMap()))
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
@@ -211,7 +215,11 @@ class PlaybackViewModel(
         }
     }
 
-    private fun startLyricsLoad(track: PlaybackTrack?, forceRefresh: Boolean = false) {
+    private fun startLyricsLoad(
+        track: PlaybackTrack?,
+        forceRefresh: Boolean = false,
+        preferredSource: LyricsSource = _selectedLyricsSource.value,
+    ) {
         lyricsJob?.cancel()
         if (track == null) {
             _lyricsState.value = LyricsUiState.Empty
@@ -220,15 +228,20 @@ class PlaybackViewModel(
         // Never keep showing the previous song's lyrics while the new ones load.
         _lyricsState.value = LyricsUiState.Loading
         lyricsJob = viewModelScope.launch {
-            loadLyricsFor(track.title, track.artist, track.durationMs, track.id, forceRefresh)
+            loadLyricsFor(track.title, track.artist, track.durationMs, track.id, forceRefresh, preferredSource)
         }
     }
 
     init {
         snapshot
-            .distinctUntilChangedBy { it.currentTrack?.id }
+            .distinctUntilChanged { a, b ->
+                a.currentTrack?.id == b.currentTrack?.id &&
+                    a.currentTrack?.title == b.currentTrack?.title &&
+                    a.currentTrack?.artist == b.currentTrack?.artist
+            }
             .onEach { snap ->
-                startLyricsLoad(snap.currentTrack)
+                _selectedLyricsSource.value = LyricsSource.AUTO
+                startLyricsLoad(snap.currentTrack, preferredSource = LyricsSource.AUTO)
                 startArtworkEnrichment(snap.currentTrack)
             }
             .launchIn(viewModelScope)
@@ -398,19 +411,51 @@ class PlaybackViewModel(
         startLyricsLoad(snapshot.value.currentTrack ?: return, forceRefresh = true)
     }
 
+    fun selectLyricsSource(source: LyricsSource) {
+        _selectedLyricsSource.value = source
+        val track = snapshot.value.currentTrack ?: return
+        startLyricsLoad(track, forceRefresh = source != LyricsSource.AUTO, preferredSource = source)
+    }
+
+    fun saveCustomLrc(rawLrc: String) {
+        val track = snapshot.value.currentTrack ?: return
+        val repo = lyricsRepository ?: return
+        lyricsJob?.cancel()
+        lyricsJob = viewModelScope.launch {
+            val saved = repo.saveCustomLrc(track.id, rawLrc)
+            if (saved != null && snapshot.value.currentTrack?.id == track.id) {
+                _selectedLyricsSource.value = LyricsSource.AUTO
+                _lyricsState.value = LyricsUiState.Content(saved)
+            }
+        }
+    }
+
+    fun clearCustomLrc() {
+        val track = snapshot.value.currentTrack ?: return
+        val repo = lyricsRepository ?: return
+        viewModelScope.launch {
+            repo.deleteCustomLrc(track.id)
+            if (snapshot.value.currentTrack?.id == track.id) {
+                _selectedLyricsSource.value = LyricsSource.AUTO
+                startLyricsLoad(track, forceRefresh = true, preferredSource = LyricsSource.AUTO)
+            }
+        }
+    }
+
     private suspend fun loadLyricsFor(
         title: String,
         artist: String,
         durationMs: Long,
         videoId: String? = null,
         forceRefresh: Boolean = false,
+        preferredSource: LyricsSource = LyricsSource.AUTO,
     ) {
         val repo = lyricsRepository ?: return
         _lyricsState.value = LyricsUiState.Loading
         val res = if (forceRefresh) {
-            repo.refreshLyrics(title, artist, durationMs, videoId)
+            repo.refreshLyrics(title, artist, durationMs, videoId, preferredSource)
         } else {
-            repo.fetchLyrics(title, artist, durationMs, videoId)
+            repo.fetchLyrics(title, artist, durationMs, videoId, preferredSource)
         }
         // The song may have changed while we waited: drop a stale answer.
         if (videoId != null && snapshot.value.currentTrack?.id != videoId) return

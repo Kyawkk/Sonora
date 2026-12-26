@@ -35,13 +35,14 @@ import platform.darwin.NSObject
  * while loading. AVPlayer is pointed at a private URL instead, and this loader answers its requests by
  * fetching the real stream in bounded 1 MB byte ranges.
  */
+private val sharedChunkedHttpClient by lazy { createPlatformHttpClient() }
+
 @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 class ChunkedResourceLoader(
     private val realUrl: String,
     private val headers: Map<String, String>,
 ) : NSObject(), AVAssetResourceLoaderDelegateProtocol {
 
-    private val client = createPlatformHttpClient()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lock = SimpleLock()
     private val jobs = HashMap<AVAssetResourceLoadingRequest, Job>()
@@ -50,8 +51,9 @@ class ChunkedResourceLoader(
 
     fun close() {
         scope.cancel()
-        runCatching { client.close() }
     }
+
+    private val client: io.ktor.client.HttpClient get() = sharedChunkedHttpClient
 
     @ObjCSignatureOverride
     override fun resourceLoader(
@@ -98,6 +100,7 @@ class ChunkedResourceLoader(
             }
             request.finishLoading()
         } catch (e: CancellationException) {
+            request.finishLoadingWithError(NSError.errorWithDomain("NSURLErrorDomain", -999L, null))
             throw e
         } catch (e: Throwable) {
             logWarn("Sonora.Playback", "Chunked load failed", e)

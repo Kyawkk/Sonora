@@ -2,6 +2,11 @@ package com.kyawzinlinn.sonora.playback
 
 import com.kyawzinlinn.sonora.common.currentTimeMillis
 import com.kyawzinlinn.sonora.common.logWarn
+import com.kyawzinlinn.sonora.playback.model.AudioOutputDeviceUi
+import com.kyawzinlinn.sonora.playback.model.AudioOutputHolder
+import com.kyawzinlinn.sonora.playback.model.AudioOutputKind
+import com.kyawzinlinn.sonora.playback.model.AudioSignalHolder
+import com.kyawzinlinn.sonora.playback.model.AudioSignalInfo
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.CoroutineScope
@@ -19,9 +24,21 @@ import platform.AVFAudio.AVAudioSessionInterruptionOptionShouldResume
 import platform.AVFAudio.AVAudioSessionInterruptionTypeBegan
 import platform.AVFAudio.AVAudioSessionInterruptionTypeEnded
 import platform.AVFAudio.AVAudioSessionInterruptionTypeKey
+import platform.AVFAudio.AVAudioSessionPortAirPlay
+import platform.AVFAudio.AVAudioSessionPortBluetoothA2DP
+import platform.AVFAudio.AVAudioSessionPortBluetoothHFP
+import platform.AVFAudio.AVAudioSessionPortBluetoothLE
+import platform.AVFAudio.AVAudioSessionPortBuiltInSpeaker
+import platform.AVFAudio.AVAudioSessionPortDescription
+import platform.AVFAudio.AVAudioSessionPortHDMI
+import platform.AVFAudio.AVAudioSessionPortHeadphones
+import platform.AVFAudio.AVAudioSessionPortUSBAudio
 import platform.AVFAudio.AVAudioSessionRouteChangeNotification
 import platform.AVFAudio.AVAudioSessionRouteChangeReasonKey
 import platform.AVFAudio.AVAudioSessionRouteChangeReasonOldDeviceUnavailable
+import platform.AVFAudio.currentRoute
+import platform.AVFAudio.outputNumberOfChannels
+import platform.AVFAudio.sampleRate
 import platform.AVFAudio.setActive
 import platform.AVFoundation.AVPlayer
 import platform.AVFoundation.AVPlayerItem
@@ -56,7 +73,9 @@ import platform.darwin.dispatch_get_main_queue
  * Background playback also needs the "Audio" background mode in the iOS app's Info.plist.
  */
 @OptIn(ExperimentalForeignApi::class)
-class AvPlayerAudioEngine : AudioEngine {
+class AvPlayerAudioEngine(
+    private val isPrimary: Boolean = true,
+) : AudioEngine {
     override var listener: AudioEngine.Listener? = null
 
     private val player = AVPlayer()
@@ -81,55 +100,60 @@ class AvPlayerAudioEngine : AudioEngine {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     init {
-        runCatching {
-            val session = AVAudioSession.sharedInstance()
-            session.setCategory(AVAudioSessionCategoryPlayback, null)
-            session.setActive(true, null)
-        }.onFailure { logWarn("Sonora.Playback", "Audio session setup failed", it) }
-        interruptionObserver = NSNotificationCenter.defaultCenter.addObserverForName(
-            name = AVAudioSessionInterruptionNotification,
-            `object` = null,
-            queue = NSOperationQueue.mainQueue,
-        ) { note ->
-            val type = (note?.userInfo?.get(AVAudioSessionInterruptionTypeKey) as? Number)?.toLong()
-            when (type) {
-                AVAudioSessionInterruptionTypeBegan.toLong() -> {
-                    if (wantsPlaying) {
-                        interruptedWhilePlaying = true
-                        wantsPlaying = false
-                        pausedTicks = 0
-                        player.pause()
-                        listener?.onExternalPlayStateChanged(false)
+        if (isPrimary) {
+            runCatching {
+                val session = AVAudioSession.sharedInstance()
+                session.setCategory(AVAudioSessionCategoryPlayback, null)
+                session.setActive(true, null)
+            }.onFailure { logWarn("Sonora.Playback", "Audio session setup failed", it) }
+            interruptionObserver = NSNotificationCenter.defaultCenter.addObserverForName(
+                name = AVAudioSessionInterruptionNotification,
+                `object` = null,
+                queue = NSOperationQueue.mainQueue,
+            ) { note ->
+                val type = (note?.userInfo?.get(AVAudioSessionInterruptionTypeKey) as? Number)?.toLong()
+                when (type) {
+                    AVAudioSessionInterruptionTypeBegan.toLong() -> {
+                        if (wantsPlaying) {
+                            interruptedWhilePlaying = true
+                            wantsPlaying = false
+                            pausedTicks = 0
+                            player.pause()
+                            listener?.onExternalPlayStateChanged(false)
+                        }
                     }
-                }
-                AVAudioSessionInterruptionTypeEnded.toLong() -> {
-                    val options = (note?.userInfo?.get(AVAudioSessionInterruptionOptionKey) as? Number)?.toLong() ?: 0L
-                    val shouldResume = (options and AVAudioSessionInterruptionOptionShouldResume.toLong()) != 0L
-                    if (interruptedWhilePlaying && shouldResume) {
-                        interruptedWhilePlaying = false
-                        runCatching { AVAudioSession.sharedInstance().setActive(true, null) }
-                        wantsPlaying = true
-                        player.play()
-                        player.setRate(rate)
-                        listener?.onExternalPlayStateChanged(true)
-                    } else {
-                        interruptedWhilePlaying = false
+                    AVAudioSessionInterruptionTypeEnded.toLong() -> {
+                        val options = (note?.userInfo?.get(AVAudioSessionInterruptionOptionKey) as? Number)?.toLong() ?: 0L
+                        val shouldResume = (options and AVAudioSessionInterruptionOptionShouldResume.toLong()) != 0L
+                        if (interruptedWhilePlaying && shouldResume) {
+                            interruptedWhilePlaying = false
+                            runCatching { AVAudioSession.sharedInstance().setActive(true, null) }
+                            wantsPlaying = true
+                            player.play()
+                            player.setRate(rate)
+                            listener?.onExternalPlayStateChanged(true)
+                        } else {
+                            interruptedWhilePlaying = false
+                        }
                     }
                 }
             }
-        }
-        routeObserver = NSNotificationCenter.defaultCenter.addObserverForName(
-            name = AVAudioSessionRouteChangeNotification,
-            `object` = null,
-            queue = NSOperationQueue.mainQueue,
-        ) { note ->
-            val reason = (note?.userInfo?.get(AVAudioSessionRouteChangeReasonKey) as? Number)?.toLong()
-            if (reason == AVAudioSessionRouteChangeReasonOldDeviceUnavailable.toLong() && wantsPlaying) {
-                wantsPlaying = false
-                pausedTicks = 0
-                player.pause()
-                listener?.onExternalPlayStateChanged(false)
+            routeObserver = NSNotificationCenter.defaultCenter.addObserverForName(
+                name = AVAudioSessionRouteChangeNotification,
+                `object` = null,
+                queue = NSOperationQueue.mainQueue,
+            ) { note ->
+                publishIosAudioRouteAndSignal()
+                val reason = (note?.userInfo?.get(AVAudioSessionRouteChangeReasonKey) as? Number)?.toLong()
+                if (reason == AVAudioSessionRouteChangeReasonOldDeviceUnavailable.toLong() && wantsPlaying) {
+                    wantsPlaying = false
+                    pausedTicks = 0
+                    player.pause()
+                    listener?.onExternalPlayStateChanged(false)
+                }
             }
+            AudioOutputHolder.onRefreshDevices = { publishIosAudioRouteAndSignal() }
+            publishIosAudioRouteAndSignal()
         }
         // Readiness, failure and the end of a track are checked on a timer as well as through
         // notifications, so a missed notification never leaves a finished song hanging.
@@ -141,6 +165,53 @@ class AvPlayerAudioEngine : AudioEngine {
                 // Nothing changes quickly while a song sits paused or nothing is loaded: check less often.
                 delay(if (player.currentItem == null || (readyReported && !wantsPlaying)) 1_000L else 400L)
             }
+        }
+    }
+
+    private fun publishIosAudioRouteAndSignal() {
+        runCatching {
+            val session = AVAudioSession.sharedInstance()
+            val sampleRateHz = session.sampleRate.toInt().takeIf { it > 0 }
+            val channels = session.outputNumberOfChannels.toInt().coerceAtLeast(2)
+            AudioSignalHolder.update(
+                AudioSignalInfo(
+                    codec = "AAC / Stream",
+                    sampleRateHz = sampleRateHz,
+                    channelCount = channels,
+                    outputFormat = "CoreAudio Float32",
+                ),
+            )
+            val outputs = session.currentRoute.outputs.mapIndexedNotNull { idx, raw ->
+                val port = raw as? AVAudioSessionPortDescription ?: return@mapIndexedNotNull null
+                val kind = when (port.portType) {
+                    AVAudioSessionPortBuiltInSpeaker -> AudioOutputKind.SPEAKER
+                    AVAudioSessionPortHeadphones -> AudioOutputKind.WIRED
+                    AVAudioSessionPortUSBAudio -> AudioOutputKind.USB_DAC
+                    AVAudioSessionPortBluetoothA2DP,
+                    AVAudioSessionPortBluetoothLE,
+                    AVAudioSessionPortBluetoothHFP -> AudioOutputKind.BLUETOOTH
+                    AVAudioSessionPortHDMI,
+                    AVAudioSessionPortAirPlay -> AudioOutputKind.HDMI
+                    else -> AudioOutputKind.OTHER
+                }
+                val typeLabel = when (kind) {
+                    AudioOutputKind.USB_DAC -> "USB DAC"
+                    AudioOutputKind.BLUETOOTH -> "Bluetooth"
+                    AudioOutputKind.HDMI -> "AirPlay / HDMI"
+                    AudioOutputKind.WIRED -> "Wired"
+                    AudioOutputKind.SPEAKER -> "Speaker"
+                    AudioOutputKind.OTHER -> "Audio Output"
+                }
+                AudioOutputDeviceUi(
+                    id = idx,
+                    name = port.portName,
+                    typeLabel = typeLabel,
+                    kind = kind,
+                    sampleRatesHz = listOfNotNull(sampleRateHz),
+                )
+            }
+            AudioOutputHolder.updateDevices(outputs)
+            AudioOutputHolder.updateSelectedDevice(outputs.firstOrNull()?.id)
         }
     }
 
@@ -304,8 +375,11 @@ class AvPlayerAudioEngine : AudioEngine {
         if (wantsPlaying) player.setRate(speed)
     }
 
+    private var currentVolume = 1f
+
     override fun setVolume(volume: Float) {
         val clamped = volume.coerceIn(0f, 1f)
+        currentVolume = clamped
         scope.launch { player.setVolume(clamped) }
     }
 
